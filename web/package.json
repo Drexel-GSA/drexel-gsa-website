@@ -1,0 +1,29 @@
+{
+  "name": "@drexel-gsa/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "postbuild": "node scripts/clean-export.mjs",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@portabletext/react": "^8.0.2",
+    "@sanity/client": "^7",
+    "next": "16.5.1",
+    "react": "^19.2.2",
+    "react-dom": "^19.2.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "^4",
+    "typescript": "~5.9.3"
+  }
+}

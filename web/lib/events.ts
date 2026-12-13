@@ -1,0 +1,101 @@
+import type { PortableTextBlock } from "@portabletext/react";
+import { cache } from "react";
+import { getPublicSanityClient, imageProjection, type PublicImage } from "./sanity";
+
+export type EventStatus = "scheduled" | "rescheduled" | "postponed" | "canceled";
+
+type Event = {
+  slug: string;
+  title: string;
+  summary: string;
+  body?: PortableTextBlock[] | null;
+  status?: EventStatus | null;
+  category?: string | null;
+  department?: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  modality?: string | null;
+  venue?: string | null;
+  onlineDetails?: string | null;
+  accessibility?: string | null;
+  eligibility?: string | null;
+  cost?: string | null;
+  registrationUrl?: string | null;
+  registrationOpensAt?: string | null;
+  registrationClosesAt?: string | null;
+  image?: PublicImage | null;
+};
+
+type Events = {
+  source: "sample" | "sanity";
+  items: Event[];
+};
+
+const sampleEvent: Event = {
+  slug: "sample-event",
+  title: "Sample event",
+  summary: "This example shows what an event listing looks like during setup.",
+};
+
+const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const publishedEventsQuery = `
+  *[_type == "event" && defined(slug.current)] |
+    order(defined(startsAt) desc, startsAt asc, title asc, _id asc){
+      "slug": slug.current, title, summary, body, status, category, department, startsAt, endsAt, modality,
+      venue, onlineDetails, accessibility, eligibility, cost, registrationUrl, registrationOpensAt,
+      registrationClosesAt, image${imageProjection}
+    }
+`;
+
+const easternDateTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+
+export const eventStatusLabel: Record<EventStatus, string> = {
+  scheduled: "Scheduled",
+  rescheduled: "Rescheduled",
+  postponed: "Postponed",
+  canceled: "Canceled",
+};
+
+export function formatEasternDate(value?: string | null) {
+  if (!value) return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? easternDateTime.format(timestamp) : null;
+}
+
+export const getPublishedEvents = cache(async (): Promise<Events> => {
+  const client = getPublicSanityClient();
+
+  if (!client) return { source: "sample", items: [sampleEvent] };
+
+  const items = await client.fetch<Event[]>(publishedEventsQuery, {}, { cache: "no-store" });
+  const seenSlugs = new Set<string>();
+
+  for (const event of items) {
+    if (!slugPattern.test(event.slug) || !event.title?.trim() || !event.summary?.trim()) {
+      throw new Error(`The published Sanity event "${event.title ?? event.slug}" has missing or invalid fields.`);
+    }
+    if (seenSlugs.has(event.slug)) {
+      throw new Error(`The published Sanity event slug "${event.slug}" is used more than once.`);
+    }
+    seenSlugs.add(event.slug);
+  }
+
+  return { source: "sanity", items };
+});
+
+/** Upcoming, non-canceled events as of build time. Undated (postponed) events stay listed. */
+export function upcomingEvents<T extends Pick<Event, "status" | "startsAt" | "endsAt">>(items: T[], limit = 3) {
+  const now = Date.now();
+  return items
+    .filter((e) => e.status !== "canceled")
+    .filter((e) => !e.startsAt || Date.parse(e.endsAt ?? e.startsAt) >= now)
+    .slice(0, limit);
+}

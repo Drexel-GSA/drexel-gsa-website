@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+dist/
+.sanity/
+*.tsbuildinfo
+.env*
+!.env.example
+!.env.local.example
+.next-env.d.ts
+.DS_Store

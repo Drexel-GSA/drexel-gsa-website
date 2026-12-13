@@ -1,0 +1,15 @@
+{
+  "name": "drexel-gsa-website",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["web", "studio"],
+  "engines": { "node": ">=24 <25" },
+  "scripts": {
+    "dev": "npm run dev --workspace=web",
+    "dev:studio": "npm run dev --workspace=studio",
+    "lint": "npm run lint --workspace=web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspace=web",
+    "build:studio": "npm run build --workspace=studio"
+  }
+}

@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --color-drexel-navy: #07294d;
+  --color-drexel-gold: #ffc600;
+  --color-canvas: #f7f9fc;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 4px;
+  }
+}
