@@ -10,9 +10,9 @@ export default function NotFound() {
   return (
     <>
       <section className="bg-drexel-navy text-white">
-        <div className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
+        <div className="mx-auto w-full max-w-7xl px-5 py-14 sm:px-8 sm:py-20">
           <p className="font-display text-lg font-bold tracking-[0.2em] text-drexel-gold uppercase">Error 404</p>
-          <h1 className="mt-2 border-l-4 border-drexel-gold pl-4 text-5xl text-white sm:text-6xl">Page not found</h1>
+          <h1 className="mt-2 border-l-4 border-drexel-gold pl-4 text-[clamp(2.5rem,5vw+1rem,4.75rem)] leading-[0.95] text-white">Page not found</h1>
           <p className="mt-4 max-w-xl text-lg text-slate-200">
             The page you’re looking for may have moved or no longer exists. Try one of these instead.
           </p>
@@ -24,16 +24,16 @@ export default function NotFound() {
           </Link>
         </div>
       </section>
-      <section aria-labelledby="suggestions-title" className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
+      <section aria-labelledby="suggestions-title" className="mx-auto w-full max-w-7xl px-5 py-16 sm:px-8 md:py-24">
         <h2 id="suggestions-title" className="text-3xl">Popular pages</h2>
         <ul className="mt-5 grid gap-4 sm:grid-cols-3">
           {suggestions.map(({ href, label, text }) => (
             <li key={href}>
               <Link
                 href={href}
-                className="block h-full border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-5 shadow-sm hover:shadow-md motion-safe:transition-shadow"
+                className="block h-full border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-5 shadow-sm hover:-translate-y-1 hover:shadow-lg motion-safe:transition motion-safe:duration-300"
               >
-                <span className="font-display text-2xl font-bold tracking-wide text-drexel-navy uppercase underline">{label}</span>
+                <span className="font-display text-2xl font-bold tracking-wide text-drexel-navy uppercase underline-grow">{label}</span>
                 <span className="mt-2 block text-slate-700">{text}</span>
               </Link>
             </li>

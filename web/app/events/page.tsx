@@ -3,9 +3,12 @@ import { getSiteContent } from "@/lib/content";
 import { EventsBrowser, type BrowserEvent } from "@/components/events/events-browser";
 import { calendarStartMonth, eventStatusLabel, formatEasternDate, getPublishedEvents, isPastEvent } from "@/lib/events";
 
-const easternDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
 import { publicUrl } from "@/lib/sanity";
 import { officialLinks } from "@/lib/site";
+
+const easternDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
+const easternWeekday = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short" });
+const easternTime = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
 
 export const dynamic = "force-static";
 export const metadata: Metadata = { title: "Events" };
@@ -20,6 +23,7 @@ export default async function EventsPage() {
       title: e.title,
       summary: e.summary,
       when: formatEasternDate(e.startsAt),
+      weekdayTime: Number.isFinite(t) ? `${easternWeekday.format(t)} · ${easternTime.format(t)}` : null,
       startsAt: e.startsAt ?? null,
       day: Number.isFinite(t) ? easternDay.format(t) : null,
       past: isPastEvent(e),
@@ -33,24 +37,39 @@ export default async function EventsPage() {
   const startMonth = calendarStartMonth(items);
 
   return (
-    <section className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
-      <h1 className="text-5xl">Events</h1>
-      {source === "sample" && (
-        <p className="mt-4">This preview uses a sample event. Find current GSA events on DragonLink.</p>
-      )}
-
-      {events.length > 0 ? (
-        <EventsBrowser events={events} initialMonth={startMonth} hasUpcoming={events.some((e) => !e.past)} />
-      ) : (
-        <p className="mt-6">
-          No events are posted yet.{" "}
-          <a href={dragonLink} className="font-semibold underline">Check DragonLink</a> for the latest.
-        </p>
-      )}
-
-      <a href={dragonLink} className="mt-8 inline-flex min-h-11 items-center font-semibold underline">
-        View GSA on DragonLink
-      </a>
-    </section>
+    <>
+      <header className="relative isolate overflow-hidden bg-drexel-navy text-white">
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(50rem_24rem_at_90%_0%,rgba(12,74,133,0.6),transparent)]" />
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-5 py-12 sm:px-8 md:flex-row md:items-end md:justify-between md:py-16">
+          <div className="motion-safe:animate-fade-up">
+            <p className="text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">Graduate Student Association</p>
+            <h1 className="mt-3 text-[clamp(2.5rem,5vw+1rem,4.75rem)] leading-[0.95] text-white">Events</h1>
+            <p className="mt-4 max-w-prose text-[1.0625rem] leading-relaxed text-slate-200">
+              Socials, workshops, advocacy meetings and trips for Drexel graduate and professional students.
+            </p>
+          </div>
+          <a
+            href={dragonLink}
+            className="group inline-flex min-h-12 shrink-0 items-center gap-2 self-start border-2 border-white/70 px-5 font-display text-lg font-bold tracking-wide text-white uppercase hover:border-white hover:bg-white hover:text-drexel-navy motion-safe:transition-colors motion-safe:duration-300 md:self-auto"
+          >
+            GSA on DragonLink
+            <span aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-1">→</span>
+          </a>
+        </div>
+      </header>
+      <section aria-label="Event listings" className="mx-auto w-full max-w-7xl px-5 pb-16 sm:px-8 md:pb-24">
+        {source === "sample" && (
+          <p className="mt-6">This preview uses a sample event. Find current GSA events on DragonLink.</p>
+        )}
+        {events.length > 0 ? (
+          <EventsBrowser events={events} initialMonth={startMonth} hasUpcoming={events.some((e) => !e.past)} />
+        ) : (
+          <p className="mt-8">
+            No events are posted yet.{" "}
+            <a href={dragonLink} className="font-semibold text-drexel-blue underline">Check DragonLink</a> for the latest.
+          </p>
+        )}
+      </section>
+    </>
   );
 }

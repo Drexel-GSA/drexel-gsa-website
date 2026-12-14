@@ -51,22 +51,32 @@ export function PhotoLightbox({ photos }: { photos: LightboxPhoto[] }) {
 
   return (
     <>
-      <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {photos.map((photo, i) => (
-          <li key={photo.full}>
-            <a href={photo.full} onClick={(e) => open(e, i)} className="block bg-slate-200">
-              <Image
-                src={photo.src}
-                alt={photo.alt}
-                width={600}
-                height={600}
-                loading="lazy"
-                unoptimized
-                className="aspect-square h-auto w-full object-cover hover:opacity-90"
-              />
-            </a>
-          </li>
-        ))}
+      <ul className="mt-6 columns-2 gap-3 sm:columns-3 lg:gap-4">
+        {photos.map((photo, i) => {
+          // Uncropped thumbnail for the masonry layout (keeps natural aspect ratio).
+          const thumb = photo.full.replace(/([?&])w=\d+/, "$1w=700");
+          return (
+            <li key={photo.full} className="mb-3 break-inside-avoid lg:mb-4">
+              <a
+                href={photo.full}
+                onClick={(e) => open(e, i)}
+                aria-label={`Open photo ${i + 1} of ${count}: ${photo.alt}`}
+                className="group relative block overflow-hidden bg-slate-200 focus-visible:outline-drexel-blue"
+              >
+                <Image
+                  src={thumb}
+                  alt={photo.alt}
+                  width={photo.w}
+                  height={photo.h}
+                  loading="lazy"
+                  unoptimized
+                  className="h-auto w-full motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out motion-safe:group-hover:scale-105"
+                />
+                <span aria-hidden="true" className="absolute inset-0 bg-drexel-navy/0 group-hover:bg-drexel-navy/20 motion-safe:transition-colors" />
+              </a>
+            </li>
+          );
+        })}
       </ul>
 
       <dialog

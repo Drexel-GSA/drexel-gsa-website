@@ -16,7 +16,17 @@
   :focus-visible {
     outline: 3px solid currentColor;
     outline-offset: 4px;
+    border-radius: 1px;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+    :focus-visible { transition: outline-offset 0.15s ease-out; }
+  }
+  html { scroll-padding-top: calc(var(--header-h, 0px) + 1rem); -webkit-text-size-adjust: 100%; }
+  body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  ::selection { background: var(--color-drexel-gold); color: var(--color-drexel-navy); }
+  h1, h2, h3, h4 { text-wrap: balance; }
+  p, li, dd { text-wrap: pretty; }
 
   /* Drexel-style headings: condensed, bold, uppercase. */
   h1,
@@ -76,4 +86,23 @@
       transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms);
   }
   .reveal-armed.reveal-in { opacity: 1; transform: none; }
+}
+
+/* ---------- Pass 2 (Agent A): fluid type, rails, page enter ---------- */
+@utility text-fluid-hero { font-size: clamp(2.5rem, 5vw + 1rem, 4.75rem); line-height: 0.95; }
+@utility text-fluid-h2 { font-size: clamp(2rem, 2.5vw + 1rem, 3rem); line-height: 1; }
+@utility text-fluid-lead { font-size: clamp(1.125rem, 0.5vw + 1rem, 1.3125rem); line-height: 1.55; }
+@utility container-site { margin-inline: auto; width: 100%; max-width: var(--container-7xl); padding-inline: 1.25rem; @media (width >= 40rem) { padding-inline: 2rem; } }
+/* Hide a scroll container's scrollbar but keep it scrollable. */
+@utility scrollbar-none { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+/* Arrow that nudges right on hover of the parent .group or itself. */
+@utility arrow-nudge { display: inline-block; transition: transform 0.25s ease-out; .group:hover &, a:hover > & { transform: translateX(4px); } }
+
+@keyframes sheet-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes page-enter { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  main { animation: page-enter 0.4s ease-out both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrow-nudge { transition: none; }
 }

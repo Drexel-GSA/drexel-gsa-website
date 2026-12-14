@@ -6,7 +6,8 @@ import { Directory } from "@/components/directory";
 import { EditorialBody, EditorialLinks, splitGoals } from "@/components/editorial";
 import { BoardRoster } from "@/components/sections/board-roster";
 import { CopyEmail } from "@/components/sections/copy-email";
-import { ExternalIcon, PageHeader } from "@/components/sections/page-header";
+import { ArrowIcon, ExternalIcon, PageHeader, type HeaderStat } from "@/components/sections/page-header";
+import { Reveal } from "@/components/motion/reveal";
 import { getSiteContent, type EditorialLink } from "@/lib/content";
 import { publicEmail, publicUrl } from "@/lib/sanity";
 import { isSection, officialLinks, sections } from "@/lib/site";
@@ -41,13 +42,14 @@ export async function generateMetadata({ params }: SectionPageProps): Promise<Me
   return { title, description: intro };
 }
 
-const buttonClass = "inline-flex min-h-11 items-center gap-2 bg-drexel-navy px-5 font-semibold text-white hover:bg-drexel-blue";
+const buttonClass = "group inline-flex min-h-12 items-center gap-2 bg-drexel-navy px-6 font-semibold text-white transition-colors duration-200 hover:bg-drexel-blue";
+const heroButton = "group inline-flex min-h-12 items-center gap-2 bg-drexel-gold px-6 font-semibold text-drexel-navy transition-colors duration-200 hover:bg-white";
 
-function OfficialLink({ href, label }: { href: string; label: string }) {
+function OfficialLink({ href, label, hero }: { href: string; label: string; hero?: boolean }) {
   return (
-    <a href={href} className={buttonClass}>
+    <a href={href} className={hero ? heroButton : buttonClass}>
       {label}
-      {href.startsWith("https:") && <ExternalIcon />}
+      {href.startsWith("https:") ? <ExternalIcon /> : <ArrowIcon />}
     </a>
   );
 }
@@ -56,22 +58,26 @@ export default async function SectionPage({ params }: SectionPageProps) {
   const { section, page, content, defaults, title, intro } = await resolveSection(params);
   const email = publicEmail(content.settings?.email, officialLinks.email);
 
+  const cats = (list: { category?: string | null }[]) => new Set(list.map((e) => e.category || "Other")).size;
+  const stats: HeaderStat[] | undefined =
+    section === "resources" ? [{ value: String(content.resources.length), label: "Resources" }, { value: String(cats(content.resources)), label: "Categories" }]
+    : section === "organizations" ? [{ value: String(content.organizations.length), label: "Organizations" }, { value: String(cats(content.organizations)), label: "Categories" }]
+    : section === "about" && content.settings?.currentBoardTerm?.members?.length ? [{ value: String(content.settings.currentBoardTerm.members.length), label: "Board members" }, { value: content.settings.currentBoardTerm.academicYear ?? "", label: "Academic year" }]
+    : undefined;
+  const heroLink = section === "resources" || section === "organizations" ? defaults.link : null;
+
   return (
     <>
-      <PageHeader title={title} intro={intro} />
-      <div className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
+      <PageHeader title={title} intro={intro} stats={stats}>
+        {heroLink && <OfficialLink hero href={heroLink.href} label={heroLink.label} />}
+      </PageHeader>
+      <div className="mx-auto w-full max-w-7xl px-5 py-16 sm:px-8 md:py-24">
         {section === "about" && <About page={page} content={content} href={defaults.link.href} label={defaults.link.label} />}
         {section === "resources" && (
-          <>
-            <OfficialLink href={defaults.link.href} label={defaults.link.label} />
-            <Directory entries={content.resources} noun="resources" />
-          </>
+<Directory entries={content.resources} noun="resources" />
         )}
         {section === "organizations" && (
-          <>
-            <OfficialLink href={defaults.link.href} label={defaults.link.label} />
-            <Directory entries={content.organizations} noun="organizations" allowAlphabetical />
-          </>
+<Directory entries={content.organizations} noun="organizations" allowAlphabetical />
         )}
         {section === "get-involved" && <GetInvolved page={page} email={email} />}
         {section === "contact" && (
@@ -89,6 +95,9 @@ export default async function SectionPage({ params }: SectionPageProps) {
 type Content = Awaited<ReturnType<typeof getSiteContent>>;
 type Page = Content["aboutPage"];
 
+const eyebrow = "text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase";
+const h2 = "mt-3 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none text-balance text-drexel-navy";
+
 function About({ page, content, href, label }: { page: Page; content: Content; href: string; label: string }) {
   const { body, heading, goals, after } = splitGoals(page?.body);
   const board = content.settings?.currentBoardTerm;
@@ -99,36 +108,50 @@ function About({ page, content, href, label }: { page: Page; content: Content; h
 
   return (
     <>
-      <EditorialBody body={body} />
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">
+        <Reveal>
+          <p className={eyebrow}>Who we are</p>
+          <h2 className={h2}>By graduate students, for graduate students</h2>
+          <div className="[&>div]:max-w-prose [&>div]:text-[1.0625rem]"><EditorialBody body={body} /></div>
+        </Reveal>
+        <Reveal as="aside" delay={120} className="self-start border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm lg:sticky lg:top-[calc(var(--header-h,0px)+2rem)]">
+          <p className={eyebrow}>Official profile</p>
+          <p className="mt-3 leading-relaxed text-slate-700">GSA is a recognized student organization at Drexel University. See our official listing and governing documents.</p>
+          <div className="mt-5"><OfficialLink href={href} label={label} /></div>
+          <EditorialLinks links={page?.links} />
+        </Reveal>
+      </div>
       {goals.length > 0 && (
-        <section aria-labelledby="goals-title" className="mt-12">
-          <h2 id="goals-title" className="text-4xl text-drexel-navy">{heading || "Our goals"}</h2>
-          <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <section aria-labelledby="goals-title" className="mt-16 md:mt-24">
+          <Reveal>
+            <p className={eyebrow}>What we do</p>
+            <h2 id="goals-title" className={h2}>{heading || "Our goals"}</h2>
+          </Reveal>
+          <ol className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {goals.map((goal, i) => (
-              <li key={goal} className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-5 shadow-sm">
-                <span aria-hidden="true" className="font-display block text-5xl leading-none text-drexel-navy">
+              <Reveal as="li" key={goal} delay={(i % 3) * 90} className="group flex flex-col border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm transition duration-300 ease-out hover:shadow-lg motion-safe:hover:-translate-y-1">
+                <span aria-hidden="true" className="font-display flex size-12 items-center justify-center bg-drexel-navy text-2xl leading-none text-drexel-gold transition-colors duration-300 group-hover:bg-drexel-gold group-hover:text-drexel-navy">
                   {String(i + 1).padStart(2, "0")}
                 </span>
-                <p className="mt-3 leading-relaxed text-slate-800">{goal}</p>
-              </li>
+                <p className="mt-4 text-[1.0625rem] leading-relaxed text-slate-700">{goal}</p>
+              </Reveal>
             ))}
           </ol>
         </section>
       )}
-      <EditorialBody body={after} />
-      <div className="mt-8 flex flex-wrap items-center gap-3">
-        <OfficialLink href={href} label={label} />
-      </div>
-      <EditorialLinks links={page?.links} />
+      {after.length > 0 && <div className="[&>div]:max-w-prose"><EditorialBody body={after} /></div>}
       {board && members.length > 0 && (
-        <section aria-labelledby="board-title" className="mt-14">
-          <p className="text-sm font-semibold tracking-widest text-drexel-blue uppercase">Academic year {board.academicYear}</p>
-          <h2 id="board-title" className="text-4xl text-drexel-navy">Meet the board</h2>
+        <section aria-labelledby="board-title" className="mt-16 border-t border-slate-200 pt-16 md:mt-24 md:pt-24">
+          <Reveal>
+            <p className={eyebrow}>Academic year {board.academicYear}</p>
+            <h2 id="board-title" className={h2}>Meet the board</h2>
+            <p className="mt-4 max-w-prose text-[1.0625rem] leading-relaxed text-slate-700">The students who plan events, fund travel and speak up for graduate students across Drexel.</p>
+          </Reveal>
           <BoardRoster
             departments={departments}
             members={members.map(({ _key, name, role, department, bio, headshot }) => ({
               key: _key, name, role, department, bio,
-              photo: headshot ? <CmsImage image={headshot} maxWidth={128} className="size-16 shrink-0 overflow-hidden rounded-full [&_img]:size-16 [&_img]:object-cover" /> : null,
+              photo: headshot ? <CmsImage image={headshot} maxWidth={128} className="size-16 shrink-0 overflow-hidden rounded-full ring-4 ring-drexel-gold/25 [&_img]:size-16 [&_img]:object-cover" /> : null,
             }))}
           />
         </section>
@@ -144,6 +167,13 @@ function findLink(links: EditorialLink[] | null | undefined, pattern: RegExp) {
 
 const EBOARD_FORM = "https://forms.cloud.microsoft/r/ZNE3FSTmmd";
 
+const actionIcons = [
+  <path key="a" d="M7 3v3m10-3v3M4 9h16M5 5h14v15H5z" />,
+  <path key="b" d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8 0a2.5 2.5 0 1 0 0-5M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6m2-6c2.2.4 4 2.6 4 5" />,
+  <path key="c" d="m3 13 7-2 4-7 2 1-2 7 6 2v2l-7-1-3 5H8l1-5-6-1z" />,
+  <path key="d" d="M4 5h16v11H9l-5 4z" />,
+];
+
 function GetInvolved({ page, email }: { page: Page; email: string }) {
   const actions = [
     { title: "Attend events", text: "Socials, workshops, research showcases and trips all year.", href: "/events/", cta: "See upcoming events" },
@@ -153,34 +183,57 @@ function GetInvolved({ page, email }: { page: Page; email: string }) {
   ];
   return (
     <>
-      <section aria-labelledby="eboard-title" className="mb-8 flex flex-col gap-4 border-t-4 border-drexel-gold bg-drexel-navy p-6 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-8">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-widest text-drexel-gold">Now accepting applications</p>
-          <h2 id="eboard-title" className="mt-1 text-3xl text-white">Join the GSA E-Board</h2>
-          <p className="mt-2 max-w-2xl text-slate-200">Help plan events, support graduate students and represent your peers. Fill out the short application form to be considered.</p>
+      <Reveal as="section" aria-labelledby="eboard-title" className="relative isolate overflow-hidden bg-drexel-navy text-white shadow-xl">
+        <div aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 bg-drexel-gold" />
+        <div aria-hidden="true" className="absolute -top-24 -right-24 -z-10 size-80 rounded-full border-[28px] border-drexel-gold/15 sm:size-[26rem]" />
+        <div aria-hidden="true" className="absolute -right-6 -bottom-32 -z-10 size-64 rounded-full border border-white/10" />
+        <div className="grid gap-8 p-7 sm:p-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-center lg:p-14">
+          <div>
+            <p className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">
+              <span className="relative flex size-2.5"><span className="absolute inline-flex size-full rounded-full bg-drexel-gold opacity-60 motion-safe:animate-ping" /><span className="relative inline-flex size-2.5 rounded-full bg-drexel-gold" /></span>
+              Now accepting applications
+            </p>
+            <h2 id="eboard-title" className="mt-4 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none text-balance text-white">Join the GSA Executive Board</h2>
+            <p className="mt-4 max-w-prose text-[1.0625rem] leading-relaxed text-slate-200">Help plan events, support graduate students and represent your peers.</p>
+          </div>
+          <div className="flex flex-col items-start gap-3 md:items-end">
+            <a href={EBOARD_FORM} target="_blank" rel="noopener noreferrer"
+              className="group inline-flex min-h-14 items-center gap-3 bg-drexel-gold px-8 text-lg font-bold text-drexel-navy shadow-lg transition duration-300 ease-out hover:bg-white motion-safe:hover:-translate-y-0.5">
+              Apply now <ArrowIcon className="size-5" /><span className="sr-only"> (opens in a new tab)</span>
+            </a>
+            <span className="text-sm text-slate-300">Opens Microsoft Forms in a new tab</span>
+          </div>
         </div>
-        <a href={EBOARD_FORM} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 shrink-0 items-center gap-2 bg-drexel-gold px-6 py-3 font-semibold text-drexel-navy hover:bg-white">
-          Apply now <span aria-hidden="true">→</span><span className="sr-only"> (opens in a new tab)</span>
-        </a>
+      </Reveal>
+      <section aria-labelledby="ways-title" className="mt-16 md:mt-24">
+        <Reveal>
+          <p className={eyebrow}>Ways to take part</p>
+          <h2 id="ways-title" className={h2}>Find your way in</h2>
+        </Reveal>
+        <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {actions.map(({ title, text, href, cta }, i) => {
+            const internal = href.startsWith("/");
+            const cls = "mt-6 inline-flex min-h-11 items-center gap-2 font-semibold text-drexel-blue after:absolute after:inset-0 focus-visible:outline-none after:focus-visible:outline-3 after:focus-visible:outline-offset-2 after:focus-visible:outline-drexel-blue";
+            const label = <><span className="underline-grow">{cta}</span><ArrowIcon /></>;
+            return (
+              <Reveal as="li" key={title} delay={i * 80} className="group relative flex flex-col border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm transition duration-300 ease-out hover:shadow-lg motion-safe:hover:-translate-y-1">
+                <span aria-hidden="true" className="flex size-12 items-center justify-center bg-canvas text-drexel-navy transition-colors duration-300 group-hover:bg-drexel-navy group-hover:text-drexel-gold">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" className="size-6">{actionIcons[i]}</svg>
+                </span>
+                <h3 className="mt-5 text-2xl leading-[1.1] text-balance text-drexel-navy">{title}</h3>
+                <p className="mt-3 flex-1 leading-relaxed text-slate-700">{text}</p>
+                {internal ? <Link href={href} className={cls}>{label}</Link> : <a href={href} className={cls}>{label}</a>}
+              </Reveal>
+            );
+          })}
+        </ul>
       </section>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {actions.map(({ title, text, href, cta }, i) => {
-          const internal = href.startsWith("/");
-          const label = <>{cta} <span aria-hidden="true">→</span></>;
-          return (
-            <li key={title} className="relative flex flex-col border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-5 shadow-sm hover:shadow-md">
-              <span aria-hidden="true" className="font-display text-4xl leading-none text-drexel-navy">{String(i + 1).padStart(2, "0")}</span>
-              <h2 className="mt-3 text-2xl text-drexel-navy">{title}</h2>
-              <p className="mt-2 flex-1 leading-relaxed text-slate-700">{text}</p>
-              {internal
-                ? <Link href={href} className="mt-4 inline-flex min-h-11 items-center gap-1 font-semibold text-drexel-blue underline after:absolute after:inset-0">{label}</Link>
-                : <a href={href} className="mt-4 inline-flex min-h-11 items-center gap-1 font-semibold text-drexel-blue underline after:absolute after:inset-0">{label}</a>}
-            </li>
-          );
-        })}
-      </ul>
-      <EditorialBody body={page?.body} />
-      <EditorialLinks links={page?.links} />
+      {(page?.body?.length || page?.links?.length) ? (
+        <Reveal className="mt-16 [&>div]:max-w-prose md:mt-24">
+          <EditorialBody body={page?.body} />
+          <EditorialLinks links={page?.links} />
+        </Reveal>
+      ) : null}
     </>
   );
 }
@@ -207,48 +260,62 @@ function Contact({ email, socials, dragonLink }: { email: string; socials?: Edit
   });
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-      <div className="space-y-8">
-        <section aria-labelledby="email-title" className="border-t-4 border-drexel-gold bg-drexel-navy p-6 text-white shadow-sm sm:p-8">
-          <h2 id="email-title" className="text-2xl text-white">Email the Executive Board</h2>
-          <a href={`mailto:${email}`} className="mt-3 inline-flex min-h-11 items-center text-2xl font-semibold break-all underline sm:text-3xl">{email}</a>
-          <div className="mt-4"><CopyEmail email={email} /></div>
-        </section>
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-12">
+      <div className="space-y-12">
+        <Reveal as="section" aria-labelledby="email-title" className="relative isolate overflow-hidden border-t-4 border-drexel-gold bg-drexel-navy p-7 text-white shadow-xl sm:p-10">
+          <div aria-hidden="true" className="absolute -right-20 -bottom-20 -z-10 size-64 rounded-full border-[24px] border-white/5" />
+          <p className="text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">Email the Executive Board</p>
+          <h2 id="email-title" className="sr-only">Email the Executive Board</h2>
+          <a href={`mailto:${email}`} className="font-display mt-4 block text-[clamp(1.6rem,2vw+1rem,2.5rem)] leading-tight break-all text-white underline decoration-drexel-gold decoration-2 underline-offset-8 transition-colors hover:text-drexel-gold">{email}</a>
+          <p className="mt-4 max-w-prose text-slate-200">We usually reply within a few school days. For urgent matters, mention it in the subject line.</p>
+          <div className="mt-7"><CopyEmail email={email} /></div>
+        </Reveal>
         <section aria-labelledby="routing-title">
-          <h2 id="routing-title" className="text-3xl text-drexel-navy">Who to contact</h2>
-          <ul className="mt-4 divide-y divide-slate-200 border border-slate-200 border-l-4 border-l-drexel-gold bg-white shadow-sm">
-            {routes.map(({ topic, subject }) => (
-              <li key={topic} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <span className="font-semibold text-drexel-navy">{topic}</span>
-                <a href={`mailto:${email}?subject=${encodeURIComponent(subject)}`} className="inline-flex min-h-11 items-center font-semibold text-drexel-blue underline">
-                  Email {email}<span className="sr-only"> about {topic.toLowerCase()}</span>
+          <Reveal>
+            <p className={eyebrow}>Start the right conversation</p>
+            <h2 id="routing-title" className={h2}>Who to contact</h2>
+          </Reveal>
+          <ul className="mt-8 grid gap-3 sm:grid-cols-2">
+            {routes.map(({ topic, subject }, i) => (
+              <Reveal as="li" key={topic} delay={i * 70}>
+                <a href={`mailto:${email}?subject=${encodeURIComponent(subject)}`}
+                  className="group flex h-full min-h-20 items-center justify-between gap-4 border border-slate-200 border-l-4 border-l-drexel-gold bg-white px-5 py-4 shadow-sm transition duration-300 ease-out hover:border-slate-300 hover:shadow-md motion-safe:hover:-translate-y-0.5">
+                  <span>
+                    <span className="block font-semibold text-drexel-navy">{topic}</span>
+                    <span className="mt-0.5 block text-sm text-slate-600">Subject: {subject}</span>
+                  </span>
+                  <span className="flex size-10 shrink-0 items-center justify-center bg-canvas text-drexel-blue transition-colors group-hover:bg-drexel-navy group-hover:text-drexel-gold"><ArrowIcon /></span>
+                  <span className="sr-only"> — email {email}</span>
                 </a>
-              </li>
+              </Reveal>
             ))}
           </ul>
         </section>
       </div>
-      <div className="space-y-8">
+      <div className="space-y-6 lg:pt-0">
         {validSocials.length > 0 && (
-          <section aria-labelledby="social-title">
-            <h2 id="social-title" className="text-3xl text-drexel-navy">Follow GSA</h2>
-            <ul className="mt-4 space-y-2">
+          <Reveal as="section" delay={100} aria-labelledby="social-title" className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm sm:p-7">
+            <p className={eyebrow}>Social</p>
+            <h2 id="social-title" className="mt-2 text-3xl leading-none text-drexel-navy">Follow GSA</h2>
+            <ul className="mt-5 divide-y divide-slate-100">
               {validSocials.map(({ key, label, href }) => (
                 <li key={key}>
-                  <a href={href} className="flex min-h-11 items-center gap-3 border border-slate-200 bg-white px-4 py-2 font-semibold text-drexel-navy shadow-sm hover:border-drexel-navy">
-                    <span className="flex size-9 items-center justify-center bg-drexel-navy text-drexel-gold"><SocialGlyph label={label} /></span>
-                    {label}
+                  <a href={href} className="group flex min-h-14 items-center gap-4 py-2 font-semibold text-drexel-navy">
+                    <span className="flex size-10 items-center justify-center bg-drexel-navy text-drexel-gold transition-transform duration-300 motion-safe:group-hover:scale-110"><SocialGlyph label={label} /></span>
+                    <span className="flex-1 underline-grow self-center">{label}</span>
+                    <ArrowIcon className="size-4 text-drexel-blue" />
                   </a>
                 </li>
               ))}
             </ul>
-          </section>
+          </Reveal>
         )}
-        <section aria-labelledby="dragonlink-title" className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-5 shadow-sm">
-          <h2 id="dragonlink-title" className="text-2xl text-drexel-navy">DragonLink</h2>
-          <p className="mt-2 text-slate-700">Follow GSA on DragonLink to RSVP for events and get updates.</p>
-          <div className="mt-4"><OfficialLink href={dragonLink} label="GSA on DragonLink" /></div>
-        </section>
+        <Reveal as="section" delay={180} aria-labelledby="dragonlink-title" className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm sm:p-7">
+          <p className={eyebrow}>Events &amp; RSVPs</p>
+          <h2 id="dragonlink-title" className="mt-2 text-3xl leading-none text-drexel-navy">DragonLink</h2>
+          <p className="mt-3 leading-relaxed text-slate-700">Follow GSA on DragonLink to RSVP for events and get updates.</p>
+          <div className="mt-5"><OfficialLink href={dragonLink} label="GSA on DragonLink" /></div>
+        </Reveal>
       </div>
     </div>
   );

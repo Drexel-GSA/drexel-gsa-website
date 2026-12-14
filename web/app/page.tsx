@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { CmsImage } from "@/components/cms-image";
 import { EditorialLinks } from "@/components/editorial";
-import { dateBlock, eventsThisAcademicYear, recentHighlights } from "@/components/home/data";
+import { dateBlock, eventsThisAcademicYear, longDate, recentHighlights, weekdayTime } from "@/components/home/data";
+import { EventCard } from "@/components/home/event-card";
+import { EventRail } from "@/components/home/event-rail";
+import { CountUp } from "@/components/motion/count-up";
 import { Reveal } from "@/components/motion/reveal";
 import { getSiteContent } from "@/lib/content";
-import { eventStatusLabel, formatEasternDate, getPublishedEvents, upcomingEvents } from "@/lib/events";
+import { getPublishedEvents, upcomingEvents } from "@/lib/events";
 import { publicUrl } from "@/lib/sanity";
 import { officialLinks } from "@/lib/site";
 
@@ -48,171 +51,218 @@ export default async function Home() {
     { value: photos, label: "Photos shared" },
   ].filter((s) => s.value > 0);
 
+  const nextBlock = dateBlock(nextUp?.startsAt);
+  const wrap = "mx-auto w-full max-w-7xl px-5 sm:px-8";
+  const eyebrow = "text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase";
+  const h2 = "mt-2 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none";
+
   return (
     <>
-      <section className="mx-auto max-w-6xl px-5 pt-6 sm:px-8 sm:pt-12">
-        <div className="hero-drift relative overflow-hidden border-l-8 border-drexel-gold bg-drexel-navy px-6 py-10 text-white shadow-md sm:px-12 sm:py-14">
-          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -bottom-24 hidden h-72 w-72 rotate-45 border-[28px] border-drexel-gold/15 sm:block" />
-          {nextUp && (
+      <section className="hero-drift relative overflow-hidden bg-drexel-navy text-white">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.07)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(90deg,transparent,black_60%)]" />
+        <div className={`${wrap} relative grid items-center gap-10 pt-12 pb-24 sm:pt-16 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16 lg:pt-20 lg:pb-32`}>
+          <div className="motion-safe:animate-fade-up">
+            <p className="text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">Drexel University · Graduate Student Association</p>
+            <h1 className="mt-4 max-w-[14ch] text-[clamp(2.5rem,5vw+1rem,4.75rem)] leading-[0.95] text-white">
+              <span className="sr-only">Drexel Graduate Student Association: </span>
+              Your graduate community at Drexel
+            </h1>
+            <p className="mt-6 max-w-xl font-serif text-[clamp(1.125rem,0.5vw+1rem,1.3125rem)] leading-relaxed text-slate-200 italic">
+              Find graduate student events, explore campus resources, and connect with the Drexel community.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link
+                href="/events/"
+                className="group inline-flex min-h-12 items-center justify-center gap-2 bg-drexel-gold px-6 font-display text-lg font-bold tracking-wide text-drexel-navy uppercase shadow-[0_6px_20px_-6px_rgb(255_198_0/0.6)] hover:bg-white focus-visible:outline-white active:translate-y-px motion-safe:transition-colors"
+              >
+                Explore events <span aria-hidden="true" className="arrow-nudge">→</span>
+              </Link>
+              <Link
+                href="/resources/"
+                className="inline-flex min-h-12 items-center justify-center border-2 border-white/80 px-6 font-display text-lg font-bold tracking-wide text-white uppercase hover:border-white hover:bg-white hover:text-drexel-navy focus-visible:outline-white active:translate-y-px motion-safe:transition-colors"
+              >
+                Find resources
+              </Link>
+            </div>
+          </div>
+
+          {nextUp ? (
             <Link
               href={`/events/${nextUp.slug}/`}
-              className="relative mb-6 inline-flex min-h-11 max-w-full items-center gap-3 border border-white/30 bg-drexel-navy-dark/60 py-1.5 pr-4 pl-1.5 text-sm hover:border-drexel-gold focus-visible:outline-white motion-safe:animate-fade-up"
+              className="group relative block border border-white/15 bg-drexel-navy-dark/70 p-6 shadow-2xl backdrop-blur-sm hover:border-drexel-gold focus-visible:outline-white sm:p-8 motion-safe:animate-fade-up motion-safe:transition-colors motion-safe:[animation-delay:150ms]"
             >
-              <span className="bg-drexel-gold px-2 py-1 font-display font-bold tracking-wide text-drexel-navy uppercase">Next up</span>
-              <span className="truncate font-semibold">{nextUp.title}</span>
-              <time dateTime={nextUp.startsAt ?? undefined} className="hidden shrink-0 text-slate-200 sm:inline">
-                {formatEasternDate(nextUp.startsAt)}
-              </time>
+              <span className="absolute -top-px left-6 h-1 w-16 bg-drexel-gold sm:left-8" aria-hidden="true" />
+              <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full rounded-full bg-drexel-gold opacity-60 motion-safe:animate-ping" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-drexel-gold" />
+                </span>
+                Next up
+              </span>
+              <span className="mt-5 flex items-start gap-5">
+                {nextBlock && (
+                  <span aria-hidden="true" className="flex w-20 shrink-0 flex-col items-center bg-drexel-gold py-3 text-drexel-navy">
+                    <span className="font-display text-sm font-bold tracking-[0.18em] uppercase">{nextBlock.month}</span>
+                    <span className="font-display text-5xl leading-none font-bold">{nextBlock.day}</span>
+                  </span>
+                )}
+                <span className="min-w-0">
+                  <span className="block font-display text-[clamp(1.5rem,1.5vw+1rem,2.125rem)] leading-[1.05] font-bold tracking-wide text-balance uppercase">{nextUp.title}</span>
+                  <span className="mt-2 block text-sm text-slate-300">
+                    <time dateTime={nextUp.startsAt ?? undefined}>
+                      {longDate(nextUp.startsAt)} · {weekdayTime(nextUp.startsAt)?.split(" · ")[1]}
+                    </time>
+                    {nextUp.modality && <> · {nextUp.modality}</>}
+                  </span>
+                </span>
+              </span>
+              <span className="mt-5 line-clamp-2 block text-slate-200">{nextUp.summary}</span>
+              <span className="mt-6 flex items-center justify-between border-t border-white/15 pt-4 font-display text-base font-bold tracking-wide uppercase">
+                <span className="group-hover:text-drexel-gold">Event details</span>
+                <span aria-hidden="true" className="arrow-nudge text-drexel-gold">→</span>
+              </span>
             </Link>
+          ) : (
+            <div aria-hidden="true" className="relative mx-auto hidden aspect-square w-full max-w-sm lg:block">
+              <div className="absolute inset-8 rotate-45 border-[28px] border-drexel-gold/20" />
+              <div className="absolute inset-24 rotate-45 bg-drexel-gold/10" />
+            </div>
           )}
-          <h1 className="relative max-w-3xl text-5xl text-white sm:text-7xl">
-            <span className="sr-only">Drexel Graduate Student Association: </span>
-            Your graduate community at Drexel
-          </h1>
-          <p className="relative mt-5 max-w-xl font-serif text-xl leading-relaxed text-slate-100 italic">
-            Find graduate student events, explore campus resources, and connect with the Drexel community.
-          </p>
-          <div className="relative mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Link
-              href="/events/"
-              className="inline-flex min-h-12 items-center justify-center bg-drexel-gold px-6 font-display text-lg font-bold tracking-wide text-drexel-navy uppercase hover:bg-white focus-visible:outline-white"
-            >
-              Explore events
-            </Link>
-            <Link
-              href="/resources/"
-              className="inline-flex min-h-12 items-center justify-center border-2 border-white px-6 font-display text-lg font-bold tracking-wide text-white uppercase hover:bg-white hover:text-drexel-navy focus-visible:outline-white"
-            >
-              Find resources
-            </Link>
-          </div>
         </div>
       </section>
 
       {stats.length > 0 && (
-        <Reveal as="section" aria-label="GSA at a glance" className="mx-auto max-w-6xl px-5 pt-6 sm:px-8">
-          <dl className="grid grid-cols-2 border-t-4 border-drexel-gold bg-white shadow-sm md:grid-cols-4">
+        <section aria-label="GSA at a glance" className={`${wrap} relative z-10 -mt-12`}>
+          <dl className={`grid ${stats.length === 3 ? "grid-cols-3" : stats.length === 4 ? "grid-cols-2 md:grid-cols-4" : "grid-cols-2"} border-t-4 border-drexel-gold bg-white shadow-lg`}>
             {stats.map(({ value, label }, i) => (
-              <div key={label} className={`flex flex-col gap-1 px-5 py-5 ${i > 0 ? "md:border-l" : ""} ${i % 2 ? "border-l" : ""} ${i > 1 ? "border-t md:border-t-0" : ""} border-slate-200`}>
-                <dt className="text-sm font-semibold text-slate-600">{label}</dt>
-                <dd className="order-first font-display text-5xl leading-none font-bold text-drexel-navy">{value}</dd>
+              <div key={label} className={`flex flex-col gap-2 border-slate-200 px-4 py-6 sm:px-7 ${stats.length === 4 ? `${i > 0 ? "md:border-l" : ""} ${i % 2 ? "border-l" : ""} ${i > 1 ? "border-t md:border-t-0" : ""}` : i > 0 ? (stats.length === 3 ? "border-l" : i % 2 ? "border-l" : "border-t") : ""}`}>
+                <dt className="text-sm leading-snug font-semibold text-slate-600">{label}</dt>
+                <dd className="order-first font-display text-[clamp(2.75rem,3vw+1.5rem,3.75rem)] leading-none font-bold text-drexel-navy">
+                  <CountUp value={value} />
+                </dd>
               </div>
             ))}
           </dl>
-        </Reveal>
+        </section>
       )}
 
       {announcement && (
-        <Reveal as="section" aria-labelledby="announcement-title" className="mx-auto max-w-6xl px-5 pt-8 sm:px-8">
-          <div className="border-l-8 border-drexel-gold bg-white p-6 shadow-sm">
-            <h2 id="announcement-title" className="text-2xl font-bold">{announcement.title}</h2>
-            <p className="mt-3">{announcement.summary}</p>
+        <Reveal as="section" aria-labelledby="announcement-title" className={`${wrap} pt-12`}>
+          <div className="border-l-8 border-drexel-gold bg-white p-6 shadow-sm sm:p-8">
+            <p className={eyebrow}>Announcement</p>
+            <h2 id="announcement-title" className="mt-2 text-3xl">{announcement.title}</h2>
+            <p className="mt-3 max-w-prose text-[1.0625rem] leading-relaxed text-slate-700">{announcement.summary}</p>
             {announcement.link && <EditorialLinks links={[announcement.link]} />}
           </div>
         </Reveal>
       )}
 
-      <Reveal as="section" aria-labelledby="upcoming" className="mx-auto max-w-6xl px-5 pt-12 sm:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 id="upcoming" className="text-3xl sm:text-4xl">
-            Upcoming events
-          </h2>
-          <Link href="/events/" className="inline-flex min-h-11 items-center font-display text-lg font-bold tracking-wide text-drexel-blue uppercase hover:underline">
-            See all events →
+      <section aria-labelledby="upcoming" className={`${wrap} pt-16 md:pt-24`}>
+        <Reveal className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div>
+            <p className={eyebrow}>What’s on</p>
+            <h2 id="upcoming" className={h2}>Upcoming events</h2>
+          </div>
+          <Link href="/events/" className="group inline-flex min-h-11 items-center gap-1 font-display text-lg font-bold tracking-wide text-drexel-blue uppercase">
+            <span className="underline-grow">See all events</span> <span aria-hidden="true" className="arrow-nudge">→</span>
           </Link>
-        </div>
+        </Reveal>
         {source === "sample" && (
           <p className="mt-2 text-sm text-slate-600">Preview content. Real events appear once Sanity is connected.</p>
         )}
         {upcoming.length > 0 ? (
-          <ul className="-mx-5 mt-5 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-3 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0">
-            {upcoming.map(({ slug, title, summary, startsAt, status, modality, category }, i) => {
-              const when = formatEasternDate(startsAt);
-              const block = dateBlock(startsAt);
-              const flag = status && status !== "scheduled" ? eventStatusLabel[status] : null;
-              return (
-                <Reveal as="li" delay={i * 90} key={slug} className="group flex w-[82%] shrink-0 snap-start flex-col border border-slate-200 border-t-4 border-t-drexel-gold bg-white shadow-sm transition-shadow hover:shadow-md md:w-auto">
-                  <div className="flex items-stretch gap-4 p-5 pb-0">
-                    <div className="flex w-16 shrink-0 flex-col items-center justify-center bg-drexel-navy py-2 text-white" aria-hidden="true">
-                      <span className="font-display text-3xl leading-none font-bold">{block?.day ?? "TBA"}</span>
-                      {block && <span className="font-display text-sm tracking-widest text-drexel-gold uppercase">{block.month}</span>}
-                    </div>
-                    <div className="min-w-0">
-                      {category && <p className="font-display text-sm font-bold tracking-widest text-drexel-blue uppercase">{category}</p>}
-                      {flag && <span className="mt-1 inline-block bg-drexel-navy px-2 py-0.5 font-display text-sm tracking-wide text-white uppercase">{flag}</span>}
-                      {when && <p className="mt-1 text-sm font-semibold"><time dateTime={startsAt ?? undefined}>{when}</time></p>}
-                    </div>
-                  </div>
-                  <div className="flex flex-1 flex-col p-5 pt-3">
-                    <h3 className="text-2xl">
-                      <Link href={`/events/${slug}/`} className="underline-grow hover:text-drexel-blue">
-                        {title}
-                      </Link>
-                    </h3>
-                    {modality && <p className="text-sm text-slate-600">{modality}</p>}
-                    <p className="mt-2 text-slate-700">{summary}</p>
-                  </div>
+          <div className="mt-8">
+            <EventRail label="Upcoming events" gridClassName="md:grid md:grid-cols-2 lg:grid-cols-3">
+              {upcoming.map((event, i) => (
+                <Reveal
+                  as="li"
+                  delay={i * 100}
+                  key={event.slug}
+                  className={`w-[85%] shrink-0 snap-start sm:w-[60%] md:w-auto ${i === 0 && upcoming.length % 2 === 1 ? "md:col-span-2 lg:col-span-1" : ""}`}
+                >
+                  <EventCard event={event} />
                 </Reveal>
-              );
-            })}
-          </ul>
+              ))}
+            </EventRail>
+          </div>
         ) : (
-          <p className="mt-5 border border-slate-200 bg-white p-5">
+          <p className="mt-8 border border-slate-200 bg-white p-6">
             No events are scheduled right now.{" "}
-            <a href={dragonLink} className="font-semibold underline">
+            <a href={dragonLink} className="font-semibold text-drexel-blue underline">
               Check DragonLink
             </a>{" "}
             for the latest.
           </p>
         )}
-      </Reveal>
+      </section>
 
       {highlights.length > 0 && (
-        <Reveal as="section" aria-labelledby="highlights" className="mx-auto max-w-6xl px-5 pt-12 sm:px-8">
-          <h2 id="highlights" className="text-3xl sm:text-4xl">Recent highlights</h2>
-          <ul className="mt-5 grid gap-4 md:grid-cols-3">
+        <section aria-labelledby="highlights" className={`${wrap} pt-16 md:pt-24`}>
+          <Reveal>
+            <p className={eyebrow}>From the archive</p>
+            <h2 id="highlights" className={h2}>Recent highlights</h2>
+          </Reveal>
+          <ul className="mt-8 grid auto-rows-[minmax(15rem,auto)] gap-4 md:grid-cols-2 lg:grid-cols-4 lg:grid-rows-2">
             {highlights.map(({ slug, title, startsAt, category, image, gallery }, i) => {
               const photo = gallery?.[0] ?? image;
               const block = dateBlock(startsAt);
+              const feature = i === 0;
               return (
-                <Reveal as="li" delay={i * 90} key={slug} className="group flex flex-col bg-white shadow-sm">
+                <Reveal
+                  as="li"
+                  delay={i * 100}
+                  key={slug}
+                  className={`group relative isolate flex min-h-60 flex-col justify-end overflow-hidden bg-drexel-navy text-white shadow-sm motion-safe:transition-shadow motion-safe:duration-300 hover:shadow-lg ${feature ? "md:col-span-2 lg:row-span-2 lg:min-h-[28rem]" : "lg:col-span-2"}`}
+                >
                   {photo?.url ? (
-                    <CmsImage image={photo} maxWidth={600} className="aspect-[4/3] overflow-hidden [&_img]:h-full [&_img]:w-full [&_img]:object-cover" />
+                    <CmsImage
+                      image={photo}
+                      maxWidth={feature ? 1000 : 700}
+                      className="absolute inset-0 -z-10 [&_img]:h-full [&_img]:w-full [&_img]:object-cover motion-safe:[&_img]:transition-transform motion-safe:[&_img]:duration-700 motion-safe:group-hover:[&_img]:scale-105"
+                    />
                   ) : (
-                    <div aria-hidden="true" className="relative flex aspect-[4/3] flex-col justify-end overflow-hidden border-l-8 border-drexel-gold bg-drexel-navy p-5 text-white">
-                      <div className="absolute -top-10 -right-10 h-40 w-40 rotate-45 border-[20px] border-drexel-gold/20 transition-transform duration-500 motion-safe:group-hover:rotate-[60deg]" />
-                      {category && <span className="font-display text-sm font-bold tracking-widest text-drexel-gold uppercase">{category}</span>}
-                      {block && <span className="font-display text-5xl leading-none font-bold uppercase">{block.month} {block.day}</span>}
+                    <div aria-hidden="true" className="hero-drift absolute inset-0 -z-10">
+                      <div className="absolute -top-12 -right-12 h-48 w-48 rotate-45 border-[22px] border-drexel-gold/20 motion-safe:transition-transform motion-safe:duration-700 motion-safe:group-hover:rotate-[60deg]" />
+                      {block && <span className="absolute top-5 left-5 font-display text-6xl leading-none font-bold text-white/15 uppercase sm:left-6">{block.month} {block.day}</span>}
                     </div>
                   )}
-                  <div className="border-t-4 border-drexel-gold p-5">
-                    {block && <p className="text-sm font-semibold text-slate-600"><time dateTime={startsAt ?? undefined}>{block.short}</time></p>}
-                    <h3 className="mt-1 text-2xl">
-                      <Link href={`/events/${slug}/`} className="underline-grow hover:text-drexel-blue">{title}</Link>
+                  <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-drexel-navy-dark via-drexel-navy-dark/60 to-transparent" />
+                  <div className="p-5 sm:p-6">
+                    <p className="flex flex-wrap items-center gap-2 text-xs font-bold tracking-[0.14em] uppercase">
+                      {category && <span className="bg-drexel-gold px-2 py-0.5 text-drexel-navy">{category}</span>}
+                      {block && <time dateTime={startsAt ?? undefined} className="text-slate-200">{block.short}</time>}
+                    </p>
+                    <h3 className={`mt-3 leading-[1.05] text-white ${feature ? "text-[clamp(1.75rem,2vw+1rem,2.5rem)]" : "text-2xl"}`}>
+                      <Link href={`/events/${slug}/`} className="underline-grow after:absolute after:inset-0 after:content-[''] focus-visible:outline-white">{title}</Link>
                     </h3>
                   </div>
                 </Reveal>
               );
             })}
           </ul>
-        </Reveal>
+        </section>
       )}
 
-      <Reveal as="section" aria-labelledby="explore" className="mx-auto max-w-6xl px-5 pt-12 sm:px-8">
-        <h2 id="explore" className="text-3xl sm:text-4xl">
-          Explore GSA
-        </h2>
-        <ul className="mt-5 grid gap-4 md:grid-cols-3">
-          {quickLinks.map(({ href, title, text }) => (
-            <li key={href}>
+      <section aria-labelledby="explore" className={`${wrap} pt-16 md:pt-24`}>
+        <Reveal>
+          <p className={eyebrow}>Start here</p>
+          <h2 id="explore" className={h2}>Explore GSA</h2>
+        </Reveal>
+        <ul className="mt-8 grid gap-4 md:grid-cols-3">
+          {quickLinks.map(({ href, title, text }, i) => (
+            <Reveal as="li" delay={i * 100} key={href}>
               <Link
                 href={href}
-                className="group block h-full border border-slate-200 bg-white p-5 shadow-sm hover:border-drexel-navy"
+                className="group flex h-full flex-col border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm hover:shadow-lg motion-safe:transition motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:-translate-y-1"
               >
-                <span className="font-display text-2xl font-bold tracking-wide text-drexel-navy uppercase underline-grow">{title} →</span>
-                <span className="mt-2 block text-slate-700">{text}</span>
+                <span aria-hidden="true" className="font-display text-sm font-bold tracking-[0.18em] text-slate-400">0{i + 1}</span>
+                <span className="mt-3 font-display text-2xl leading-[1.1] font-bold tracking-wide text-drexel-navy uppercase">
+                  <span className="underline-grow">{title}</span>
+                </span>
+                <span className="mt-2 block text-[1.0625rem] leading-relaxed text-slate-700">{text}</span>
+                <span aria-hidden="true" className="arrow-nudge mt-auto pt-5 text-xl text-drexel-blue">→</span>
               </Link>
-            </li>
+            </Reveal>
           ))}
         </ul>
         {settings?.homeShortcuts?.length ? (
@@ -221,20 +271,24 @@ export default async function Home() {
             <EditorialLinks links={settings.homeShortcuts} />
           </div>
         ) : null}
-      </Reveal>
+      </section>
 
       {newsletter?.link && (
-        <Reveal as="section" aria-labelledby="newsletter-title" className="mx-auto max-w-6xl px-5 pt-12 sm:px-8">
-          <div className="border-l-8 border-drexel-navy bg-drexel-gold p-6 text-drexel-navy sm:p-8">
-            <h2 id="newsletter-title" className="text-3xl">Graduate Student Newsletter</h2>
-            <p className="mt-3 font-semibold">{newsletter.title}</p>
-            <p className="mt-1 font-serif text-lg italic">{newsletter.summary}</p>
-            <EditorialLinks links={[newsletter.link]} />
+        <Reveal as="section" aria-labelledby="newsletter-title" className={`${wrap} pt-16 md:pt-24`}>
+          <div className="relative overflow-hidden bg-drexel-gold p-6 text-drexel-navy sm:p-10 md:grid md:grid-cols-[1fr_auto] md:items-center md:gap-10">
+            <div aria-hidden="true" className="pointer-events-none absolute -right-16 -bottom-20 h-64 w-64 rotate-45 border-[26px] border-drexel-navy/10" />
+            <div className="relative">
+              <p className="text-xs font-bold tracking-[0.18em] uppercase">Newsletter</p>
+              <h2 id="newsletter-title" className="mt-2 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none">Graduate Student Newsletter</h2>
+              <p className="mt-4 font-semibold">{newsletter.title}</p>
+              <p className="mt-1 max-w-prose font-serif text-lg italic">{newsletter.summary}</p>
+            </div>
+            <div className="relative">
+              <EditorialLinks links={[newsletter.link]} />
+            </div>
           </div>
         </Reveal>
       )}
-
-      <div className="pb-12" />
     </>
   );
 }

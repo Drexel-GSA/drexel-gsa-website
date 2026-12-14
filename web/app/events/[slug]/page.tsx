@@ -5,7 +5,10 @@ import type { ReactNode } from "react";
 import { CmsImage, cmsGalleryUrls } from "@/components/cms-image";
 import { EditorialBody } from "@/components/editorial";
 import { AddToCalendar } from "@/components/event-detail/add-to-calendar";
-import { CalendarIcon, FormatIcon, PinIcon, TicketIcon } from "@/components/event-detail/icons";
+import { CopyLink } from "@/components/event-detail/copy-link";
+import { DateTile } from "@/components/event-detail/date-tile";
+import { ArrowIcon, CalendarIcon, ClockIcon, FormatIcon, PinIcon, TicketIcon, UserIcon } from "@/components/event-detail/icons";
+import { Reveal } from "@/components/motion/reveal";
 import { PhotoLightbox, type LightboxPhoto } from "@/components/event-detail/photo-lightbox";
 import { eventStatusLabel, formatEasternDate, getPublishedEvents, isPastEvent } from "@/lib/events";
 import { publicUrl } from "@/lib/sanity";
@@ -31,7 +34,11 @@ async function findEvent(params: EventPageProps["params"]) {
   const time = (s?: string | null) => (s && Number.isFinite(Date.parse(s)) ? Date.parse(s) : Infinity);
   const sorted = [...items].sort((a, b) => time(a.startsAt) - time(b.startsAt) || a.title.localeCompare(b.title));
   const i = sorted.indexOf(event);
-  return { event, prev: sorted[i - 1] ?? null, next: sorted[i + 1] ?? null };
+  const now = Date.parse(event.startsAt ?? "") || 0;
+  // "More events": the next few upcoming events other than this one (falls back to nearest neighbours).
+  const upcoming = sorted.filter((e) => e !== event && !isPastEvent(e));
+  const more = (upcoming.length >= 3 ? upcoming : sorted.filter((e) => e !== event).sort((a, b) => Math.abs(time(a.startsAt) - now) - Math.abs(time(b.startsAt) - now))).slice(0, 3);
+  return { event, prev: sorted[i - 1] ?? null, next: sorted[i + 1] ?? null, more };
 }
 
 export async function generateMetadata({ params }: EventPageProps): Promise<Metadata> {
@@ -39,177 +46,334 @@ export async function generateMetadata({ params }: EventPageProps): Promise<Meta
   return { title: event.title, description: event.summary };
 }
 
-const easternDay = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-const easternTime = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  hour: "numeric",
-  minute: "2-digit",
-});
-const easternTimeZone = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZoneName: "short",
-});
+const tz = "America/New_York";
+const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: tz, ...o });
+const fWeekdayLong = fmt({ weekday: "long" });
+const fMonthShort = fmt({ month: "short" });
+const fDay = fmt({ day: "numeric" });
+const fYear = fmt({ year: "numeric" });
+const fLongDate = fmt({ weekday: "long", month: "long", day: "numeric", year: "numeric" });
+const fShortDate = fmt({ weekday: "short", month: "short", day: "numeric" });
+const fTime = fmt({ hour: "numeric", minute: "2-digit" });
+const fTimeZone = fmt({ hour: "numeric", minute: "2-digit", timeZoneName: "short" });
 
-function dateRange(startsAt?: string | null, endsAt?: string | null) {
+function parts(startsAt?: string | null, endsAt?: string | null) {
   const start = startsAt ? Date.parse(startsAt) : NaN;
   if (!Number.isFinite(start)) return null;
   const end = endsAt ? Date.parse(endsAt) : NaN;
-  const day = easternDay.format(start);
-  if (!Number.isFinite(end) || end <= start) return `${day} · ${easternTimeZone.format(start)}`;
-  if (easternDay.format(end) === day) return `${day} · ${easternTime.format(start)} – ${easternTimeZone.format(end)}`;
-  return `${day}, ${easternTime.format(start)} – ${easternDay.format(end)}, ${easternTimeZone.format(end)}`;
+  const hasEnd = Number.isFinite(end) && end > start;
+  const sameDay = hasEnd && fLongDate.format(end) === fLongDate.format(start);
+  const time = !hasEnd
+    ? fTimeZone.format(start)
+    : sameDay
+      ? `${fTime.format(start)} – ${fTimeZone.format(end)}`
+      : `${fTime.format(start)} – ${fShortDate.format(end)}, ${fTimeZone.format(end)}`;
+  return {
+    month: fMonthShort.format(start),
+    day: fDay.format(start),
+    year: fYear.format(start),
+    weekday: fWeekdayLong.format(start),
+    longDate: fLongDate.format(start),
+    time,
+    shortTime: hasEnd && sameDay ? `${fTime.format(start)} – ${fTime.format(end)}` : fTime.format(start),
+  };
 }
 
-function Fact({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+function Meta({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
-    <li className="flex items-start gap-3">
-      <span className="mt-0.5 text-drexel-gold">{icon}</span>
-      <span>
-        <span className="sr-only">{label}: </span>
-        {children}
+    <div className="flex gap-3">
+      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center border border-white/15 bg-white/5 text-drexel-gold">
+        {icon}
       </span>
-    </li>
+      <div className="min-w-0">
+        <dt className="text-xs font-bold tracking-[0.18em] text-slate-300 uppercase">{label}</dt>
+        <dd className="mt-0.5 leading-snug text-white">{children}</dd>
+      </div>
+    </div>
   );
 }
 
+function SideRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <div className="flex gap-3 py-3 first:pt-0">
+      <span aria-hidden="true" className="mt-0.5 text-drexel-blue">{icon}</span>
+      <div className="min-w-0">
+        <dt className="text-xs font-bold tracking-[0.18em] text-slate-500 uppercase">{label}</dt>
+        <dd className="mt-0.5 leading-snug text-slate-800">{children}</dd>
+      </div>
+    </div>
+  );
+}
+
+const primaryBtn =
+  "group inline-flex min-h-12 items-center justify-center gap-2 bg-drexel-gold px-6 font-display text-lg font-bold tracking-wide text-drexel-navy uppercase shadow-sm hover:bg-white hover:shadow-lg motion-safe:transition motion-safe:duration-300";
+const nudge = "motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-1";
+
 export default async function EventPage({ params }: EventPageProps) {
-  const { event, prev, next } = await findEvent(params);
+  const { event, prev, next, more } = await findEvent(params);
   const href = publicUrl(event.registrationUrl);
-  const details = [
-    { label: "Starts", value: formatEasternDate(event.startsAt), timestamp: event.startsAt },
-    { label: "Ends", value: formatEasternDate(event.endsAt), timestamp: event.endsAt },
-    { label: "Event format", value: event.modality },
-    { label: "Venue", value: event.venue },
-    { label: "Online access", value: event.onlineDetails },
+  const past = isPastEvent(event);
+  const status = past && (event.status === "scheduled" || event.status === "rescheduled")
+    ? "Past event"
+    : event.status && event.status !== "scheduled"
+      ? eventStatusLabel[event.status]
+      : null;
+  const when = parts(event.startsAt, event.endsAt);
+  const where = event.venue ?? event.onlineDetails;
+  const canCalendar = Boolean(event.startsAt && Number.isFinite(Date.parse(event.startsAt)) && !past);
+  const registerLabel = past ? "View on DragonLink" : "Register on DragonLink";
+  const extra = [
     { label: "Organizer", value: event.department },
-    { label: "Category", value: event.category },
+    { label: "Online access", value: event.venue ? event.onlineDetails : null },
     { label: "Eligibility", value: event.eligibility },
-    { label: "Cost", value: event.cost },
     { label: "Accessibility", value: event.accessibility },
     { label: "Registration opens", value: formatEasternDate(event.registrationOpensAt), timestamp: event.registrationOpensAt },
     { label: "Registration closes", value: formatEasternDate(event.registrationClosesAt), timestamp: event.registrationClosesAt },
   ].filter(({ value }) => Boolean(value));
-  const past = isPastEvent(event);
-  const status = past && (event.status === "scheduled" || event.status === "rescheduled")
-    ? "Past event"
-    : event.status && eventStatusLabel[event.status];
-  const when = dateRange(event.startsAt, event.endsAt);
   const photos: LightboxPhoto[] = (event.gallery ?? []).flatMap((photo) => {
     const urls = cmsGalleryUrls(photo, 600);
     return urls ? [urls] : [];
   });
+  const hero = event.image ? <CmsImage image={event.image} maxWidth={900} className="[&_img]:w-full" /> : null;
+  const stickyBar = Boolean(href && !past);
 
   return (
-    <article>
-      <header className="bg-drexel-navy text-white">
-        <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
-          <nav aria-label="Breadcrumb">
-            <ol className="flex flex-wrap items-center gap-x-2 text-sm text-slate-200">
-              <li><Link href="/" className="inline-flex min-h-11 items-center underline hover:text-drexel-gold">Home</Link></li>
-              <li aria-hidden="true">/</li>
-              <li><Link href="/events/" className="inline-flex min-h-11 items-center underline hover:text-drexel-gold">Events</Link></li>
-              <li aria-hidden="true">/</li>
-              <li aria-current="page" className="max-w-[40ch] truncate">{event.title}</li>
-            </ol>
-          </nav>
-          {status && (
-            <p className="mt-3">
-              <span className={`px-2 py-1 font-display text-sm font-bold tracking-wide uppercase ${past ? "bg-slate-200 text-slate-700" : "bg-drexel-gold text-drexel-navy"}`}>{status}</span>
-            </p>
-          )}
-          <h1 className="mt-4 max-w-4xl border-l-4 border-drexel-gold pl-4 text-4xl text-white sm:text-6xl">{event.title}</h1>
-          <ul className="mt-6 grid max-w-4xl gap-3 sm:grid-cols-2">
-            {when && (
-              <Fact icon={<CalendarIcon />} label="When">
-                <time dateTime={event.startsAt ?? undefined}>{when}</time>
-              </Fact>
+    <article className={stickyBar ? "pb-20 lg:pb-0" : undefined}>
+      <header className="relative isolate overflow-hidden bg-drexel-navy text-white">
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(60rem_30rem_at_85%_20%,rgba(12,74,133,0.55),transparent)]" />
+        <div className="mx-auto grid w-full max-w-7xl gap-10 px-5 py-10 sm:px-8 md:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:items-center lg:gap-16 xl:grid-cols-[minmax(0,1fr)_28rem]">
+          <div className="min-w-0 motion-safe:animate-fade-up">
+            <nav aria-label="Breadcrumb">
+              <ol className="flex flex-wrap items-center gap-x-2 text-sm text-slate-300">
+                <li><Link href="/" className="inline-flex min-h-11 items-center hover:text-drexel-gold hover:underline">Home</Link></li>
+                <li aria-hidden="true">/</li>
+                <li><Link href="/events/" className="inline-flex min-h-11 items-center hover:text-drexel-gold hover:underline">Events</Link></li>
+                <li aria-hidden="true">/</li>
+                <li aria-current="page" className="max-w-[28ch] truncate text-slate-200">{event.title}</li>
+              </ol>
+            </nav>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {event.category && (
+                <span className="border border-drexel-gold/60 px-2.5 py-1 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">{event.category}</span>
+              )}
+              {status && (
+                <span className={`px-2.5 py-1 text-xs font-bold tracking-[0.18em] uppercase ${past ? "bg-slate-200 text-slate-800" : "bg-drexel-gold text-drexel-navy"}`}>{status}</span>
+              )}
+            </div>
+            <h1 className="mt-5 text-[clamp(2.5rem,5vw+1rem,4.75rem)] leading-[0.95] text-balance text-white">{event.title}</h1>
+            {event.summary && <p className="mt-5 max-w-prose text-[1.0625rem] leading-relaxed text-slate-200 sm:text-lg">{event.summary}</p>}
+
+            <dl className="mt-8 grid gap-x-8 gap-y-5 border-t border-white/15 pt-6 sm:grid-cols-2">
+              {when && (
+                <Meta icon={<CalendarIcon />} label="Date">
+                  <time dateTime={event.startsAt ?? undefined}>{when.longDate}</time>
+                </Meta>
+              )}
+              {when && <Meta icon={<ClockIcon />} label="Time">{when.time}</Meta>}
+              {where && <Meta icon={<PinIcon />} label="Location">{where}</Meta>}
+              {(event.modality || event.cost) && (
+                <Meta icon={event.cost ? <TicketIcon /> : <FormatIcon />} label={event.cost && event.modality ? "Format · Cost" : event.cost ? "Cost" : "Format"}>
+                  {[event.modality, event.cost].filter(Boolean).join(" · ")}
+                </Meta>
+              )}
+            </dl>
+
+            {(href || canCalendar) && (
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                {href && (
+                  <a href={href} className={primaryBtn}>
+                    {registerLabel}
+                    <ArrowIcon className={nudge} />
+                  </a>
+                )}
+                {canCalendar && (
+                  <AddToCalendar
+                    title={event.title}
+                    slug={event.slug}
+                    startsAt={event.startsAt!}
+                    endsAt={event.endsAt}
+                    location={where}
+                    description={event.summary}
+                    url={href}
+                  />
+                )}
+              </div>
             )}
-            {event.venue && <Fact icon={<PinIcon />} label="Venue">{event.venue}</Fact>}
-            {event.modality && <Fact icon={<FormatIcon />} label="Format">{event.modality}</Fact>}
-            {event.cost && <Fact icon={<TicketIcon />} label="Cost">{event.cost}</Fact>}
-          </ul>
-          <div className="mt-8 flex flex-wrap gap-3">
-            {href && (
-              <a
-                href={href}
-                className="inline-flex min-h-11 items-center bg-drexel-gold px-5 font-display text-lg font-bold tracking-wide text-drexel-navy uppercase shadow-sm hover:bg-white motion-safe:transition-colors"
-              >
-                {past ? "View on DragonLink" : "Register on DragonLink"}
-              </a>
-            )}
-            {event.startsAt && Number.isFinite(Date.parse(event.startsAt)) && (
-              <AddToCalendar
-                title={event.title}
-                slug={event.slug}
-                startsAt={event.startsAt}
-                endsAt={event.endsAt}
-                location={event.venue ?? event.onlineDetails}
-                description={event.summary}
-                url={href}
+          </div>
+
+          <div className={`motion-safe:animate-fade-up motion-safe:[animation-delay:150ms] ${hero ? "" : "hidden sm:block"}`}>
+            {hero ? (
+              <div className="relative">
+                <div aria-hidden="true" className="absolute -top-3 -right-3 hidden h-full w-full border-2 border-drexel-gold/70 lg:block" />
+                <div className="relative overflow-hidden border border-white/20 bg-white p-2 shadow-2xl shadow-black/30">{hero}</div>
+              </div>
+            ) : (
+              <DateTile
+                month={when?.month ?? null}
+                day={when?.day ?? null}
+                weekday={when?.weekday ?? null}
+                year={when?.year ?? null}
+                time={when?.shortTime ?? null}
+                past={past}
               />
             )}
           </div>
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
-        <p className="max-w-2xl text-lg leading-relaxed">{event.summary}</p>
-        <EditorialBody body={event.body} />
-        {details.length > 0 && (
-          <dl className="mt-8 grid max-w-3xl gap-5 border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-5 shadow-sm sm:grid-cols-2">
-            {details.map(({ label, value, timestamp }) => (
-              <div key={label}>
-                <dt className="font-display text-sm font-bold tracking-wide text-slate-600 uppercase">{label}</dt>
-                <dd className="mt-1">{timestamp ? <time dateTime={timestamp}>{value}</time> : value}</dd>
+      <div className="bg-canvas">
+        <div className="mx-auto grid w-full max-w-7xl gap-10 px-5 py-12 sm:px-8 md:py-16 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16">
+          <div className="min-w-0">
+            <p className="text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase">About this event</p>
+            <div className="mt-2 max-w-prose text-[1.0625rem] leading-relaxed text-slate-700">
+              {event.body?.length ? <EditorialBody body={event.body} /> : <p className="mt-4">{event.summary}</p>}
+            </div>
+            {extra.length > 0 && (
+              <dl className="mt-10 grid max-w-prose gap-x-8 gap-y-5 border-t border-slate-300 pt-6 sm:grid-cols-2">
+                {extra.map(({ label, value, timestamp }) => (
+                  <div key={label}>
+                    <dt className="text-xs font-bold tracking-[0.18em] text-slate-500 uppercase">{label}</dt>
+                    <dd className="mt-1 text-slate-800">{timestamp ? <time dateTime={timestamp}>{value}</time> : value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+
+          <aside aria-label="Event summary" className="lg:sticky lg:top-[calc(var(--header-h,0px)+1.5rem)] lg:self-start">
+            <div className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm">
+              <p className="font-display text-2xl font-bold text-drexel-navy uppercase">{past ? "Event recap" : "Plan to attend"}</p>
+              <dl className="mt-4 divide-y divide-slate-200">
+                {when && (
+                  <SideRow icon={<CalendarIcon />} label="When">
+                    {when.weekday}, {when.month} {when.day}, {when.year}
+                    <span className="block text-slate-600">{when.time}</span>
+                  </SideRow>
+                )}
+                {where && <SideRow icon={<PinIcon />} label="Where">{where}</SideRow>}
+                {event.department && <SideRow icon={<UserIcon />} label="Hosted by">{event.department}</SideRow>}
+              </dl>
+              <div className="mt-5 grid gap-3">
+                {href && (
+                  <a href={href} className={`${primaryBtn} hover:bg-drexel-navy hover:text-white`}>
+                    {registerLabel}
+                    <ArrowIcon className={nudge} />
+                  </a>
+                )}
+                {canCalendar && (
+                  <AddToCalendar
+                    title={event.title}
+                    slug={event.slug}
+                    startsAt={event.startsAt!}
+                    endsAt={event.endsAt}
+                    location={where}
+                    description={event.summary}
+                    url={href}
+                    variant="light"
+                  />
+                )}
               </div>
-            ))}
-          </dl>
-        )}
-        <CmsImage image={event.image} maxWidth={960} className="mt-8 max-w-2xl" />
+              <div className="mt-3 border-t border-slate-200 pt-2">
+                <CopyLink />
+              </div>
+            </div>
+          </aside>
+        </div>
+
         {photos.length > 0 && (
-          <section aria-labelledby="photos-title" className="mt-12">
-            <h2 id="photos-title" className="text-3xl">
-              Photos <span className="text-xl text-slate-500">({photos.length})</span>
+          <Reveal as="section" aria-labelledby="photos-title" className="mx-auto w-full max-w-7xl px-5 pb-16 sm:px-8">
+            <p className="text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase">Gallery</p>
+            <h2 id="photos-title" className="mt-2 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none">
+              Photos <span className="text-slate-500">({photos.length})</span>
             </h2>
             <PhotoLightbox photos={photos} />
-          </section>
+          </Reveal>
         )}
-
-        <nav aria-label="More events" className="mt-16 border-t border-slate-300 pt-8">
-          <ul className="grid gap-4 sm:grid-cols-2">
-            {[
-              { item: prev, dir: "Previous event", align: "" },
-              { item: next, dir: "Next event", align: "sm:col-start-2 sm:text-right" },
-            ].map(({ item, dir, align }) =>
-              item ? (
-                <li key={dir} className={align}>
-                  <Link
-                    href={`/events/${item.slug}/`}
-                    className="block h-full border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-4 shadow-sm hover:shadow-md motion-safe:transition-shadow"
-                  >
-                    <span className="block font-display text-sm font-bold tracking-wide text-slate-600 uppercase">
-                      {dir === "Previous event" ? "← " : ""}{dir}{dir === "Next event" ? " →" : ""}
-                    </span>
-                    <span className="mt-1 block font-semibold text-drexel-navy underline">{item.title}</span>
-                    {item.startsAt && <span className="mt-1 block text-sm text-slate-600">{formatEasternDate(item.startsAt)}</span>}
-                  </Link>
-                </li>
-              ) : null,
-            )}
-          </ul>
-          <Link href="/events/" className="mt-6 inline-flex min-h-11 items-center font-semibold text-drexel-navy underline">
-            More events
-          </Link>
-        </nav>
       </div>
+
+      <div className="border-t border-slate-200 bg-white">
+        <div className="mx-auto w-full max-w-7xl px-5 py-16 sm:px-8 md:py-20">
+          {(prev || next) && (
+            <nav aria-label="Previous and next events">
+              <ul className="grid gap-4 sm:grid-cols-2">
+                {[
+                  { item: prev, dir: "Previous event", right: false },
+                  { item: next, dir: "Next event", right: true },
+                ].map(({ item, dir, right }) =>
+                  item ? (
+                    <li key={dir} className={right ? "sm:col-start-2" : ""}>
+                      <Link
+                        href={`/events/${item.slug}/`}
+                        className={`group flex h-full flex-col gap-1 border border-slate-200 bg-canvas p-5 hover:border-drexel-navy hover:bg-white hover:shadow-lg motion-safe:transition motion-safe:duration-300 ${right ? "sm:items-end sm:text-right" : ""}`}
+                      >
+                        <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase">
+                          {!right && <ArrowIcon className="rotate-180 motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:-translate-x-1" />}
+                          {dir}
+                          {right && <ArrowIcon className={nudge} />}
+                        </span>
+                        <span className="font-display text-xl leading-tight font-bold text-balance text-drexel-navy uppercase">{item.title}</span>
+                        {item.startsAt && <span className="text-sm text-slate-600">{formatEasternDate(item.startsAt)}</span>}
+                      </Link>
+                    </li>
+                  ) : null,
+                )}
+              </ul>
+            </nav>
+          )}
+
+          {more.length > 0 && (
+            <section aria-labelledby="more-title" className="mt-16">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase">Keep exploring</p>
+                  <h2 id="more-title" className="mt-2 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none">More events</h2>
+                </div>
+                <Link href="/events/" className="group inline-flex min-h-11 items-center gap-2 font-semibold text-drexel-blue hover:text-drexel-navy">
+                  <span className="underline decoration-1 underline-offset-4 group-hover:decoration-2">All events</span>
+                  <ArrowIcon className={nudge} />
+                </Link>
+              </div>
+              <ul className="mt-8 grid gap-5 md:grid-cols-3">
+                {more.map((m, i) => {
+                  const p = parts(m.startsAt, m.endsAt);
+                  return (
+                    <Reveal as="li" key={m.slug} delay={i * 90} className="group relative flex border border-slate-200 border-t-4 border-t-drexel-gold bg-white shadow-sm hover:shadow-lg motion-safe:transition motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:-translate-y-1">
+                      <div aria-hidden="true" className="flex w-20 shrink-0 flex-col items-center justify-center bg-drexel-navy text-white">
+                        <span className="font-display text-sm tracking-[0.18em] text-drexel-gold uppercase">{p?.month ?? "TBA"}</span>
+                        <span className="font-display text-4xl leading-none font-bold">{p?.day ?? "–"}</span>
+                      </div>
+                      <div className="min-w-0 flex-1 p-5">
+                        {p && <p className="text-sm font-semibold text-slate-600">{p.weekday.slice(0, 3)} · {p.shortTime}</p>}
+                        <h3 className="mt-1 text-2xl leading-[1.1] text-balance">
+                          <Link href={`/events/${m.slug}/`} className="line-clamp-2 after:absolute after:inset-0 after:content-[''] group-hover:text-drexel-blue">
+                            {m.title}
+                          </Link>
+                        </h3>
+                        {m.category && <p className="mt-3 inline-block border border-slate-300 px-2 py-0.5 text-xs font-bold tracking-[0.12em] text-slate-700 uppercase">{m.category}</p>}
+                      </div>
+                    </Reveal>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
+
+      {stickyBar && href && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-drexel-navy/95 px-5 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+            <div className="min-w-0 text-white">
+              <p className="truncate font-display text-lg leading-tight font-bold uppercase">{event.title}</p>
+              {when && <p className="truncate text-sm text-slate-300">{when.weekday.slice(0, 3)}, {when.month} {when.day} · {when.shortTime}</p>}
+            </div>
+            <a href={href} className="group inline-flex min-h-11 shrink-0 items-center gap-1.5 bg-drexel-gold px-4 font-display font-bold tracking-wide text-drexel-navy uppercase">
+              Register
+              <ArrowIcon className={nudge} />
+            </a>
+          </div>
+        </div>
+      )}
     </article>
   );
 }

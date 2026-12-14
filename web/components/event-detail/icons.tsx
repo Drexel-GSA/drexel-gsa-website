@@ -23,3 +23,15 @@ export const FormatIcon = () => (
 export const TicketIcon = () => (
   <svg {...base}><path d="M3 8V5h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z" /><path d="M13 5v10" strokeDasharray="2 2" /></svg>
 );
+export const ClockIcon = () => (
+  <svg {...base}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+);
+export const LinkIcon = () => (
+  <svg {...base}><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" /><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" /></svg>
+);
+export const ArrowIcon = ({ className = "" }: { className?: string }) => (
+  <svg {...base} width={18} height={18} className={className}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+);
+export const UserIcon = () => (
+  <svg {...base}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+);

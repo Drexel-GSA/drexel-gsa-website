@@ -1,0 +1,174 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+import { navigation } from "./navigation";
+import { StickyHeader } from "./sticky-header";
+
+const container = "mx-auto w-full max-w-7xl px-5 sm:px-8";
+
+/**
+ * Site header: one shared container. Desktop (lg+) is a single row: seal + wordmark, primary nav,
+ * then the DragonLink/Contact utility links. Below lg the nav moves into a full-height sheet.
+ */
+export function SiteHeader({ dragonLink }: { dragonLink: string }) {
+  const pathname = usePathname();
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const sheetId = useId();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const sheet = sheetRef.current;
+    const button = buttonRef.current;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusables = () =>
+      Array.from(sheet?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? []);
+    focusables()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenOn(null);
+        button?.focus();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const items = [button, ...focusables()].filter(Boolean) as HTMLElement[];
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    const mq = window.matchMedia("(min-width: 64rem)");
+    const onMq = () => mq.matches && setOpenOn(null);
+    document.addEventListener("keydown", onKey);
+    mq.addEventListener("change", onMq);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", onKey);
+      mq.removeEventListener("change", onMq);
+    };
+  }, [open]);
+
+  const isCurrent = (href: string) => Boolean(pathname?.startsWith(href));
+
+  return (
+    <StickyHeader>
+      <div className="relative z-10 border-b-4 border-drexel-gold bg-drexel-navy bg-[linear-gradient(100deg,var(--color-drexel-blue),var(--color-drexel-navy)_55%,var(--color-drexel-navy-dark))]">
+        <div className={`${container} flex items-center gap-5 xl:gap-8 py-3 group-data-[compact=true]:py-1.5 motion-safe:transition-[padding] motion-safe:duration-300`}>
+          <Link href="/" className="group/brand flex min-h-11 min-w-0 items-center gap-3 sm:gap-4" aria-label="Drexel Graduate Student Association, home">
+            <Image
+              src="/gsa-seal.png"
+              alt=""
+              width={72}
+              height={72}
+              priority
+              unoptimized
+              className="h-12 w-12 shrink-0 group-data-[compact=true]:h-10 group-data-[compact=true]:w-10 sm:h-16 sm:w-16 motion-safe:transition-[width,height,transform] motion-safe:duration-300 motion-safe:group-hover/brand:rotate-[-8deg]"
+            />
+            <span className="min-w-0">
+              <span className="block font-display text-[1.35rem] leading-[0.95] font-bold tracking-wide uppercase group-data-[compact=true]:text-lg sm:text-3xl sm:group-data-[compact=true]:text-2xl lg:text-lg lg:whitespace-nowrap xl:text-2xl 2xl:text-3xl motion-safe:transition-[font-size] motion-safe:duration-300">
+                Graduate Student Association
+              </span>
+              <span className="mt-1 block font-display text-xs font-semibold tracking-[0.22em] text-drexel-gold uppercase sm:text-sm group-data-[compact=true]:hidden">
+                Drexel University
+              </span>
+            </span>
+          </Link>
+
+          <nav aria-label="Main navigation" className="ml-auto hidden lg:block">
+            <ul className="flex items-center">
+              {navigation.map(({ href, label }) => {
+                const current = isCurrent(href);
+                return (
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      aria-current={current ? "page" : undefined}
+                      className={`group/link relative flex min-h-11 items-center px-2.5 font-display text-[0.95rem] font-bold whitespace-nowrap xl:text-lg tracking-wide uppercase hover:text-drexel-gold xl:px-3.5 ${current ? "text-drexel-gold" : "text-white"}`}
+                    >
+                      {label}
+                      <span
+                        aria-hidden="true"
+                        className={`absolute right-2.5 bottom-1 left-2.5 h-0.5 origin-left bg-drexel-gold xl:right-3.5 xl:left-3.5 motion-safe:transition-transform motion-safe:duration-300 ${current ? "scale-x-100" : "scale-x-0 group-hover/link:scale-x-100"}`}
+                      />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+
+          <ul className="hidden items-center gap-2 border-l border-white/20 pl-5 text-sm lg:flex">
+            <li className="hidden xl:block">
+              <a className="inline-flex min-h-11 items-center px-2 text-slate-200 hover:text-drexel-gold" href={dragonLink}>DragonLink</a>
+            </li>
+            <li>
+              <Link className="inline-flex min-h-10 items-center border border-white/40 px-4 font-semibold text-white hover:border-drexel-gold hover:bg-drexel-gold hover:text-drexel-navy motion-safe:transition-colors" href="/contact/">Contact</Link>
+            </li>
+          </ul>
+
+          <button
+            ref={buttonRef}
+            type="button"
+            className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 border border-white/50 px-3 font-display text-lg font-semibold tracking-wide text-white uppercase hover:border-drexel-gold lg:hidden"
+            aria-expanded={open}
+            aria-controls={sheetId}
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => setOpenOn(open ? null : pathname)}
+          >
+            <span aria-hidden="true" className="hidden sm:inline">{open ? "Close" : "Menu"}</span>
+            <span aria-hidden="true" className="relative block h-4 w-5">
+              <span className={`absolute left-0 h-0.5 w-5 bg-current motion-safe:transition-transform motion-safe:duration-300 ${open ? "top-[7px] rotate-45" : "top-0"}`} />
+              <span className={`absolute top-[7px] left-0 h-0.5 w-5 bg-current motion-safe:transition-opacity ${open ? "opacity-0" : ""}`} />
+              <span className={`absolute left-0 h-0.5 w-5 bg-current motion-safe:transition-transform motion-safe:duration-300 ${open ? "top-[7px] -rotate-45" : "top-[14px]"}`} />
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={sheetRef}
+        id={sheetId}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Site menu"
+        hidden={!open}
+        className="fixed inset-x-0 top-[var(--header-h,4.5rem)] bottom-0 overflow-y-auto overscroll-contain bg-drexel-navy-dark lg:hidden motion-safe:animate-[sheet-in_0.3s_ease-out]"
+      >
+        <nav aria-label="Main navigation" className={`${container} flex min-h-full flex-col py-6`}>
+          <ul>
+            {navigation.map(({ href, label }, i) => {
+              const current = isCurrent(href);
+              return (
+                <li key={href} className="border-b border-white/10 motion-safe:animate-fade-up" style={{ animationDelay: `${60 + i * 50}ms` }}>
+                  <Link
+                    href={href}
+                    aria-current={current ? "page" : undefined}
+                    className={`group/m flex min-h-16 items-center justify-between font-display text-3xl font-bold tracking-wide uppercase ${current ? "text-drexel-gold" : "text-white hover:text-drexel-gold"}`}
+                  >
+                    {label}
+                    <span aria-hidden="true" className="text-drexel-gold motion-safe:transition-transform group-hover/m:translate-x-1">→</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-auto grid grid-cols-2 gap-3 pt-8 motion-safe:animate-fade-up" style={{ animationDelay: "340ms" }}>
+            <a href={dragonLink} className="inline-flex min-h-12 items-center justify-center border border-white/40 font-semibold text-white hover:border-drexel-gold">DragonLink</a>
+            <Link href="/contact/" className="inline-flex min-h-12 items-center justify-center bg-drexel-gold font-semibold text-drexel-navy hover:bg-white">Contact</Link>
+          </div>
+        </nav>
+      </div>
+    </StickyHeader>
+  );
+}

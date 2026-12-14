@@ -38,3 +38,24 @@ export function dateBlock(value?: string | null) {
   if (!Number.isFinite(ts)) return null;
   return { day: dayFmt.format(ts), month: monthFmt.format(ts), short: shortFmt.format(ts) };
 }
+
+const weekdayTimeFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
+const longFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
+
+/** "Fri · 2:00 PM" — pairs with a date block so the date is never shown twice. */
+export function weekdayTime(value?: string | null) {
+  if (!value) return null;
+  const ts = Date.parse(value);
+  if (!Number.isFinite(ts)) return null;
+  const parts = weekdayTimeFmt.formatToParts(ts);
+  const wd = parts.find((p) => p.type === "weekday")?.value;
+  const time = parts.filter((p) => ["hour", "minute", "literal", "dayPeriod"].includes(p.type)).map((p) => p.value).join("").replace(/^[\s,]+/, "").trim();
+  return `${wd} · ${time}`;
+}
+
+/** "Friday, January 22" */
+export function longDate(value?: string | null) {
+  if (!value) return null;
+  const ts = Date.parse(value);
+  return Number.isFinite(ts) ? longFmt.format(ts) : null;
+}
