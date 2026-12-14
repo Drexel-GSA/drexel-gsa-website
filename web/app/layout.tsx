@@ -9,6 +9,7 @@ import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/barlow-condensed/700.css";
 import "./globals.css";
 import { SiteNav } from "./site-nav";
+import { AskWidget } from "@/components/chat/ask-widget";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -45,6 +46,8 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-static";
 
+const CHAT_MODE = process.env.CHAT_ENABLED?.trim() ?? "";
+
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const { settings } = await getSiteContent();
   const dragonLink = publicUrl(settings?.dragonLinkUrl) ?? officialLinks.dragonLink;
@@ -63,6 +66,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           {children}
         </main>
         <SiteFooter dragonLink={dragonLink} email={email} socialLinks={settings?.socialLinks} />
+        {/* Ask GSA chatbot: off unless CHAT_ENABLED is "true" (everyone) or "preview" (?ask=preview) in Cloudflare. */}
+        {(CHAT_MODE === "true" || CHAT_MODE === "preview") && <AskWidget mode={CHAT_MODE} />}
       </body>
     </html>
   );

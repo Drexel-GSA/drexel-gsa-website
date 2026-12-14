@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "postbuild": "node scripts/clean-export.mjs",
+    "postbuild": "node scripts/clean-export.mjs && node scripts/build-ask-index.mjs",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit"
   },

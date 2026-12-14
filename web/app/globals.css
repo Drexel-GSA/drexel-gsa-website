@@ -116,3 +116,10 @@
 @media (max-width: 1023px) {
   body:has([data-sticky-bar]) .back-to-top { bottom: 5.5rem; }
 }
+
+/* Ask GSA button sits bottom-right; lift the back-to-top button above it, and both above an event's phone register bar. */
+body:has([data-ask-launcher]) .back-to-top { bottom: 5.5rem; }
+@media (max-width: 1023px) {
+  body:has([data-sticky-bar]) [data-ask-launcher] { bottom: 5.5rem; }
+  body:has([data-sticky-bar]):has([data-ask-launcher]) .back-to-top { bottom: 10rem; }
+}

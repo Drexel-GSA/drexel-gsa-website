@@ -86,3 +86,20 @@ Then start a rebuild. This switches on indexing, the sitemap (`/sitemap.xml`) an
 
 500 builds per month, one build at a time, 20-minute build timeout. Each publish, push and daily rebuild uses one build.
 If many edits are published in a row, Cloudflare queues them; the last one wins.
+
+## Ask GSA chatbot
+
+The "Ask GSA" button answers questions using only this website's pages (index built after each build at `/ask-index.json`)
+and Cloudflare Workers AI (`functions/api/ask.ts`). It is **off** until switched on.
+
+One-time setup in Cloudflare → drexelgsa → Settings:
+- **Bindings → Add → Workers AI**, variable name `AI` (Production and Preview).
+
+Switch (Settings → Variables and secrets, Production), then start a rebuild:
+- `CHAT_ENABLED` = `preview` → only people who open the site with `?ask=preview` see it (for board review)
+- `CHAT_ENABLED` = `true` → everyone sees it
+- delete the variable (or any other value) → off, and the API refuses questions
+- optional `AI_MODEL` → change the Workers AI model, e.g. `@cf/meta/llama-3.1-8b-instruct-fast` to use less of the free allowance
+
+Free allowance: Workers AI Free includes a daily budget; each question uses a small part of it. If it runs out, the bot says it's busy and points to dsogsa@drexel.edu.
+Questions are not stored by this code. Answers can be wrong; the widget says so and links to the source pages.
