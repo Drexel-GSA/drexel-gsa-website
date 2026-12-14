@@ -28,10 +28,10 @@ export function CmsImage({
         alt={image.alt}
         width={width}
         height={height}
-        className="h-auto max-w-full rounded-lg"
+        className="h-auto max-w-full"
         unoptimized
       />
-      {image.credit?.trim() && <figcaption className="mt-1 text-sm">{image.credit}</figcaption>}
+      {image.credit?.trim() && <figcaption className="mt-1 text-xs text-slate-500">Photo: {image.credit}</figcaption>}
     </figure>
   );
 }

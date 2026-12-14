@@ -109,3 +109,15 @@ export function splitEvents<T extends Pick<Event, "startsAt" | "endsAt">>(items:
     past: items.filter(isPast).reverse(),
   };
 }
+
+/** True when an event has ended, as of build time. */
+export function isPastEvent(e: Pick<Event, "startsAt" | "endsAt">) {
+  return Boolean(e.startsAt) && Date.parse(e.endsAt ?? e.startsAt ?? "") < Date.now();
+}
+
+/** Month ("YYYY-MM", Eastern) the calendar opens on: the next upcoming event's month, or the current month. */
+export function calendarStartMonth(items: Pick<Event, "startsAt" | "endsAt">[]) {
+  const next = items.find((e) => e.startsAt && !isPastEvent(e));
+  const when = next?.startsAt ? new Date(next.startsAt) : new Date();
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(when).slice(0, 7);
+}

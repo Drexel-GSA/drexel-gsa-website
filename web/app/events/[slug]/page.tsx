@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CmsImage } from "@/components/cms-image";
 import { EditorialBody } from "@/components/editorial";
-import { eventStatusLabel, formatEasternDate, getPublishedEvents } from "@/lib/events";
+import { eventStatusLabel, formatEasternDate, getPublishedEvents, isPastEvent } from "@/lib/events";
 import { publicUrl } from "@/lib/sanity";
 
 type EventPageProps = { params: Promise<{ slug: string }> };
@@ -48,21 +48,28 @@ export default async function EventPage({ params }: EventPageProps) {
     { label: "Registration opens", value: formatEasternDate(event.registrationOpensAt), timestamp: event.registrationOpensAt },
     { label: "Registration closes", value: formatEasternDate(event.registrationClosesAt), timestamp: event.registrationClosesAt },
   ].filter(({ value }) => Boolean(value));
-  const status = event.status && eventStatusLabel[event.status];
+  const past = isPastEvent(event);
+  const status = past && (event.status === "scheduled" || event.status === "rescheduled")
+    ? "Past event"
+    : event.status && eventStatusLabel[event.status];
 
   return (
     <article className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
       <Link href="/events/" className="inline-flex min-h-11 items-center font-semibold underline">
         Back to events
       </Link>
-      <h1 className="mt-3 text-4xl font-bold tracking-tight">{event.title}</h1>
-      {status && <p className="mt-3 font-semibold">{status}</p>}
+      <h1 className="mt-3 text-4xl sm:text-5xl">{event.title}</h1>
+      {status && (
+        <p className="mt-3">
+          <span className={`px-2 py-1 font-display text-sm font-bold tracking-wide uppercase ${past ? "bg-slate-200 text-slate-700" : "bg-drexel-navy text-white"}`}>{status}</span>
+        </p>
+      )}
       <p className="mt-4 max-w-2xl leading-relaxed">{event.summary}</p>
       {details.length > 0 && (
-        <dl className="mt-6 grid max-w-3xl gap-5 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
+        <dl className="mt-6 grid max-w-3xl gap-5 border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-5 shadow-sm sm:grid-cols-2">
           {details.map(({ label, value, timestamp }) => (
             <div key={label}>
-              <dt className="font-semibold">{label}</dt>
+              <dt className="font-display text-sm font-bold tracking-wide text-slate-600 uppercase">{label}</dt>
               <dd className="mt-1">{timestamp ? <time dateTime={timestamp}>{value}</time> : value}</dd>
             </div>
           ))}
@@ -70,7 +77,7 @@ export default async function EventPage({ params }: EventPageProps) {
       )}
       {href && (
         <a href={href} className="mt-5 inline-flex min-h-11 items-center font-semibold underline">
-          View official event listing
+          {past ? "View on DragonLink" : "Register or view the official listing"}
         </a>
       )}
       <EditorialBody body={event.body} />

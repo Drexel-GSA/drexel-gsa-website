@@ -48,7 +48,7 @@ export default async function SectionPage({ params }: SectionPageProps) {
 
   return (
     <section className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
-      <h1 className="text-4xl font-bold tracking-tight">{title}</h1>
+      <h1 className="text-5xl">{title}</h1>
       <p className="mt-4 max-w-2xl leading-relaxed">{intro}</p>
       <EditorialBody body={page?.body} />
       <a href={link.href} className="mt-4 inline-flex min-h-11 items-center font-semibold underline">
@@ -57,13 +57,13 @@ export default async function SectionPage({ params }: SectionPageProps) {
       <EditorialLinks links={section === "contact" ? content.settings?.socialLinks : page?.links} />
       {board && departments.size > 0 && (
         <section aria-labelledby="board-title" className="mt-8">
-          <h2 id="board-title" className="text-2xl font-bold">{board.academicYear} Executive Board</h2>
+          <h2 id="board-title" className="text-3xl">{board.academicYear} Executive Board</h2>
           {Array.from(departments, ([department, members]) => (
             <section key={department} className="mt-6">
-              <h3 className="text-xl font-semibold">{department}</h3>
+              <h3 className="text-2xl">{department}</h3>
               <ul className="mt-3 grid gap-4 md:grid-cols-2">
                 {members.map(({ _key, name, role, bio, headshot }) => (
-                  <li key={_key} className="rounded-xl border border-slate-200 bg-white p-5">
+                  <li key={_key} className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-5 shadow-sm">
                     <CmsImage image={headshot} maxWidth={160} className="mb-3" />
                     <p className="text-lg font-semibold">{name}</p>
                     <p>{role}</p>
