@@ -64,7 +64,7 @@ export function SiteHeader({ dragonLink }: { dragonLink: string }) {
   return (
     <StickyHeader>
       <div className="relative z-10 border-b-4 border-drexel-gold bg-drexel-navy bg-[linear-gradient(100deg,var(--color-drexel-blue),var(--color-drexel-navy)_55%,var(--color-drexel-navy-dark))]">
-        <div className={`${container} flex items-center gap-5 xl:gap-8 py-3 group-data-[compact=true]:py-1.5 motion-safe:transition-[padding] motion-safe:duration-300`}>
+        <div className={`${container} flex items-center gap-5 py-3 group-data-[compact=true]:py-1.5 motion-safe:transition-[padding] motion-safe:duration-300`}>
           <Link href="/" className="group/brand flex min-h-11 min-w-0 items-center gap-3 sm:gap-4" aria-label="Drexel Graduate Student Association, home">
             <Image
               src="/gsa-seal.png"
@@ -76,7 +76,7 @@ export function SiteHeader({ dragonLink }: { dragonLink: string }) {
               className="h-12 w-12 shrink-0 group-data-[compact=true]:h-10 group-data-[compact=true]:w-10 sm:h-16 sm:w-16 motion-safe:transition-[width,height,transform] motion-safe:duration-300 motion-safe:group-hover/brand:rotate-[-8deg]"
             />
             <span className="min-w-0">
-              <span className="block font-display text-[1.35rem] leading-[0.95] font-bold tracking-wide uppercase group-data-[compact=true]:text-lg sm:text-3xl sm:group-data-[compact=true]:text-2xl lg:text-lg lg:whitespace-nowrap xl:text-2xl 2xl:text-3xl motion-safe:transition-[font-size] motion-safe:duration-300">
+              <span className="block font-display text-[1.35rem] leading-[0.95] font-bold tracking-wide uppercase group-data-[compact=true]:text-lg sm:text-3xl sm:group-data-[compact=true]:text-2xl lg:text-lg lg:whitespace-nowrap xl:text-xl motion-safe:transition-[font-size] motion-safe:duration-300">
                 Graduate Student Association
               </span>
               <span className="mt-1 block font-display text-xs font-semibold tracking-[0.22em] text-drexel-gold uppercase sm:text-sm group-data-[compact=true]:hidden">
@@ -85,7 +85,7 @@ export function SiteHeader({ dragonLink }: { dragonLink: string }) {
             </span>
           </Link>
 
-          <nav aria-label="Main navigation" className="ml-auto hidden lg:block">
+          <nav aria-label="Main navigation" className="ml-auto hidden pl-6 lg:block xl:pl-12">
             <ul className="flex items-center">
               {navigation.map(({ href, label }) => {
                 const current = isCurrent(href);
@@ -94,12 +94,12 @@ export function SiteHeader({ dragonLink }: { dragonLink: string }) {
                     <Link
                       href={href}
                       aria-current={current ? "page" : undefined}
-                      className={`group/link relative flex min-h-11 items-center px-2.5 font-display text-[0.95rem] font-bold whitespace-nowrap xl:text-lg tracking-wide uppercase hover:text-drexel-gold xl:px-3.5 ${current ? "text-drexel-gold" : "text-white"}`}
+                      className={`group/link relative flex min-h-11 items-center px-2.5 font-display text-[0.95rem] font-bold whitespace-nowrap xl:text-lg tracking-wide uppercase hover:text-drexel-gold xl:px-3 ${current ? "text-drexel-gold" : "text-white"}`}
                     >
                       {label}
                       <span
                         aria-hidden="true"
-                        className={`absolute right-2.5 bottom-1 left-2.5 h-0.5 origin-left bg-drexel-gold xl:right-3.5 xl:left-3.5 motion-safe:transition-transform motion-safe:duration-300 ${current ? "scale-x-100" : "scale-x-0 group-hover/link:scale-x-100"}`}
+                        className={`absolute right-2.5 bottom-1 left-2.5 h-0.5 origin-left bg-drexel-gold xl:right-3 xl:left-3 motion-safe:transition-transform motion-safe:duration-300 ${current ? "scale-x-100" : "scale-x-0 group-hover/link:scale-x-100"}`}
                       />
                     </Link>
                   </li>
