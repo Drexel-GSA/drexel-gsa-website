@@ -1,16 +1,23 @@
 import type { MetadataRoute } from "next";
 import { BUILT_AT } from "@/lib/build-time";
-import { getPublishedEvents } from "@/lib/events";
+import { getPublicSanityClient } from "@/lib/sanity";
 import { SITE_URL } from "@/lib/seo";
 import { sections } from "@/lib/site";
 
 export const dynamic = "force-static";
 
+const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const { docs, source } = await getPublishedEvents();
+  // A static route may not use an uncached ("no-store") request, so the sitemap reads
+  // event addresses with its own cached request at build time.
+  const client = getPublicSanityClient();
+  const slugs = client
+    ? await client.fetch<string[]>(`*[_type == "event" && defined(slug.current)].slug.current`, {}, { cache: "force-cache" })
+    : [];
   const lastModified = new Date(BUILT_AT);
   const pages = ["/", "/events/", ...Object.keys(sections).map((s) => `/${s}/`)];
-  const events = source === "sanity" ? docs.map((e) => `/events/${e.slug}/`) : [];
+  const events = [...new Set(slugs)].filter((s) => slugPattern.test(s)).sort().map((s) => `/events/${s}/`);
   return [...pages, ...events].map((path) => ({
     url: `${SITE_URL}${path}`,
     lastModified,
