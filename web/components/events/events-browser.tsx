@@ -173,8 +173,15 @@ export function EventsBrowser({ events, initialMonth, hasUpcoming }: { events: B
   const chipBar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!activeMonth) return;
-    const el = chipBar.current?.querySelector<HTMLElement>(`[data-chip="${activeMonth}"]`);
-    el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
+    // Move only the month bar sideways. scrollIntoView() would also nudge the page up or down,
+    // which fights the visitor's own scrolling and makes the page feel stuck between months.
+    const bar = chipBar.current;
+    const el = bar?.querySelector<HTMLElement>(`[data-chip="${activeMonth}"]`);
+    if (!bar || !el) return;
+    const left = el.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft;
+    const right = left + el.offsetWidth;
+    if (left < bar.scrollLeft + 16) bar.scrollLeft = Math.max(0, left - 16);
+    else if (right > bar.scrollLeft + bar.clientWidth - 16) bar.scrollLeft = right - bar.clientWidth + 16;
   }, [activeMonth]);
 
   const smooth = () => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth") as ScrollBehavior;
