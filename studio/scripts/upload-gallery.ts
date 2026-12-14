@@ -38,6 +38,20 @@ if (!rootArg || !existsSync(rootArg)) {
 const root: string = rootArg;
 
 const client = getCliClient({ apiVersion: "2026-01-01" });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Uploads one file, retrying up to 5 times when the connection drops. */
+async function uploadWithRetry(path: string, filename: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await client.assets.upload("image", createReadStream(path), { filename });
+    } catch (err) {
+      if (attempt >= 5) throw err;
+      process.stdout.write(`(retry ${attempt})`);
+      await sleep(2000 * attempt);
+    }
+  }
+}
 const folders = readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("_"));
 
 async function run() {
@@ -50,7 +64,10 @@ async function run() {
       console.warn(`  ! No folder for "${match}", skipped`);
       continue;
     }
-    const event = await client.fetch<{ _id: string; title: string } | null>("*[_id == $id][0]{_id, title}", { id: eventId });
+    const event = await client.fetch<{ _id: string; title: string; photos: number } | null>(
+      "*[_id == $id][0]{_id, title, \"photos\": count(gallery)}",
+      { id: eventId },
+    );
     if (!event) {
       console.warn(`  ! Event ${eventId} not in this dataset, skipped "${folder.name}"`);
       continue;
@@ -59,13 +76,16 @@ async function run() {
       .filter((f) => /\.(jpe?g|png|webp)$/i.test(f))
       .sort();
     console.log(`\n${event.title}  ←  ${folder.name} (${files.length} photos)`);
+    if (event.photos === files.length) {
+      console.log("  already done, skipped");
+      total += files.length;
+      continue;
+    }
 
     const items = [];
     for (const [i, file] of files.entries()) {
       const path = join(root, folder.name, file);
-      const asset = await client.assets.upload("image", createReadStream(path), {
-        filename: `${eventId}-${basename(file, extname(file))}${extname(file).toLowerCase()}`,
-      });
+      const asset = await uploadWithRetry(path, `${eventId}-${basename(file, extname(file))}${extname(file).toLowerCase()}`);
       items.push({
         _type: "publicImage",
         _key: `${eventId.replace("event-", "")}-${String(i + 1).padStart(3, "0")}`,
