@@ -24,6 +24,7 @@ type Event = {
   registrationOpensAt?: string | null;
   registrationClosesAt?: string | null;
   image?: PublicImage | null;
+  gallery?: (PublicImage & { _key: string })[] | null;
 };
 
 type Events = {
@@ -43,7 +44,8 @@ const publishedEventsQuery = `
     order(defined(startsAt) desc, startsAt asc, title asc, _id asc){
       "slug": slug.current, title, summary, body, status, category, department, startsAt, endsAt, modality,
       venue, onlineDetails, accessibility, eligibility, cost, registrationUrl, registrationOpensAt,
-      registrationClosesAt, image${imageProjection}
+      registrationClosesAt, image${imageProjection},
+      "gallery": gallery[defined(asset)]{_key, alt, credit, "url": asset->url, "width": asset->metadata.dimensions.width, "height": asset->metadata.dimensions.height}
     }
 `;
 

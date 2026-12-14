@@ -82,6 +82,20 @@ export default async function EventPage({ params }: EventPageProps) {
       )}
       <EditorialBody body={event.body} />
       <CmsImage image={event.image} maxWidth={960} className="mt-6 max-w-2xl" />
+      {event.gallery && event.gallery.length > 0 && (
+        <section aria-labelledby="photos-title" className="mt-12">
+          <h2 id="photos-title" className="text-3xl">
+            Photos <span className="text-xl text-slate-500">({event.gallery.length})</span>
+          </h2>
+          <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {event.gallery.map((photo) => (
+              <li key={photo._key}>
+                <CmsImage image={photo} maxWidth={600} square />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </article>
   );
 }

@@ -1,4 +1,4 @@
-import { defineField, defineType } from "sanity";
+import { defineArrayMember, defineField, defineType } from "sanity";
 import { easternTime, validateHttps } from "./shared";
 
 const isActiveEvent = (status: unknown) =>
@@ -55,6 +55,15 @@ export const event = defineType({
     }),
     defineField({ name: "department", title: "Organizing department", type: "string", group: "overview" }),
     defineField({ name: "image", type: "publicImage", group: "overview" }),
+    defineField({
+      name: "gallery",
+      title: "Event photos",
+      type: "array",
+      group: "overview",
+      description: "Approved photos from the event. Everyone shown should be OK with public use. Give each photo its own alt text.",
+      of: [defineArrayMember({ type: "publicImage" })],
+      options: { layout: "grid" },
+    }),
     defineField({
       name: "status",
       type: "string",
