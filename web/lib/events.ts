@@ -99,3 +99,13 @@ export function upcomingEvents<T extends Pick<Event, "status" | "startsAt" | "en
     .filter((e) => !e.startsAt || Date.parse(e.endsAt ?? e.startsAt) >= now)
     .slice(0, limit);
 }
+
+/** Splits events into upcoming (soonest first) and past (most recent first) as of build time. */
+export function splitEvents<T extends Pick<Event, "startsAt" | "endsAt">>(items: T[]) {
+  const now = Date.now();
+  const isPast = (e: T) => Boolean(e.startsAt) && Date.parse(e.endsAt ?? e.startsAt ?? "") < now;
+  return {
+    upcoming: items.filter((e) => !isPast(e)),
+    past: items.filter(isPast).reverse(),
+  };
+}
