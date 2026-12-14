@@ -142,6 +142,8 @@ function findLink(links: EditorialLink[] | null | undefined, pattern: RegExp) {
   return publicUrl(match?.url);
 }
 
+const EBOARD_FORM = "https://forms.cloud.microsoft/r/ZNE3FSTmmd";
+
 function GetInvolved({ page, email }: { page: Page; email: string }) {
   const actions = [
     { title: "Attend events", text: "Socials, workshops, research showcases and trips all year.", href: "/events/", cta: "See upcoming events" },
@@ -151,6 +153,16 @@ function GetInvolved({ page, email }: { page: Page; email: string }) {
   ];
   return (
     <>
+      <section aria-labelledby="eboard-title" className="mb-8 flex flex-col gap-4 border-t-4 border-drexel-gold bg-drexel-navy p-6 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-8">
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-widest text-drexel-gold">Now accepting applications</p>
+          <h2 id="eboard-title" className="mt-1 text-3xl text-white">Join the GSA E-Board</h2>
+          <p className="mt-2 max-w-2xl text-slate-200">Help plan events, support graduate students and represent your peers. Fill out the short application form to be considered.</p>
+        </div>
+        <a href={EBOARD_FORM} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 shrink-0 items-center gap-2 bg-drexel-gold px-6 py-3 font-semibold text-drexel-navy hover:bg-white">
+          Apply now <span aria-hidden="true">→</span><span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      </section>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {actions.map(({ title, text, href, cta }, i) => {
           const internal = href.startsWith("/");
