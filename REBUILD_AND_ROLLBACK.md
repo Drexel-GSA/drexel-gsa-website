@@ -103,3 +103,20 @@ Switch (Settings → Variables and secrets, Production), then start a rebuild:
 
 Free allowance: Workers AI Free includes a daily budget; each question uses a small part of it. If it runs out, the bot says it's busy and points to dsogsa@drexel.edu.
 Questions are not stored by this code. Answers can be wrong; the widget says so and links to the source pages.
+
+### Chatbot guardrails (in `functions/api/ask.ts`)
+
+Checked before any AI is used (fixed replies, no AI call):
+- **Crisis words** (suicide, self-harm, "want to die"…) → Drexel Counseling Center 24/7 crisis line 215.416.3337, 988, Public Safety 215.895.2222 / 911.
+- **Emergencies** ("I'm not safe", "being followed", assault…) → Drexel Public Safety 215.895.2222 or 911.
+- **Personal data** (phone numbers, ID or card numbers, personal emails, passwords) → asks the visitor not to share it.
+- **Attempts to change the bot's rules** ("ignore your instructions", "system prompt", "pretend you are"…) → polite refusal.
+- **Nothing on the site matches** → says it only answers GSA questions.
+
+With AI:
+- A safety classifier (`@cf/meta/llama-guard-3-8b`) screens the question first. Set `GUARD_MODEL=off` to skip it.
+- The answer model may only use the matched website sections; earlier "assistant" text from the browser is never reused.
+- Every answer is checked: links, email addresses and phone numbers not on the website are removed; answers with a date or price not on the website are replaced by "I'm not confident…" with links to the pages.
+
+Limits: 400-character questions, 6 questions per minute and 20 per 10 minutes per visitor, 1,200-character answers, requests only from the site itself.
+If a crisis or safety number changes, update the `REPLIES` text in `functions/api/ask.ts`.

@@ -27,11 +27,12 @@ function usePreviewUnlocked(mode: string) {
 
 /** Turns site paths (/events/…) and web addresses in an answer into links. */
 function linkify(text: string): ReactNode[] {
-  const parts = text.split(/(https?:\/\/[^\s)\]]+|mailto:[^\s)\]]+|[\w.+-]+@drexel\.edu|(?<![\w/])\/(?:events|about|resources|organizations|get-involved|contact)\/[\w\-/#]*)/g);
+  const parts = text.split(/(https?:\/\/[^\s)\]]+|mailto:[^\s)\]]+|[\w.+-]+@drexel\.edu|(?<![\w/])\/(?:events|about|resources|organizations|get-involved|contact)\/[\w\-/#]*|\b\d{3}\.\d{3}\.\d{4}\b|\b(?:988|911)\b)/g);
   return parts.map((p, i) => {
     if (!p) return null;
     if (/^https?:\/\//.test(p)) return <a key={i} href={p.replace(/[.,]$/, "")} className="font-semibold text-drexel-blue underline break-words" target="_blank" rel="noopener noreferrer">{p.replace(/^https?:\/\//, "").replace(/[.,]$/, "")}</a>;
     if (/@drexel\.edu$/.test(p)) return <a key={i} href={`mailto:${p}`} className="font-semibold text-drexel-blue underline">{p}</a>;
+    if (/^(\d{3}\.\d{3}\.\d{4}|988|911)$/.test(p)) return <a key={i} href={`tel:${p.replace(/\D/g, "")}`} className="font-semibold text-drexel-blue underline">{p}</a>;
     if (p.startsWith("/")) return <Link key={i} href={p} className="font-semibold text-drexel-blue underline">{p}</Link>;
     return <span key={i}>{p}</span>;
   });
