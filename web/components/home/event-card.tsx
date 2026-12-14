@@ -18,7 +18,7 @@ type CardEvent = {
 /** Upcoming-event card: date block + chip + weekday/time (no duplicate date), stretched link. */
 export function EventCard({ event, className = "" }: { event: CardEvent; className?: string }) {
   const { slug, title, summary, startsAt, status, modality, venue, category, previousStartsAt, dateTentative } = event;
-  const was = status === "rescheduled" ? dateBlock(previousStartsAt) : null;
+  const was = status === "rescheduled" || status === "postponed" ? dateBlock(previousStartsAt) : null;
   const tentative = Boolean(dateTentative) && status !== "canceled";
   const block = dateBlock(startsAt);
   const when = weekdayTime(startsAt);

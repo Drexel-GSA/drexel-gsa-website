@@ -6,34 +6,30 @@ export const boardTerm = defineType({
   type: "document",
   fields: [
     defineField({
-      name: "academicYear",
+      name: "academicYear", description: "Which year this board serves, written like 2026–27.",
       title: "Academic year",
       type: "string",
-      description: "Use YYYY–YY or YYYY–YYYY, for example 2026–27.",
       validation: (rule) =>
         rule.required().regex(/^\d{4}\s*[-–]\s*(\d{2}|\d{4})$/, { name: "academic year" }),
     }),
     defineField({
-      name: "members",
-      title: "Public board roster",
+      name: "members", title: "Board members", description: "Add one entry per person. Drag to reorder; the About page shows them in this order, grouped by department.",
       type: "array",
-      description: "Drag to order members. The About page groups them by department in this order.",
       validation: (rule) => rule.required().min(1),
       of: [
         defineArrayMember({
           name: "boardMember",
           type: "object",
           fields: [
-            defineField({ name: "name", title: "Display name", type: "string", validation: (rule) => rule.required().max(100) }),
-            defineField({ name: "role", type: "string", validation: (rule) => rule.required().max(100) }),
+            defineField({ name: "name", title: "Name", description: "Name as it should appear on the website.", type: "string", validation: (rule) => rule.required().max(100) }),
+            defineField({ name: "role", title: "Position", description: "Their title, e.g. \"Vice President of Communications\".", type: "string", validation: (rule) => rule.required().max(100) }),
             defineField({
-              name: "department",
+              name: "department", description: "Group name for the About page filter, e.g. \"Communications\". Spell it the same way for everyone in the same group.",
               type: "string",
-              description: 'Use a consistent department label, for example "Communications".',
               validation: (rule) => rule.required().max(100),
             }),
-            defineField({ name: "bio", type: "text", rows: 3, validation: (rule) => rule.max(500) }),
-            defineField({ name: "headshot", type: "publicImage" }),
+            defineField({ name: "bio", description: "Optional. 2–3 sentences: program, interests, what they work on in GSA. Max 500 characters.", type: "text", rows: 3, validation: (rule) => rule.max(500) }),
+            defineField({ name: "headshot", title: "Photo", description: "Optional. A square headshot works best. If empty, the site shows their initials.", type: "publicImage" }),
           ],
           preview: { select: { title: "name", subtitle: "role", media: "headshot" } },
         }),

@@ -120,10 +120,11 @@ export default async function EventPage({ params }: EventPageProps) {
       : null;
   const canceled = event.status === "canceled";
   const postponed = event.status === "postponed";
-  const off = canceled || postponed;
+  const movedTs = event.previousStartsAt && (event.status === "rescheduled" || postponed) ? event.previousStartsAt : null;
+  const off = canceled || (postponed && !movedTs);
   const statusTone = canceled ? "bg-red-700 text-white" : postponed ? "bg-amber-300 text-slate-900" : past ? "bg-slate-200 text-slate-800" : "bg-drexel-gold text-drexel-navy";
   const when = parts(event.startsAt, event.endsAt);
-  const moved = event.status === "rescheduled" ? parts(event.previousStartsAt, null) : null;
+  const moved = movedTs ? parts(movedTs, null) : null;
   const tentative = Boolean(event.dateTentative) && !canceled && !past;
   const tentativeNote = tentative ? <span className="ml-1.5 whitespace-nowrap text-amber-300">(tentative)</span> : null;
   const where = event.venue ?? event.onlineDetails;
@@ -184,7 +185,7 @@ export default async function EventPage({ params }: EventPageProps) {
               <div role="status" className="mt-6 flex max-w-prose gap-3 border-l-4 border-sky-300 bg-sky-300/10 p-4">
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="mt-0.5 size-5 shrink-0 text-sky-300" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4" /></svg>
                 <p className="text-[1.0625rem] leading-relaxed text-white">
-                  <strong className="font-semibold">This event has a new date.</strong>{" "}
+                  <strong className="font-semibold">{postponed ? "This event was postponed to a new date." : "This event has a new date."}</strong>{" "}
                   It moved from <s className="decoration-2 opacity-75">{moved.longDate}</s> to {when.longDate}{tentative ? " (tentative)" : ""}.
                 </p>
               </div>
@@ -201,7 +202,7 @@ export default async function EventPage({ params }: EventPageProps) {
                   {tentativeNote}
                 </Meta>
               )}
-              {when && <Meta icon={<ClockIcon />} label="Time">{moved && moved.time !== when.time && <s className="block text-sm text-slate-300 decoration-2">{moved.time}</s>}<span className={off ? "line-through decoration-2 opacity-70" : undefined}>{when.time}</span>{tentativeNote}</Meta>}
+              {when && <Meta icon={<ClockIcon />} label="Time">{moved && moved.shortTime !== when.shortTime.split(" – ")[0] && <s className="block text-sm text-slate-300 decoration-2">{moved.time}</s>}<span className={off ? "line-through decoration-2 opacity-70" : undefined}>{when.time}</span>{tentativeNote}</Meta>}
               {where && <Meta icon={<PinIcon />} label="Location">{where}</Meta>}
               {(event.modality || event.cost) && (
                 <Meta icon={event.cost ? <TicketIcon /> : <FormatIcon />} label={event.cost && event.modality ? "Format · Cost" : event.cost ? "Cost" : "Format"}>
@@ -247,7 +248,7 @@ export default async function EventPage({ params }: EventPageProps) {
                 year={when?.year ?? null}
                 time={when?.shortTime ?? null}
                 past={past}
-                status={canceled ? "Canceled" : postponed ? "Postponed" : null}
+                status={canceled ? "Canceled" : off ? "Postponed" : null}
                 previous={moved && !past ? `${moved.month} ${moved.day}` : null}
                 tentative={tentative}
               />
@@ -277,7 +278,7 @@ export default async function EventPage({ params }: EventPageProps) {
 
           <aside aria-label="Event summary" className="lg:sticky lg:top-[calc(var(--header-h,0px)+1.5rem)] lg:self-start">
             <div className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm">
-              <p className="font-display text-2xl font-bold text-drexel-navy uppercase">{canceled ? "Event canceled" : postponed ? "Event postponed" : past ? "Event recap" : "Plan to attend"}</p>
+              <p className="font-display text-2xl font-bold text-drexel-navy uppercase">{canceled ? "Event canceled" : off ? "Event postponed" : past ? "Event recap" : "Plan to attend"}</p>
               <dl className="mt-4 divide-y divide-slate-200">
                 {when && (
                   <SideRow icon={<CalendarIcon />} label="When">

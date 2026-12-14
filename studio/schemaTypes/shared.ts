@@ -25,9 +25,8 @@ export const publicLink = defineType({
   type: "object",
   fields: [
     defineField({
-      name: "label",
+      name: "label", title: "Link text", description: "What people will click, describing where it goes, e.g. \"Graduate Student Lounge hours\". Avoid \"click here\".",
       type: "string",
-      description: 'Describe the destination, for example "Graduate Student Lounge hours".',
       validation: (rule) =>
         rule.required().min(3).max(100).custom((value) =>
           value && (!value.trim() || /^(click here|read more|learn more|here|link)$/i.test(value.trim()))
@@ -36,7 +35,7 @@ export const publicLink = defineType({
         ),
     }),
     defineField({
-      name: "url",
+      name: "url", title: "Web address", description: "Full link starting with https://",
       type: "url",
       validation: (rule) => rule.required().custom(validateHttps),
     }),
@@ -52,12 +51,11 @@ export const publicImage = defineType({
   validation: (rule) => rule.assetRequired(),
   fields: [
     defineField({
-      name: "alt",
-      title: "Alt text",
+      name: "alt", title: "Image description (alt text)", description: "Describe what's in the picture for people using screen readers, e.g. \"Students picking up produce at the GSA pop-up\". 5–180 characters.",
       type: "string",
       validation: (rule) => rule.required().min(5).max(180),
     }),
-    defineField({ name: "credit", type: "string", validation: (rule) => rule.max(150) }),
+    defineField({ name: "credit", title: "Photo credit", description: "Optional. Who took or owns the photo, e.g. \"Graduate Student Association\".", type: "string", validation: (rule) => rule.max(150) }),
   ],
 });
 
