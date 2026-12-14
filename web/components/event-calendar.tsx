@@ -11,10 +11,22 @@ const timeLabel = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2
 const longDay = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
-/** "YYYY-MM" month shown first, chosen on the server. */
-export function EventCalendar({ events, initialMonth }: { events: CalendarEvent[]; initialMonth: string }) {
-  const [month, setMonth] = useState(initialMonth);
-  const [selected, setSelected] = useState<string | null>(null);
+type Props = {
+  events: CalendarEvent[];
+  /** "YYYY-MM" month shown first (uncontrolled), chosen on the server. */
+  initialMonth: string;
+  /** Controlled month ("YYYY-MM"). When set, pair with onMonthChange. */
+  month?: string;
+  onMonthChange?: (month: string) => void;
+  /** Called with the Eastern day key ("YYYY-MM-DD") when a highlighted day is chosen. */
+  onDaySelect?: (day: string | null) => void;
+};
+
+export function EventCalendar({ events, initialMonth, month: controlled, onMonthChange, onDaySelect }: Props) {
+  const [own, setOwn] = useState(initialMonth);
+  const month = controlled ?? own;
+  const [sel, setSelected] = useState<string | null>(null);
+  const selected = sel?.startsWith(month) ? sel : null;
 
   const byDay = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
@@ -35,7 +47,9 @@ export function EventCalendar({ events, initialMonth }: { events: CalendarEvent[
   const key = (d: number) => `${month}-${String(d).padStart(2, "0")}`;
   const shift = (n: number) => {
     const d = new Date(Date.UTC(y, m - 1 + n, 1));
-    setMonth(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
+    const next = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    setOwn(next);
+    onMonthChange?.(next);
     setSelected(null);
   };
   const eventsThisMonth = [...byDay.entries()].filter(([k]) => k.startsWith(month)).reduce((n, [, v]) => n + v.length, 0);
@@ -77,7 +91,10 @@ export function EventCalendar({ events, initialMonth }: { events: CalendarEvent[
                     {list ? (
                       <button
                         type="button"
-                        onClick={() => setSelected(isSel ? null : k)}
+                        onClick={() => {
+                          setSelected(isSel ? null : k);
+                          onDaySelect?.(isSel ? null : k);
+                        }}
                         aria-pressed={isSel}
                         aria-label={`${longDay.format(new Date(Date.UTC(y, m - 1, d)))}: ${list.length} event${list.length > 1 ? "s" : ""}`}
                         className={`relative flex h-10 w-full items-center justify-center font-bold ${

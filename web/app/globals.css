@@ -30,3 +30,50 @@
     color: var(--color-drexel-navy);
   }
 }
+
+/* ---------- Motion system (Agent B) ----------
+   Everything below is progressive enhancement: content is visible by default and only
+   hidden/animated once JS arms it AND the user allows motion. */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes gradient-drift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@utility animate-fade-up {
+  animation: fade-up 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Slow navy drift for hero backgrounds. */
+@utility hero-drift {
+  background-image:
+    radial-gradient(circle at 85% 15%, rgb(255 198 0 / 0.16), transparent 40%),
+    linear-gradient(120deg, #07294d, #0c4a85 45%, #051d38 75%, #07294d);
+  background-size: 250% 250%;
+}
+
+/* Gold underline that grows on hover/focus. Use on links or headings. */
+@utility underline-grow {
+  background-image: linear-gradient(var(--color-drexel-gold), var(--color-drexel-gold));
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0% 3px;
+  &:hover, &:focus-visible, .group:hover & { background-size: 100% 3px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-drift { animation: gradient-drift 24s ease-in-out infinite; }
+  .underline-grow { transition: background-size 0.3s ease; }
+  .reveal-armed {
+    opacity: 0;
+    transform: translateY(16px);
+    transition:
+      opacity 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms),
+      transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms);
+  }
+  .reveal-armed.reveal-in { opacity: 1; transform: none; }
+}
