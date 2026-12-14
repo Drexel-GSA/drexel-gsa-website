@@ -4,6 +4,12 @@ import { easternTime, validateHttps } from "./shared";
 const isActiveEvent = (status: unknown) =>
   status === "scheduled" || status === "rescheduled";
 
+type Doc = { dates?: unknown[]; status?: unknown } | undefined;
+/** A repeating event keeps its dates in the "Dates" list, so the single-date fields are hidden. */
+const repeats = (document: Doc) => Array.isArray(document?.dates) && document.dates.length > 0;
+/** Single-date fields are only required for a one-time event that is going ahead. */
+const needsDate = (document: Doc) => !repeats(document) && isActiveEvent(document?.status);
+
 export const event = defineType({
   name: "event",
   title: "Event",
@@ -11,6 +17,7 @@ export const event = defineType({
   groups: [
     { name: "overview", title: "Overview", default: true },
     { name: "logistics", title: "Date, time and place" },
+    { name: "dates", title: "Repeating dates" },
     { name: "registration", title: "Registration" },
   ],
   fields: [
@@ -57,6 +64,7 @@ export const event = defineType({
       name: "gallery", title: "Event photos", description: "Photos from after the event, shown as a gallery with a full-screen viewer. Only add photos everyone in them is OK being public. Give each photo a short description (alt text).",
       type: "array",
       group: "overview",
+      hidden: ({ document }) => repeats(document as Doc),
       of: [defineArrayMember({ type: "publicImage" })],
       options: { layout: "grid" },
     }),
@@ -64,6 +72,7 @@ export const event = defineType({
       name: "status", title: "Event status", description: "Scheduled = happening as planned. Rescheduled = moved to a new date (fill in Original date). Postponed = delayed; add a new date if you have one. Canceled = not happening. The website shows the right tag and message automatically.",
       type: "string",
       group: "logistics",
+      hidden: ({ document }) => repeats(document as Doc),
       options: {
         list: [
           { title: "Scheduled · happening as planned", value: "scheduled" },
@@ -79,37 +88,157 @@ export const event = defineType({
       type: "datetime",
       group: "logistics",
       options: easternTime,
-      hidden: ({ document }) => document?.status !== "rescheduled" && document?.status !== "postponed",
+      hidden: ({ document }) => repeats(document as Doc) || (document?.status !== "rescheduled" && document?.status !== "postponed"),
     }),
     defineField({
       name: "dateTentative", title: "Date is tentative", description: "Turn on if the date or time could still change. The website adds a \"Tentative\" tag and \"(tentative)\" after the date. Turn off once it's confirmed.",
       type: "boolean",
       group: "logistics",
+      hidden: ({ document }) => repeats(document as Doc),
       initialValue: false,
     }),
     defineField({
       name: "startsAt", title: "Start date and time · Eastern Time", description: "When the event begins. If the event was rescheduled or postponed, put the NEW date here. Required unless the event is postponed or canceled.",
       type: "datetime",
       group: "logistics",
+      hidden: ({ document }) => repeats(document as Doc),
       options: easternTime,
       validation: (rule) =>
         rule.custom((value, { document }) =>
-          !value && isActiveEvent(document?.status) ? "Enter the event start time." : true,
+          !value && needsDate(document as Doc) ? "Enter the event start time." : true,
         ),
     }),
     defineField({
       name: "endsAt", title: "End date and time · Eastern Time", description: "When the event ends. Must be after the start. Used for \"Add to calendar\" and to decide when the event moves to Past.",
       type: "datetime",
       group: "logistics",
+      hidden: ({ document }) => repeats(document as Doc),
       options: easternTime,
       validation: (rule) =>
         rule.custom((value, { document }) => {
           const start = document?.startsAt;
-          if (!value) return isActiveEvent(document?.status) ? "Enter the event end time." : true;
+          if (!value) return needsDate(document as Doc) ? "Enter the event end time." : true;
           return typeof start === "string" && Date.parse(value) <= Date.parse(start)
             ? "The end time must be after the start time."
             : true;
         }),
+    }),
+    defineField({
+      name: "dates",
+      title: "Dates (for repeating events)",
+      description: "Use this when the same event happens more than once, like the monthly Free Produce Pop-up. Add one entry per date. Each date shows as its own card on the Events page, and they all share this one page. Leave empty for a one-time event and use the fields in \"Date, time and place\" instead.",
+      type: "array",
+      group: "dates",
+      of: [
+        defineArrayMember({
+          name: "eventDate",
+          title: "Date",
+          type: "object",
+          fields: [
+            defineField({
+              name: "startsAt",
+              title: "Start date and time · Eastern Time",
+              description: "When this date begins. If it was moved, put the NEW date here.",
+              type: "datetime",
+              options: easternTime,
+              validation: (rule) =>
+                rule.custom((value, { parent }) => {
+                  const status = (parent as { status?: string })?.status;
+                  return !value && status !== "postponed" && status !== "canceled" ? "Enter the start time." : true;
+                }),
+            }),
+            defineField({
+              name: "endsAt",
+              title: "End date and time · Eastern Time",
+              description: "When this date ends. Must be after the start.",
+              type: "datetime",
+              options: easternTime,
+              validation: (rule) =>
+                rule.custom((value, { parent }) => {
+                  const start = (parent as { startsAt?: string })?.startsAt;
+                  return value && start && Date.parse(value) <= Date.parse(start) ? "The end must be after the start." : true;
+                }),
+            }),
+            defineField({
+              name: "status",
+              title: "Status of this date",
+              description: "Changes only this date. The other dates are not affected.",
+              type: "string",
+              initialValue: "scheduled",
+              options: {
+                list: [
+                  { title: "Scheduled · happening as planned", value: "scheduled" },
+                  { title: "Rescheduled · moved to a new date", value: "rescheduled" },
+                  { title: "Postponed · delayed, new date not final", value: "postponed" },
+                  { title: "Canceled · not happening", value: "canceled" },
+                ],
+              },
+            }),
+            defineField({
+              name: "previousStartsAt",
+              title: "Original date · Eastern Time",
+              description: "Only if this date was moved. The site shows it crossed out above the new date.",
+              type: "datetime",
+              options: easternTime,
+              hidden: ({ parent }) => !["rescheduled", "postponed"].includes(String((parent as { status?: string })?.status)),
+            }),
+            defineField({
+              name: "dateTentative",
+              title: "Date is tentative",
+              description: "Turn on if this date could still change. Shows a \"Tentative\" tag.",
+              type: "boolean",
+              initialValue: false,
+            }),
+            defineField({
+              name: "venue",
+              title: "Different location",
+              description: "Only if this date is somewhere other than the event's usual location. Leave empty to use the main location.",
+              type: "string",
+            }),
+            defineField({
+              name: "note",
+              title: "Note for this date",
+              description: "Optional short note shown next to the date, e.g. \"Extended hours\" or \"Moved indoors\".",
+              type: "string",
+              validation: (rule) => rule.max(120),
+            }),
+            defineField({
+              name: "registrationUrl",
+              title: "Registration link for this date",
+              description: "The DragonLink page for this date (https://). Leave empty to use the main registration link.",
+              type: "url",
+              validation: (rule) => rule.custom(validateHttps),
+            }),
+            defineField({
+              name: "gallery",
+              title: "Photos from this date",
+              description: "Photos from this specific date. Everyone shown should be OK with public use.",
+              type: "array",
+              of: [defineArrayMember({ type: "publicImage" })],
+              options: { layout: "grid" },
+            }),
+          ],
+          preview: {
+            select: { start: "startsAt", status: "status", tentative: "dateTentative", photos: "gallery" },
+            prepare({ start, status, tentative, photos }) {
+              const when = start
+                ? new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" }).format(new Date(start))
+                : "No date yet";
+              const bits = [status && status !== "scheduled" ? status : null, tentative ? "tentative" : null, photos?.length ? `${photos.length} photos` : null].filter(Boolean);
+              return { title: `${when} ET`, subtitle: bits.join(" · ") || "scheduled" };
+            },
+          },
+        }),
+      ],
+    }),
+    defineField({
+      name: "formerSlugs",
+      title: "Old web addresses",
+      description: "Filled in automatically when events are merged. Old links to these addresses send visitors to this page. You normally don't need to change this.",
+      type: "array",
+      group: "dates",
+      of: [defineArrayMember({ type: "string" })],
+      options: { layout: "tags" },
     }),
     defineField({
       name: "modality", title: "Format", description: "In person, Virtual (online only) or Hybrid (both).",
@@ -118,7 +247,7 @@ export const event = defineType({
       options: { list: ["In person", "Virtual", "Hybrid"] },
       validation: (rule) =>
         rule.custom((value, { document }) =>
-          !value && isActiveEvent(document?.status) ? "Select the event format." : true,
+          !value && needsDate(document as Doc) ? "Select the event format." : true,
         ),
     }),
     defineField({
@@ -127,7 +256,7 @@ export const event = defineType({
       group: "logistics",
       validation: (rule) =>
         rule.custom((value, { document }) =>
-          isActiveEvent(document?.status) && ["In person", "Hybrid"].includes(String(document?.modality)) && !value?.trim()
+          needsDate(document as Doc) && ["In person", "Hybrid"].includes(String(document?.modality)) && !value?.trim()
             ? "Enter the venue for the in-person portion."
             : true,
         ),
@@ -138,7 +267,7 @@ export const event = defineType({
       group: "logistics",
       validation: (rule) =>
         rule.custom((value, { document }) =>
-          isActiveEvent(document?.status) && ["Virtual", "Hybrid"].includes(String(document?.modality)) && !value?.trim()
+          needsDate(document as Doc) && ["Virtual", "Hybrid"].includes(String(document?.modality)) && !value?.trim()
             ? "Explain where students can get online access."
             : true,
         ),
@@ -177,8 +306,9 @@ export const event = defineType({
     }),
   ],
   preview: {
-    select: { title: "title", status: "status", begins: "startsAt", media: "image" },
-    prepare({ title, status, begins, media }) {
+    select: { title: "title", status: "status", begins: "startsAt", media: "image", dates: "dates" },
+    prepare({ title, status, begins, media, dates }) {
+      if (Array.isArray(dates) && dates.length) return { title, subtitle: `Repeating · ${dates.length} dates`, media };
       const when = begins && new Intl.DateTimeFormat("en-US", {
         timeZone: "America/New_York",
         dateStyle: "medium",

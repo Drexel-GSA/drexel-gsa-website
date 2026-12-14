@@ -20,7 +20,14 @@ export function eventsThisAcademicYear(items: HomeEvent[]) {
 
 /** Most recent past events, preferring ones with photos. */
 export function recentHighlights<T extends HomeEvent & { image?: unknown; gallery?: unknown[] | null }>(items: T[], limit = 3) {
-  const past = splitEvents(items).past.filter((e) => e.status !== "canceled");
+  const seen = new Set<unknown>();
+  // One highlight per event: a repeating event shows only its most recent date.
+  const past = splitEvents(items).past.filter((e) => e.status !== "canceled").filter((e) => {
+    const id = (e as { slug?: unknown }).slug;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
   const hasPhoto = (e: T) => Boolean(e.gallery?.length || e.image);
   return [...past.filter(hasPhoto), ...past.filter((e) => !hasPhoto(e))].slice(0, limit)
     .sort((a, b) => (b.startsAt ?? "").localeCompare(a.startsAt ?? ""));

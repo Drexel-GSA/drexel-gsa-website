@@ -20,6 +20,9 @@ export default async function EventsPage() {
     const t = e.startsAt ? Date.parse(e.startsAt) : NaN;
     return {
       slug: e.slug,
+      id: e.anchor ? `${e.slug}#${e.anchor}` : e.slug,
+      href: e.anchor ? `/events/${e.slug}/#${e.anchor}` : `/events/${e.slug}/`,
+      seriesSize: e.seriesSize ?? 0,
       title: e.title,
       summary: e.summary,
       when: formatEasternDate(e.startsAt),

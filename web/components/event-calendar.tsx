@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-export type CalendarEvent = { slug: string; title: string; startsAt: string };
+export type CalendarEvent = { slug: string; href?: string; title: string; startsAt: string };
 
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
 const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -121,7 +121,7 @@ export function EventCalendar({ events, initialMonth, month: controlled, onMonth
             {selectedEvents.map((e) => (
               <li key={e.slug}>
                 <span className="text-slate-600">{timeLabel.format(new Date(e.startsAt))} · </span>
-                <Link href={`/events/${e.slug}/`} className="font-semibold underline hover:text-drexel-blue">{e.title}</Link>
+                <Link href={e.href ?? `/events/${e.slug}/`} className="font-semibold underline hover:text-drexel-blue">{e.title}</Link>
               </li>
             ))}
           </ul>

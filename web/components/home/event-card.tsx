@@ -4,6 +4,7 @@ import { dateBlock, weekdayTime } from "./data";
 
 type CardEvent = {
   slug: string;
+  anchor?: string | null;
   title: string;
   summary: string;
   startsAt?: string | null;
@@ -50,7 +51,7 @@ export function EventCard({ event, className = "" }: { event: CardEvent; classNa
         </div>
       </div>
       <h3 className="mt-5 text-2xl leading-[1.1]">
-        <Link href={`/events/${slug}/`} className="underline-grow pb-0.5 group-hover:text-drexel-blue after:absolute after:inset-0 after:content-['']">
+        <Link href={event.anchor ? `/events/${slug}/#${event.anchor}` : `/events/${slug}/`} className="underline-grow pb-0.5 group-hover:text-drexel-blue after:absolute after:inset-0 after:content-['']">
           {title}
         </Link>
       </h3>

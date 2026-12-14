@@ -10,7 +10,7 @@ import { DateTile } from "@/components/event-detail/date-tile";
 import { ArrowIcon, CalendarIcon, ClockIcon, FormatIcon, PinIcon, TicketIcon, UserIcon } from "@/components/event-detail/icons";
 import { Reveal } from "@/components/motion/reveal";
 import { PhotoLightbox, type LightboxPhoto } from "@/components/event-detail/photo-lightbox";
-import { eventStatusLabel, formatEasternDate, getPublishedEvents, isPastEvent } from "@/lib/events";
+import { eventStatusLabel, expandOccurrences, featuredOccurrence, formatEasternDate, getPublishedEvents, isPastEvent, isSeries, type Event } from "@/lib/events";
 import { publicUrl } from "@/lib/sanity";
 
 type EventPageProps = { params: Promise<{ slug: string }> };
@@ -19,17 +19,25 @@ export const dynamic = "force-static";
 export const dynamicParams = false;
 
 export async function generateStaticParams() {
-  const { items } = await getPublishedEvents();
+  const { docs } = await getPublishedEvents();
+  const slugs = docs.flatMap((d) => [d.slug, ...(d.formerSlugs ?? [])]);
 
   // Static export requires one parameter. The build removes this reserved path.
-  return items.length === 0 ? [{ slug: "_empty" }] : items.map(({ slug }) => ({ slug }));
+  return slugs.length === 0 ? [{ slug: "_empty" }] : slugs.map((slug) => ({ slug }));
 }
 
 async function findEvent(params: EventPageProps["params"]) {
   const { slug } = await params;
-  const { items } = await getPublishedEvents();
-  const event = items.find((item) => item.slug === slug);
-  if (!event) notFound();
+  const { items: all, docs } = await getPublishedEvents();
+  const doc = docs.find((d) => d.slug === slug);
+  const movedTo = doc ? null : docs.find((d) => d.formerSlugs?.includes(slug));
+  if (!doc && !movedTo) notFound();
+  if (!doc) return { redirectTo: movedTo!, event: movedTo!, series: null, prev: null, next: null, more: [] as Event[] };
+  const series = isSeries(doc) ? doc : null;
+  const featured = series ? featuredOccurrence(series) : doc;
+  // Other events: one entry per date, but this event's own dates are left out.
+  const items = all.filter((e) => e.slug !== slug || (series && e.dateKey === featured.dateKey));
+  const event = items.find((e) => e.slug === slug) ?? featured;
   // Neighbours by start date (undated events sort last).
   const time = (s?: string | null) => (s && Number.isFinite(Date.parse(s)) ? Date.parse(s) : Infinity);
   const sorted = [...items].sort((a, b) => time(a.startsAt) - time(b.startsAt) || a.title.localeCompare(b.title));
@@ -38,12 +46,16 @@ async function findEvent(params: EventPageProps["params"]) {
   // "More events": the next few upcoming events other than this one (falls back to nearest neighbours).
   const upcoming = sorted.filter((e) => e !== event && !isPastEvent(e));
   const more = (upcoming.length >= 3 ? upcoming : sorted.filter((e) => e !== event).sort((a, b) => Math.abs(time(a.startsAt) - now) - Math.abs(time(b.startsAt) - now))).slice(0, 3);
-  return { event, prev: sorted[i - 1] ?? null, next: sorted[i + 1] ?? null, more };
+  return { redirectTo: null, event, series, prev: sorted[i - 1] ?? null, next: sorted[i + 1] ?? null, more };
 }
 
+const eventHref = (e: Event) => (e.anchor ? `/events/${e.slug}/#${e.anchor}` : `/events/${e.slug}/`);
+
 export async function generateMetadata({ params }: EventPageProps): Promise<Metadata> {
-  const { event } = await findEvent(params);
-  return { title: event.title, description: event.summary };
+  const { event, redirectTo } = await findEvent(params);
+  return redirectTo
+    ? { title: event.title, robots: { index: false }, alternates: { canonical: `/events/${redirectTo.slug}/` } }
+    : { title: event.title, description: event.summary };
 }
 
 const tz = "America/New_York";
@@ -110,7 +122,10 @@ const primaryBtn =
 const nudge = "motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-1";
 
 export default async function EventPage({ params }: EventPageProps) {
-  const { event, prev, next, more } = await findEvent(params);
+  const { event, series, prev, next, more, redirectTo } = await findEvent(params);
+  if (redirectTo) return <MovedPage to={`/events/${redirectTo.slug}/`} title={redirectTo.title} />;
+  const dates = series ? expandOccurrences([series]) : [];
+  const upcomingDates = dates.filter((d) => !isPastEvent(d));
   const href = publicUrl(event.registrationUrl);
   const past = isPastEvent(event);
   const status = past && (event.status === "scheduled" || event.status === "rescheduled")
@@ -138,10 +153,20 @@ export default async function EventPage({ params }: EventPageProps) {
     { label: "Registration opens", value: formatEasternDate(event.registrationOpensAt), timestamp: event.registrationOpensAt },
     { label: "Registration closes", value: formatEasternDate(event.registrationClosesAt), timestamp: event.registrationClosesAt },
   ].filter(({ value }) => Boolean(value));
-  const photos: LightboxPhoto[] = (event.gallery ?? []).flatMap((photo) => {
-    const urls = cmsGalleryUrls(photo, 600);
-    return urls ? [urls] : [];
-  });
+  const toPhotos = (g: Event["gallery"]): LightboxPhoto[] =>
+    (g ?? []).flatMap((photo) => {
+      const urls = cmsGalleryUrls(photo, 600);
+      return urls ? [urls] : [];
+    });
+  // A repeating event keeps photos per date (newest first); a single event has one gallery.
+  const galleries = series
+    ? [...dates].reverse().flatMap((d) => {
+        const list = toPhotos(d.gallery);
+        const p = parts(d.startsAt, d.endsAt);
+        return list.length ? [{ id: `photos-${d.anchor}`, label: p?.longDate ?? "Photos", photos: list }] : [];
+      })
+    : [{ id: "photos", label: null as string | null, photos: toPhotos(event.gallery) }].filter((g) => g.photos.length);
+  const photoCount = galleries.reduce((n, g) => n + g.photos.length, 0);
   const hero = event.image ? <CmsImage image={event.image} maxWidth={900} className="[&_img]:w-full" /> : null;
   const stickyBar = Boolean(href && !past && !off);
 
@@ -163,6 +188,11 @@ export default async function EventPage({ params }: EventPageProps) {
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {event.category && (
                 <span className="border border-drexel-gold/60 px-2.5 py-1 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">{event.category}</span>
+              )}
+              {series && (
+                <a href="#all-dates" className="inline-flex items-center gap-1.5 border border-white/40 px-2.5 py-1 text-xs font-bold tracking-[0.18em] text-white uppercase hover:border-drexel-gold hover:text-drexel-gold">
+                  {upcomingDates.length > 0 ? `${upcomingDates.length} upcoming ${upcomingDates.length === 1 ? "date" : "dates"}` : `${dates.length} dates`} <span aria-hidden="true">↓</span>
+                </a>
               )}
               {tentative && (
                 <span className="border border-amber-300 px-2.5 py-1 text-xs font-bold tracking-[0.18em] text-amber-300 uppercase">Tentative</span>
@@ -318,13 +348,24 @@ export default async function EventPage({ params }: EventPageProps) {
           </aside>
         </div>
 
-        {photos.length > 0 && (
+        {series && <AllDates dates={dates} featuredKey={event.dateKey ?? null} title={event.title} summary={event.summary} mainVenue={series.venue ?? null} />}
+
+        {photoCount > 0 && (
           <Reveal as="section" aria-labelledby="photos-title" className="mx-auto w-full max-w-7xl px-5 pb-16 sm:px-8">
             <p className="text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase">Gallery</p>
             <h2 id="photos-title" className="mt-2 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none">
-              Photos <span className="text-slate-500">({photos.length})</span>
+              Photos <span className="text-slate-500">({photoCount})</span>
             </h2>
-            <PhotoLightbox photos={photos} />
+            {galleries.map((g) => (
+              <div key={g.id} id={g.id} className="scroll-mt-[calc(var(--header-h,0px)+2rem)]">
+                {g.label && (
+                  <h3 className="mt-10 flex items-baseline gap-3 border-b border-slate-300 pb-2 text-2xl">
+                    {g.label} <span className="font-sans text-sm font-normal text-slate-500 normal-case">{g.photos.length} photos</span>
+                  </h3>
+                )}
+                <PhotoLightbox photos={g.photos} />
+              </div>
+            ))}
           </Reveal>
         )}
       </div>
@@ -341,7 +382,7 @@ export default async function EventPage({ params }: EventPageProps) {
                   item ? (
                     <li key={dir} className={right ? "sm:col-start-2" : ""}>
                       <Link
-                        href={`/events/${item.slug}/`}
+                        href={eventHref(item)}
                         className={`group flex h-full flex-col gap-1 border border-slate-200 bg-canvas p-5 hover:border-drexel-navy hover:bg-white hover:shadow-lg motion-safe:transition motion-safe:duration-300 ${right ? "sm:items-end sm:text-right" : ""}`}
                       >
                         <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase">
@@ -375,7 +416,7 @@ export default async function EventPage({ params }: EventPageProps) {
                 {more.map((m, i) => {
                   const p = parts(m.startsAt, m.endsAt);
                   return (
-                    <Reveal as="li" key={m.slug} delay={i * 90} className="group relative flex border border-slate-200 border-t-4 border-t-drexel-gold bg-white shadow-sm hover:shadow-lg motion-safe:transition motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:-translate-y-1">
+                    <Reveal as="li" key={m.anchor ?? m.slug} delay={i * 90} className="group relative flex border border-slate-200 border-t-4 border-t-drexel-gold bg-white shadow-sm hover:shadow-lg motion-safe:transition motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:-translate-y-1">
                       <div aria-hidden="true" className="flex w-20 shrink-0 flex-col items-center justify-center bg-drexel-navy text-white">
                         <span className="font-display text-sm tracking-[0.18em] text-drexel-gold uppercase">{p?.month ?? "TBA"}</span>
                         <span className="font-display text-4xl leading-none font-bold">{p?.day ?? "–"}</span>
@@ -383,7 +424,7 @@ export default async function EventPage({ params }: EventPageProps) {
                       <div className="min-w-0 flex-1 p-5">
                         {p && <p className="text-sm font-semibold text-slate-600">{p.weekday.slice(0, 3)} · {p.shortTime}</p>}
                         <h3 className="mt-1 text-2xl leading-[1.1] text-balance">
-                          <Link href={`/events/${m.slug}/`} className="line-clamp-2 after:absolute after:inset-0 after:content-[''] group-hover:text-drexel-blue">
+                          <Link href={eventHref(m)} className="line-clamp-2 after:absolute after:inset-0 after:content-[''] group-hover:text-drexel-blue">
                             {m.title}
                           </Link>
                         </h3>
@@ -399,7 +440,7 @@ export default async function EventPage({ params }: EventPageProps) {
       </div>
 
       {stickyBar && href && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-drexel-navy/95 px-5 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] backdrop-blur lg:hidden">
+        <div data-sticky-bar className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-drexel-navy/95 px-5 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] backdrop-blur lg:hidden">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
             <div className="min-w-0 text-white">
               <p className="truncate font-display text-lg leading-tight font-bold uppercase">{event.title}</p>
@@ -413,5 +454,129 @@ export default async function EventPage({ params }: EventPageProps) {
         </div>
       )}
     </article>
+  );
+}
+
+/** Old web address of an event that was merged into a repeating event. */
+function MovedPage({ to, title }: { to: string; title: string }) {
+  return (
+    <div className="mx-auto w-full max-w-7xl px-5 py-24 sm:px-8">
+      <meta httpEquiv="refresh" content={`0; url=${to}`} />
+      <p className="text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase">This page moved</p>
+      <h1 className="mt-3 text-[clamp(2rem,3vw+1rem,3.5rem)] leading-none">{title}</h1>
+      <p className="mt-4 text-[1.0625rem] text-slate-700">
+        All dates are now on one page. <Link href={to} className="font-semibold text-drexel-blue underline">Go to {title}</Link>.
+      </p>
+    </div>
+  );
+}
+
+function AllDates({ dates, featuredKey, title, summary, mainVenue }: { dates: Event[]; featuredKey: string | null; title: string; summary: string; mainVenue: string | null }) {
+  const upcoming = dates.filter((d) => !isPastEvent(d));
+  const past = dates.filter((d) => isPastEvent(d)).reverse();
+  const groups = [
+    { key: "upcoming", label: "Upcoming dates", items: upcoming },
+    { key: "past", label: "Past dates", items: past },
+  ].filter((g) => g.items.length);
+  return (
+    <section id="all-dates" aria-labelledby="all-dates-title" className="mx-auto w-full max-w-7xl scroll-mt-[calc(var(--header-h,0px)+1.5rem)] px-5 pb-16 sm:px-8">
+      <p className="text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase">Repeating event</p>
+      <h2 id="all-dates-title" className="mt-2 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none">All dates</h2>
+      {/* Opens the "earlier dates" list when a link points at a date inside it. */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html:
+            "(function(){function o(){var h=location.hash.slice(1);if(!h)return;var t=document.getElementById(h);var d=t&&t.closest('details');if(d&&!d.open){d.open=true;t.scrollIntoView();}}o();addEventListener('hashchange',o);})();",
+        }}
+      />
+      {groups.map((g) => (
+        <div key={g.key} className="mt-8">
+          <h3 className="flex items-baseline gap-3 text-2xl">
+            {g.label} <span className="font-sans text-sm font-normal text-slate-500 normal-case">{g.items.length}</span>
+          </h3>
+          {(() => {
+            const row = (d: Event) => <DateRow key={d.dateKey ?? d.anchor} d={d} featured={d.dateKey === featuredKey} title={title} summary={summary} otherVenue={d.venue && d.venue !== mainVenue ? d.venue : null} compact={g.key === "past"} />;
+            const shown = g.key === "past" ? g.items.slice(0, 3) : g.items;
+            const rest = g.key === "past" ? g.items.slice(3) : [];
+            return (
+              <>
+                <ol className="mt-4 grid gap-3">{shown.map(row)}</ol>
+                {rest.length > 0 && (
+                  <details className="group/more mt-3">
+                    <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 border border-slate-300 bg-white px-4 font-semibold text-drexel-blue hover:border-drexel-blue [&::-webkit-details-marker]:hidden">
+                      <span className="group-open/more:hidden">Show {rest.length} earlier {rest.length === 1 ? "date" : "dates"}</span>
+                      <span className="hidden group-open/more:inline">Hide earlier dates</span>
+                      <span aria-hidden="true" className="motion-safe:transition-transform group-open/more:rotate-180">▾</span>
+                    </summary>
+                    <ol className="mt-3 grid gap-3">{rest.map(row)}</ol>
+                  </details>
+                )}
+              </>
+            );
+          })()}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function DateRow({ d, featured, title, summary, otherVenue, compact = false }: { d: Event; featured: boolean; title: string; summary: string; otherVenue: string | null; compact?: boolean }) {
+  const p = parts(d.startsAt, d.endsAt);
+  const past = isPastEvent(d);
+  const canceled = d.status === "canceled";
+  const postponed = d.status === "postponed";
+  const moved = (d.status === "rescheduled" || postponed) && d.previousStartsAt ? parts(d.previousStartsAt, null) : null;
+  const off = canceled || (postponed && !moved);
+  const tentative = Boolean(d.dateTentative) && !canceled && !past;
+  const href = publicUrl(d.registrationUrl);
+  const label = d.status && d.status !== "scheduled" ? eventStatusLabel[d.status] : null;
+  const tone = canceled ? "bg-red-700 text-white" : postponed ? "bg-amber-300 text-slate-900" : "bg-sky-700 text-white";
+  const photos = d.gallery?.length ?? 0;
+  return (
+    <li
+      id={d.anchor ?? undefined}
+      className={`group/row relative grid scroll-mt-[calc(var(--header-h,0px)+1.5rem)] grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border border-l-4 bg-white shadow-sm sm:flex ${compact ? "p-3 sm:px-5 sm:py-3" : "p-4 sm:p-5"} target:ring-2 target:ring-drexel-blue target:ring-offset-2 motion-safe:target:animate-[results-in_600ms_ease-out] ${
+        canceled ? "border-slate-200 border-l-red-600" : postponed ? "border-slate-200 border-l-amber-400" : past ? "border-slate-200 border-l-slate-300" : featured ? "border-slate-200 border-l-drexel-gold" : "border-slate-200 border-l-drexel-navy"
+      }`}
+    >
+      <div aria-hidden="true" className={`flex w-14 shrink-0 flex-col items-center justify-center text-white sm:w-16 ${compact ? "py-1" : "py-2"} ${past || canceled ? "bg-slate-500" : "bg-drexel-navy"}`}>
+        <span className="font-display text-xs font-semibold tracking-[0.18em] text-drexel-gold uppercase">{p?.month ?? "TBA"}</span>
+        <span className={`font-display text-3xl leading-none font-bold ${off ? "line-through" : ""}`}>{p?.day ?? "–"}</span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          {moved && <s className="text-sm text-slate-500 decoration-2"><span className="sr-only">Originally </span>{moved.longDate}</s>}
+          <p className={`font-semibold text-slate-900 ${off ? "text-slate-500 line-through decoration-2" : ""}`}>
+            {p ? <>{p.longDate}<span className="text-slate-400"> · </span><span className="whitespace-nowrap">{p.shortTime}</span></> : "Date to be announced"}
+            {tentative && <span className="ml-1 font-normal text-amber-800">(tentative)</span>}
+          </p>
+          {featured && !past && !off && <span className="bg-drexel-gold px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-drexel-navy uppercase">Next up</span>}
+          {tentative && <span className="border border-amber-500 bg-amber-50 px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-amber-900 uppercase">Tentative</span>}
+          {label && <span className={`px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] uppercase ${past ? "bg-slate-200 text-slate-700" : tone}`}>{label}</span>}
+        </div>
+        {(otherVenue || d.note) && (
+          <p className="mt-1 text-sm text-slate-600">
+            {otherVenue && <><span className="font-semibold text-slate-800">Different location:</span> {otherVenue}</>}
+            {otherVenue && d.note ? " · " : ""}
+            {d.note && <span className="font-medium text-slate-800">{d.note}</span>}
+          </p>
+        )}
+      </div>
+      <div className="col-span-2 flex shrink-0 flex-wrap items-center gap-2 empty:hidden">
+        {past && photos > 0 && (
+          <a href={`#photos-${d.anchor}`} className="inline-flex min-h-11 items-center gap-1.5 border border-slate-300 px-4 text-sm font-semibold text-drexel-blue hover:border-drexel-blue">
+            {photos} photos <span aria-hidden="true">↓</span>
+          </a>
+        )}
+        {!past && !off && d.startsAt && (
+          <AddToCalendar title={title} slug={`${d.slug}-${d.anchor}`} startsAt={d.startsAt} endsAt={d.endsAt} location={d.venue} description={summary} url={href} variant="light" className="!min-h-11 !text-base" />
+        )}
+        {!past && href && (
+          <a href={href} className="group inline-flex min-h-11 items-center gap-1.5 bg-drexel-gold px-4 font-display font-bold tracking-wide text-drexel-navy uppercase hover:bg-drexel-navy hover:text-white">
+            {off ? "Details" : "Register"} <ArrowIcon className={nudge} />
+          </a>
+        )}
+      </div>
+    </li>
   );
 }

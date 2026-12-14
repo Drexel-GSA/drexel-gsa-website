@@ -7,6 +7,10 @@ import { EventCalendar } from "@/components/event-calendar";
 
 export type BrowserEvent = {
   slug: string;
+  /** Unique per date; a repeating event has one entry per date. */
+  id: string;
+  href: string;
+  seriesSize?: number;
   title: string;
   summary: string;
   /** Pre-formatted Eastern date/time label, or null. */
@@ -128,7 +132,7 @@ export function EventsBrowser({ events, initialMonth, hasUpcoming }: { events: B
   }, [filtered, f.when]);
 
   const calendarEvents = useMemo(
-    () => filtered.flatMap((e) => (e.startsAt ? [{ slug: e.slug, title: e.title, startsAt: e.startsAt }] : [])),
+    () => filtered.flatMap((e) => (e.startsAt ? [{ slug: e.id, href: e.href, title: e.title, startsAt: e.startsAt }] : [])),
     [filtered],
   );
 
@@ -373,7 +377,7 @@ export function EventsBrowser({ events, initialMonth, hasUpcoming }: { events: B
                 </h2>
                 <ul className={`mt-5 grid gap-5 ${f.view === "grid" ? "sm:grid-cols-2" : ""}`}>
                   {g.items.map((e, i) => (
-                    <EventCard key={e.slug} event={e} index={i} grid={f.view === "grid"} highlighted={!!highlightDay && e.day === highlightDay} />
+                    <EventCard key={e.id} event={e} index={i} grid={f.view === "grid"} highlighted={!!highlightDay && e.day === highlightDay} />
                   ))}
                 </ul>
               </section>
@@ -432,11 +436,17 @@ function EventCard({ event: e, highlighted, grid, index }: { event: BrowserEvent
           {e.weekdayTime && <time dateTime={e.startsAt ?? undefined} className="font-semibold text-slate-700">{e.previous && !e.past && <span className="sr-only">New date: </span>}{e.weekdayTime}{e.tentative && !e.past && <span className="ml-1 font-normal text-amber-800">(tentative)</span>}</time>}
           {e.tentative && !e.past && <span className="border border-amber-500 bg-amber-50 px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-amber-900 uppercase">Tentative</span>}
           {e.category && <span className="border border-slate-300 px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-slate-700 uppercase">{e.category}</span>}
+          {(e.seriesSize ?? 0) > 1 && (
+            <span className="inline-flex items-center gap-1 border border-drexel-blue/30 bg-sky-50 px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-drexel-blue uppercase">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4" /></svg>
+              Repeats
+            </span>
+          )}
           {e.free && <span className="bg-drexel-gold/30 px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-drexel-navy uppercase">Free</span>}
           {status && <span className={`px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-white uppercase ${canceled ? "bg-red-700" : postponed ? "bg-amber-300 !text-slate-900" : status === "Rescheduled" && !e.past ? "bg-sky-700" : "bg-slate-600"}`}>{status}</span>}
         </div>
         <h3 className="mt-3 text-2xl leading-[1.1] text-balance">
-          <Link href={`/events/${e.slug}/`} className={`line-clamp-2 outline-none after:absolute after:inset-0 after:content-[''] group-hover:text-drexel-blue ${canceled ? "text-slate-500 line-through decoration-red-600 decoration-2" : ""}`}>
+          <Link href={e.href} className={`line-clamp-2 outline-none after:absolute after:inset-0 after:content-[''] group-hover:text-drexel-blue ${canceled ? "text-slate-500 line-through decoration-red-600 decoration-2" : ""}`}>
             {e.title}
           </Link>
         </h3>

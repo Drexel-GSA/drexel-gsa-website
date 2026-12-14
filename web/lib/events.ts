@@ -4,7 +4,23 @@ import { getPublicSanityClient, imageProjection, type PublicImage } from "./sani
 
 export type EventStatus = "scheduled" | "rescheduled" | "postponed" | "canceled";
 
-type Event = {
+type GalleryPhoto = PublicImage & { _key: string };
+
+/** One date of a repeating event (a "series"). Empty fields fall back to the event's own fields. */
+export type EventDate = {
+  _key: string;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  status?: EventStatus | null;
+  previousStartsAt?: string | null;
+  dateTentative?: boolean | null;
+  venue?: string | null;
+  note?: string | null;
+  registrationUrl?: string | null;
+  gallery?: GalleryPhoto[] | null;
+};
+
+export type Event = {
   slug: string;
   title: string;
   summary: string;
@@ -26,12 +42,23 @@ type Event = {
   registrationOpensAt?: string | null;
   registrationClosesAt?: string | null;
   image?: PublicImage | null;
-  gallery?: (PublicImage & { _key: string })[] | null;
+  gallery?: GalleryPhoto[] | null;
+  /** Repeating events only: every date of the series. */
+  dates?: EventDate[] | null;
+  formerSlugs?: string[] | null;
+  /** Set on occurrences expanded from a series. */
+  dateKey?: string | null;
+  anchor?: string | null;
+  note?: string | null;
+  seriesSize?: number | null;
 };
 
 type Events = {
   source: "sample" | "sanity";
+  /** One entry per date: single events as they are, series expanded into one entry per date. */
   items: Event[];
+  /** One entry per published event document (series not expanded). */
+  docs: Event[];
 };
 
 const sampleEvent: Event = {
@@ -40,14 +67,17 @@ const sampleEvent: Event = {
   summary: "This example shows what an event listing looks like during setup.",
 };
 
+const galleryProjection = `{_key, alt, credit, "url": asset->url, "width": asset->metadata.dimensions.width, "height": asset->metadata.dimensions.height}`;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const publishedEventsQuery = `
   *[_type == "event" && defined(slug.current)] |
     order(defined(startsAt) desc, startsAt asc, title asc, _id asc){
       "slug": slug.current, title, summary, body, status, previousStartsAt, dateTentative, category, department, startsAt, endsAt, modality,
       venue, onlineDetails, accessibility, eligibility, cost, registrationUrl, registrationOpensAt,
-      registrationClosesAt, image${imageProjection},
-      "gallery": gallery[defined(asset)]{_key, alt, credit, "url": asset->url, "width": asset->metadata.dimensions.width, "height": asset->metadata.dimensions.height}
+      registrationClosesAt, image${imageProjection}, formerSlugs,
+      "gallery": gallery[defined(asset)]${galleryProjection},
+      "dates": dates[]{_key, startsAt, endsAt, status, previousStartsAt, dateTentative, venue, note, registrationUrl,
+        "gallery": gallery[defined(asset)]${galleryProjection}}
     }
 `;
 
@@ -77,12 +107,12 @@ export function formatEasternDate(value?: string | null) {
 export const getPublishedEvents = cache(async (): Promise<Events> => {
   const client = getPublicSanityClient();
 
-  if (!client) return { source: "sample", items: [sampleEvent] };
+  if (!client) return { source: "sample", items: [sampleEvent], docs: [sampleEvent] };
 
-  const items = await client.fetch<Event[]>(publishedEventsQuery, {}, { cache: "no-store" });
+  const docs = await client.fetch<Event[]>(publishedEventsQuery, {}, { cache: "no-store" });
   const seenSlugs = new Set<string>();
 
-  for (const event of items) {
+  for (const event of docs) {
     if (!slugPattern.test(event.slug) || !event.title?.trim() || !event.summary?.trim()) {
       throw new Error(`The published Sanity event "${event.title ?? event.slug}" has missing or invalid fields.`);
     }
@@ -91,9 +121,59 @@ export const getPublishedEvents = cache(async (): Promise<Events> => {
     }
     seenSlugs.add(event.slug);
   }
+  for (const event of docs) {
+    for (const old of event.formerSlugs ?? []) {
+      if (seenSlugs.has(old) || !slugPattern.test(old)) throw new Error(`Old web address "${old}" on "${event.title}" is invalid or already in use.`);
+      seenSlugs.add(old);
+    }
+  }
 
-  return { source: "sanity", items };
+  return { source: "sanity", items: expandOccurrences(docs), docs };
 });
+
+/** Eastern calendar day "YYYY-MM-DD" for an instant. */
+export function easternDay(value?: string | null) {
+  const t = value ? Date.parse(value) : NaN;
+  return Number.isFinite(t) ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(t) : null;
+}
+
+export function isSeries(e: Pick<Event, "dates">) {
+  return (e.dates?.length ?? 0) > 0;
+}
+
+/** Turns one series date into a full event, using the event's own fields where the date leaves them empty. */
+export function occurrenceOf(series: Event, d: EventDate): Event {
+  const day = easternDay(d.startsAt);
+  return {
+    ...series,
+    dates: null,
+    startsAt: d.startsAt ?? null,
+    endsAt: d.endsAt ?? null,
+    status: d.status ?? "scheduled",
+    previousStartsAt: d.previousStartsAt ?? null,
+    dateTentative: d.dateTentative ?? false,
+    venue: d.venue?.trim() || series.venue,
+    registrationUrl: d.registrationUrl ?? series.registrationUrl,
+    gallery: d.gallery ?? [],
+    note: d.note ?? null,
+    dateKey: d._key,
+    anchor: day ? `date-${day}` : `date-${d._key}`,
+    seriesSize: series.dates?.length ?? 0,
+  };
+}
+
+/** Series expanded into one entry per date, then everything sorted by start (undated last). */
+export function expandOccurrences(docs: Event[]) {
+  const out = docs.flatMap((e) => (isSeries(e) ? e.dates!.map((d) => occurrenceOf(e, d)) : [e]));
+  const t = (s?: string | null) => (s && Number.isFinite(Date.parse(s)) ? Date.parse(s) : Infinity);
+  return out.sort((a, b) => t(a.startsAt) - t(b.startsAt) || a.title.localeCompare(b.title));
+}
+
+/** The date a series page should feature: the next upcoming non-canceled date, else the most recent one. */
+export function featuredOccurrence(series: Event) {
+  const all = expandOccurrences([series]);
+  return all.find((o) => o.status !== "canceled" && !isPastEvent(o)) ?? all.find((o) => !isPastEvent(o)) ?? all.filter((o) => isPastEvent(o)).at(-1) ?? all[0];
+}
 
 /** Upcoming, non-canceled events as of build time. Undated (postponed) events stay listed. */
 export function upcomingEvents<T extends Pick<Event, "status" | "startsAt" | "endsAt">>(items: T[], limit = 3) {

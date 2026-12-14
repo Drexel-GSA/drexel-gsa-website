@@ -106,3 +106,13 @@
 @media (prefers-reduced-motion: reduce) {
   .arrow-nudge { transition: none; }
 }
+
+@keyframes results-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Keep the back-to-top button above an event page's sticky register bar on phones. */
+@media (max-width: 1023px) {
+  body:has([data-sticky-bar]) .back-to-top { bottom: 5.5rem; }
+}

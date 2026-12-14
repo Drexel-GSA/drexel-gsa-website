@@ -88,7 +88,7 @@ export default async function Home() {
 
           {nextUp ? (
             <Link
-              href={`/events/${nextUp.slug}/`}
+              href={nextUp.anchor ? `/events/${nextUp.slug}/#${nextUp.anchor}` : `/events/${nextUp.slug}/`}
               className="group relative block border border-white/15 bg-drexel-navy-dark/70 p-6 shadow-2xl backdrop-blur-sm hover:border-drexel-gold focus-visible:outline-white sm:p-8 motion-safe:animate-fade-up motion-safe:transition-colors motion-safe:[animation-delay:150ms]"
             >
               <span className="absolute -top-px left-6 h-1 w-16 bg-drexel-gold sm:left-8" aria-hidden="true" />
@@ -178,7 +178,7 @@ export default async function Home() {
                 <Reveal
                   as="li"
                   delay={i * 100}
-                  key={event.slug}
+                  key={event.anchor ?? event.slug}
                   className={`w-[85%] shrink-0 snap-start sm:w-[60%] md:w-auto ${i === 0 && upcoming.length % 2 === 1 ? "md:col-span-2 lg:col-span-1" : ""}`}
                 >
                   <EventCard event={event} />
@@ -204,7 +204,7 @@ export default async function Home() {
             <h2 id="highlights" className={h2}>Recent highlights</h2>
           </Reveal>
           <ul className="mt-8 grid auto-rows-[minmax(15rem,auto)] gap-4 md:grid-cols-2 lg:grid-cols-4 lg:grid-rows-2">
-            {highlights.map(({ slug, title, startsAt, category, image, gallery }, i) => {
+            {highlights.map(({ slug, anchor, title, startsAt, category, image, gallery }, i) => {
               const photo = gallery?.[0] ?? image;
               const block = dateBlock(startsAt);
               const feature = i === 0;
@@ -212,7 +212,7 @@ export default async function Home() {
                 <Reveal
                   as="li"
                   delay={i * 100}
-                  key={slug}
+                  key={anchor ?? slug}
                   className={`group relative isolate flex min-h-60 flex-col justify-end overflow-hidden bg-drexel-navy text-white shadow-sm motion-safe:transition-shadow motion-safe:duration-300 hover:shadow-lg ${feature ? "md:col-span-2 lg:row-span-2 lg:min-h-[28rem]" : "lg:col-span-2"}`}
                 >
                   {photo?.url ? (
@@ -234,7 +234,7 @@ export default async function Home() {
                       {block && <time dateTime={startsAt ?? undefined} className="text-slate-200">{block.short}</time>}
                     </p>
                     <h3 className={`mt-3 leading-[1.05] text-white ${feature ? "text-[clamp(1.75rem,2vw+1rem,2.5rem)]" : "text-2xl"}`}>
-                      <Link href={`/events/${slug}/`} className="underline-grow after:absolute after:inset-0 after:content-[''] focus-visible:outline-white">{title}</Link>
+                      <Link href={anchor ? `/events/${slug}/#${anchor}` : `/events/${slug}/`} className="underline-grow after:absolute after:inset-0 after:content-[''] focus-visible:outline-white">{title}</Link>
                     </h3>
                   </div>
                 </Reveal>
