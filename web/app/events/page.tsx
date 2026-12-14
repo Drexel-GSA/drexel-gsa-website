@@ -25,6 +25,10 @@ export default async function EventsPage() {
       when: formatEasternDate(e.startsAt),
       weekdayTime: Number.isFinite(t) ? `${easternWeekday.format(t)} · ${easternTime.format(t)}` : null,
       startsAt: e.startsAt ?? null,
+      previous: e.status === "rescheduled" && e.previousStartsAt && Number.isFinite(Date.parse(e.previousStartsAt))
+        ? `${easternWeekday.format(Date.parse(e.previousStartsAt))} · ${new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }).format(Date.parse(e.previousStartsAt))}`
+        : null,
+      tentative: Boolean(e.dateTentative) && e.status !== "canceled",
       day: Number.isFinite(t) ? easternDay.format(t) : null,
       past: isPastEvent(e),
       statusLabel: e.status && e.status !== "scheduled" ? eventStatusLabel[e.status] : null,

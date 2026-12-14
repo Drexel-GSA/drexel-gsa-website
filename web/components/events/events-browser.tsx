@@ -18,6 +18,8 @@ export type BrowserEvent = {
   day: string | null;
   past: boolean;
   statusLabel: string | null;
+  previous?: string | null;
+  tentative?: boolean;
   category: string | null;
   modality: string | null;
   venue: string | null;
@@ -396,7 +398,9 @@ export function EventsBrowser({ events, initialMonth, hasUpcoming }: { events: B
 function EventCard({ event: e, highlighted, grid, index }: { event: BrowserEvent; highlighted: boolean; grid: boolean; index: number }) {
   const d = e.day ? new Date(`${e.day}T12:00:00Z`) : null;
   const status = e.statusLabel;
-  const accent = e.past ? "border-t-slate-300" : "border-t-drexel-gold";
+  const canceled = status === "Canceled";
+  const postponed = status === "Postponed";
+  const accent = canceled ? "border-t-red-600" : postponed ? "border-t-amber-400" : e.past ? "border-t-slate-300" : "border-t-drexel-gold";
   const dateBlock = d ? (
     <>
       <span className="font-display text-sm font-bold tracking-[0.18em] text-drexel-gold uppercase">{monthShort.format(d)}</span>
@@ -424,13 +428,15 @@ function EventCard({ event: e, highlighted, grid, index }: { event: BrowserEvent
       </div>
       <div className="flex min-w-0 flex-1 flex-col p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-          {e.weekdayTime && <time dateTime={e.startsAt ?? undefined} className="font-semibold text-slate-700">{e.weekdayTime}</time>}
+          {e.previous && !e.past && <s className="text-slate-500 decoration-2"><span className="sr-only">Originally </span>{e.previous}</s>}
+          {e.weekdayTime && <time dateTime={e.startsAt ?? undefined} className="font-semibold text-slate-700">{e.previous && !e.past && <span className="sr-only">New date: </span>}{e.weekdayTime}{e.tentative && !e.past && <span className="ml-1 font-normal text-amber-800">(tentative)</span>}</time>}
+          {e.tentative && !e.past && <span className="border border-amber-500 bg-amber-50 px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-amber-900 uppercase">Tentative</span>}
           {e.category && <span className="border border-slate-300 px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-slate-700 uppercase">{e.category}</span>}
           {e.free && <span className="bg-drexel-gold/30 px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-drexel-navy uppercase">Free</span>}
-          {status && <span className={`px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-white uppercase ${e.past ? "bg-slate-600" : "bg-red-700"}`}>{status}</span>}
+          {status && <span className={`px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-white uppercase ${canceled ? "bg-red-700" : postponed ? "bg-amber-300 !text-slate-900" : status === "Rescheduled" && !e.past ? "bg-sky-700" : "bg-slate-600"}`}>{status}</span>}
         </div>
         <h3 className="mt-3 text-2xl leading-[1.1] text-balance">
-          <Link href={`/events/${e.slug}/`} className="line-clamp-2 outline-none after:absolute after:inset-0 after:content-[''] group-hover:text-drexel-blue">
+          <Link href={`/events/${e.slug}/`} className={`line-clamp-2 outline-none after:absolute after:inset-0 after:content-[''] group-hover:text-drexel-blue ${canceled ? "text-slate-500 line-through decoration-red-600 decoration-2" : ""}`}>
             {e.title}
           </Link>
         </h3>

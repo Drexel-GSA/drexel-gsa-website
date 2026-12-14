@@ -79,6 +79,23 @@ export const event = defineType({
       initialValue: "scheduled",
     }),
     defineField({
+      name: "previousStartsAt",
+      title: "Original date · Eastern Time",
+      description: "The date the event was first planned for. The site shows it crossed out above the new date.",
+      type: "datetime",
+      group: "logistics",
+      options: easternTime,
+      hidden: ({ document }) => document?.status !== "rescheduled",
+    }),
+    defineField({
+      name: "dateTentative",
+      title: "Date is tentative",
+      description: "Turn on if the date or time may still change. The site shows a \"Tentative\" tag.",
+      type: "boolean",
+      group: "logistics",
+      initialValue: false,
+    }),
+    defineField({
       name: "startsAt",
       title: "Start · Eastern Time",
       type: "datetime",

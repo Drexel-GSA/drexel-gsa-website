@@ -112,6 +112,7 @@ export default async function Home() {
                     <time dateTime={nextUp.startsAt ?? undefined}>
                       {longDate(nextUp.startsAt)} · {weekdayTime(nextUp.startsAt)?.split(" · ")[1]}
                     </time>
+                    {nextUp.dateTentative && <span className="text-amber-300"> (tentative)</span>}
                     {nextUp.modality && <> · {nextUp.modality}</>}
                   </span>
                 </span>

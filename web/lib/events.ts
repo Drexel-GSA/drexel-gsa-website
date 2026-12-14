@@ -10,6 +10,8 @@ type Event = {
   summary: string;
   body?: PortableTextBlock[] | null;
   status?: EventStatus | null;
+  previousStartsAt?: string | null;
+  dateTentative?: boolean | null;
   category?: string | null;
   department?: string | null;
   startsAt?: string | null;
@@ -42,7 +44,7 @@ const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const publishedEventsQuery = `
   *[_type == "event" && defined(slug.current)] |
     order(defined(startsAt) desc, startsAt asc, title asc, _id asc){
-      "slug": slug.current, title, summary, body, status, category, department, startsAt, endsAt, modality,
+      "slug": slug.current, title, summary, body, status, previousStartsAt, dateTentative, category, department, startsAt, endsAt, modality,
       venue, onlineDetails, accessibility, eligibility, cost, registrationUrl, registrationOpensAt,
       registrationClosesAt, image${imageProjection},
       "gallery": gallery[defined(asset)]{_key, alt, credit, "url": asset->url, "width": asset->metadata.dimensions.width, "height": asset->metadata.dimensions.height}

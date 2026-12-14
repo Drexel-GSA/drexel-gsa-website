@@ -8,6 +8,8 @@ type CardEvent = {
   summary: string;
   startsAt?: string | null;
   status?: EventStatus | null;
+  previousStartsAt?: string | null;
+  dateTentative?: boolean | null;
   modality?: string | null;
   venue?: string | null;
   category?: string | null;
@@ -15,7 +17,9 @@ type CardEvent = {
 
 /** Upcoming-event card: date block + chip + weekday/time (no duplicate date), stretched link. */
 export function EventCard({ event, className = "" }: { event: CardEvent; className?: string }) {
-  const { slug, title, summary, startsAt, status, modality, venue, category } = event;
+  const { slug, title, summary, startsAt, status, modality, venue, category, previousStartsAt, dateTentative } = event;
+  const was = status === "rescheduled" ? dateBlock(previousStartsAt) : null;
+  const tentative = Boolean(dateTentative) && status !== "canceled";
   const block = dateBlock(startsAt);
   const when = weekdayTime(startsAt);
   const flag = status && status !== "scheduled" ? eventStatusLabel[status] : null;
@@ -32,11 +36,14 @@ export function EventCard({ event, className = "" }: { event: CardEvent; classNa
             {category && (
               <span className="bg-sky-50 px-2 py-0.5 text-xs font-bold tracking-[0.12em] text-drexel-blue uppercase ring-1 ring-drexel-blue/15">{category}</span>
             )}
-            {flag && <span className="bg-drexel-navy px-2 py-0.5 text-xs font-bold tracking-[0.12em] text-white uppercase">{flag}</span>}
+            {tentative && <span className="border border-amber-500 bg-amber-50 px-2 py-0.5 text-xs font-bold tracking-[0.12em] text-amber-900 uppercase">Tentative</span>}
+            {flag && <span className={`px-2 py-0.5 text-xs font-bold tracking-[0.12em] uppercase ${status === "postponed" ? "bg-amber-300 text-slate-900" : "bg-drexel-navy text-white"}`}>{flag}</span>}
           </div>
           {when && (
             <p className="text-sm font-semibold text-slate-700">
-              <time dateTime={startsAt ?? undefined}>{when}</time>
+              {was && <s className="mr-2 font-normal text-slate-500 decoration-2"><span className="sr-only">Originally </span>{was.short}</s>}
+              <time dateTime={startsAt ?? undefined}>{was && <span className="sr-only">New date: </span>}{when}</time>
+              {tentative && <span className="ml-1 font-normal text-amber-800">(tentative)</span>}
               {block && <span className="sr-only">, {block.short}</span>}
             </p>
           )}

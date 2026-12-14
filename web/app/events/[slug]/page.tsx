@@ -118,10 +118,17 @@ export default async function EventPage({ params }: EventPageProps) {
     : event.status && event.status !== "scheduled"
       ? eventStatusLabel[event.status]
       : null;
+  const canceled = event.status === "canceled";
+  const postponed = event.status === "postponed";
+  const off = canceled || postponed;
+  const statusTone = canceled ? "bg-red-700 text-white" : postponed ? "bg-amber-300 text-slate-900" : past ? "bg-slate-200 text-slate-800" : "bg-drexel-gold text-drexel-navy";
   const when = parts(event.startsAt, event.endsAt);
+  const moved = event.status === "rescheduled" ? parts(event.previousStartsAt, null) : null;
+  const tentative = Boolean(event.dateTentative) && !canceled && !past;
+  const tentativeNote = tentative ? <span className="ml-1.5 whitespace-nowrap text-amber-300">(tentative)</span> : null;
   const where = event.venue ?? event.onlineDetails;
-  const canCalendar = Boolean(event.startsAt && Number.isFinite(Date.parse(event.startsAt)) && !past);
-  const registerLabel = past ? "View on DragonLink" : "Register on DragonLink";
+  const canCalendar = Boolean(event.startsAt && Number.isFinite(Date.parse(event.startsAt)) && !past && !off);
+  const registerLabel = past || off ? "View on DragonLink" : "Register on DragonLink";
   const extra = [
     { label: "Organizer", value: event.department },
     { label: "Online access", value: event.venue ? event.onlineDetails : null },
@@ -135,7 +142,7 @@ export default async function EventPage({ params }: EventPageProps) {
     return urls ? [urls] : [];
   });
   const hero = event.image ? <CmsImage image={event.image} maxWidth={900} className="[&_img]:w-full" /> : null;
-  const stickyBar = Boolean(href && !past);
+  const stickyBar = Boolean(href && !past && !off);
 
   return (
     <article className={stickyBar ? "pb-20 lg:pb-0" : undefined}>
@@ -156,20 +163,45 @@ export default async function EventPage({ params }: EventPageProps) {
               {event.category && (
                 <span className="border border-drexel-gold/60 px-2.5 py-1 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">{event.category}</span>
               )}
+              {tentative && (
+                <span className="border border-amber-300 px-2.5 py-1 text-xs font-bold tracking-[0.18em] text-amber-300 uppercase">Tentative</span>
+              )}
               {status && (
-                <span className={`px-2.5 py-1 text-xs font-bold tracking-[0.18em] uppercase ${past ? "bg-slate-200 text-slate-800" : "bg-drexel-gold text-drexel-navy"}`}>{status}</span>
+                <span className={`px-2.5 py-1 text-xs font-bold tracking-[0.18em] uppercase ${statusTone}`}>{status}</span>
               )}
             </div>
             <h1 className="mt-5 text-[clamp(2.5rem,5vw+1rem,4.75rem)] leading-[0.95] text-balance text-white">{event.title}</h1>
+            {off && (
+              <div role="status" className={`mt-6 flex max-w-prose gap-3 border-l-4 p-4 ${canceled ? "border-red-500 bg-red-950/40" : "border-amber-300 bg-amber-300/10"}`}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" className={`mt-0.5 size-5 shrink-0 ${canceled ? "text-red-300" : "text-amber-300"}`} fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5v.01" /></svg>
+                <p className="text-[1.0625rem] leading-relaxed text-white">
+                  <strong className="font-semibold">{canceled ? "This event has been canceled." : "This event has been postponed."}</strong>{" "}
+                  {canceled ? "It will not take place as planned. Check DragonLink or contact GSA for updates." : "The date below is no longer final. A new date will be posted here once it is set."}
+                </p>
+              </div>
+            )}
+            {moved && when && !past && (
+              <div role="status" className="mt-6 flex max-w-prose gap-3 border-l-4 border-sky-300 bg-sky-300/10 p-4">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="mt-0.5 size-5 shrink-0 text-sky-300" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4" /></svg>
+                <p className="text-[1.0625rem] leading-relaxed text-white">
+                  <strong className="font-semibold">This event has a new date.</strong>{" "}
+                  It moved from <s className="decoration-2 opacity-75">{moved.longDate}</s> to {when.longDate}{tentative ? " (tentative)" : ""}.
+                </p>
+              </div>
+            )}
             {event.summary && <p className="mt-5 max-w-prose text-[1.0625rem] leading-relaxed text-slate-200 sm:text-lg">{event.summary}</p>}
 
             <dl className="mt-8 grid gap-x-8 gap-y-5 border-t border-white/15 pt-6 sm:grid-cols-2">
               {when && (
                 <Meta icon={<CalendarIcon />} label="Date">
-                  <time dateTime={event.startsAt ?? undefined}>{when.longDate}</time>
+                  {moved && (
+                    <s className="block text-sm text-slate-300 decoration-2"><span className="sr-only">Originally </span>{moved.longDate}</s>
+                  )}
+                  <time dateTime={event.startsAt ?? undefined} className={off ? "line-through decoration-2 opacity-70" : undefined}>{moved && <span className="sr-only">New date: </span>}{when.longDate}</time>
+                  {tentativeNote}
                 </Meta>
               )}
-              {when && <Meta icon={<ClockIcon />} label="Time">{when.time}</Meta>}
+              {when && <Meta icon={<ClockIcon />} label="Time">{moved && moved.time !== when.time && <s className="block text-sm text-slate-300 decoration-2">{moved.time}</s>}<span className={off ? "line-through decoration-2 opacity-70" : undefined}>{when.time}</span>{tentativeNote}</Meta>}
               {where && <Meta icon={<PinIcon />} label="Location">{where}</Meta>}
               {(event.modality || event.cost) && (
                 <Meta icon={event.cost ? <TicketIcon /> : <FormatIcon />} label={event.cost && event.modality ? "Format · Cost" : event.cost ? "Cost" : "Format"}>
@@ -215,6 +247,9 @@ export default async function EventPage({ params }: EventPageProps) {
                 year={when?.year ?? null}
                 time={when?.shortTime ?? null}
                 past={past}
+                status={canceled ? "Canceled" : postponed ? "Postponed" : null}
+                previous={moved && !past ? `${moved.month} ${moved.day}` : null}
+                tentative={tentative}
               />
             )}
           </div>
@@ -242,11 +277,13 @@ export default async function EventPage({ params }: EventPageProps) {
 
           <aside aria-label="Event summary" className="lg:sticky lg:top-[calc(var(--header-h,0px)+1.5rem)] lg:self-start">
             <div className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm">
-              <p className="font-display text-2xl font-bold text-drexel-navy uppercase">{past ? "Event recap" : "Plan to attend"}</p>
+              <p className="font-display text-2xl font-bold text-drexel-navy uppercase">{canceled ? "Event canceled" : postponed ? "Event postponed" : past ? "Event recap" : "Plan to attend"}</p>
               <dl className="mt-4 divide-y divide-slate-200">
                 {when && (
                   <SideRow icon={<CalendarIcon />} label="When">
+                    {moved && <s className="block text-sm text-slate-500 decoration-2">{moved.longDate}</s>}
                     {when.weekday}, {when.month} {when.day}, {when.year}
+                    {tentative && <span className="ml-1 text-amber-700">(tentative)</span>}
                     <span className="block text-slate-600">{when.time}</span>
                   </SideRow>
                 )}
