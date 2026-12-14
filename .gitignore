@@ -9,3 +9,5 @@ dist/
 !.env.local.example
 .next-env.d.ts
 .DS_Store
+gsa-import/
+gsa-import/
