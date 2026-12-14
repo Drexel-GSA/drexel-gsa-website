@@ -56,7 +56,7 @@ function MemberCard({ member: m, index }: { member: RosterMember; index: number 
     >
       <div className="flex items-center gap-4">
         {m.photo ?? (
-          <span aria-hidden="true" className="font-display flex size-16 shrink-0 items-center justify-center rounded-full bg-drexel-navy text-2xl text-drexel-gold ring-4 ring-drexel-gold/25">
+          <span aria-hidden="true" className="font-display flex size-20 shrink-0 items-center justify-center rounded-full bg-drexel-navy text-2xl text-drexel-gold ring-4 ring-drexel-gold/25">
             {initials(m.name)}
           </span>
         )}
@@ -69,7 +69,7 @@ function MemberCard({ member: m, index }: { member: RosterMember; index: number 
         <div className="mt-4 border-t border-slate-100 pt-2">
           <div id={id} className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
             <div className="overflow-hidden" inert={!open}>
-              <p className="pt-2 pb-1 leading-relaxed text-slate-700">{m.bio}</p>
+              <p className="pt-2 pb-1 leading-relaxed whitespace-pre-line text-slate-700">{m.bio}</p>
             </div>
           </div>
           <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}

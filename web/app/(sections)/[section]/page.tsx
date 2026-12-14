@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CmsImage } from "@/components/cms-image";
 import { Directory } from "@/components/directory";
 import { EditorialBody, EditorialLinks, splitGoals } from "@/components/editorial";
 import { BoardRoster } from "@/components/sections/board-roster";
@@ -151,7 +150,10 @@ function About({ page, content, href, label }: { page: Page; content: Content; h
             departments={departments}
             members={members.map(({ _key, name, role, department, bio, headshot }) => ({
               key: _key, name, role, department, bio,
-              photo: headshot ? <CmsImage image={headshot} maxWidth={128} className="size-16 shrink-0 overflow-hidden rounded-full ring-4 ring-drexel-gold/25 [&_img]:size-16 [&_img]:object-cover" /> : null,
+              photo: headshotSrc(headshot) ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={headshotSrc(headshot)!} alt={headshot?.alt ?? ""} width={80} height={80} loading="lazy" className="size-20 shrink-0 rounded-full bg-slate-200 object-cover ring-4 ring-drexel-gold/25" />
+              ) : null,
             }))}
           />
         </section>
@@ -319,4 +321,18 @@ function Contact({ email, socials, dragonLink }: { email: string; socials?: Edit
       </div>
     </div>
   );
+}
+
+/** Square, face-friendly crop of a headshot (2x for sharp screens), or null if unusable. */
+function headshotSrc(image: { url: string | null } | null | undefined) {
+  const href = publicUrl(image?.url);
+  if (!href) return null;
+  const u = new URL(href);
+  if (u.hostname !== "cdn.sanity.io") return null;
+  u.searchParams.set("w", "160");
+  u.searchParams.set("h", "160");
+  u.searchParams.set("fit", "crop");
+  u.searchParams.set("crop", "top");
+  u.searchParams.set("auto", "format");
+  return u.href;
 }

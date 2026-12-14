@@ -28,7 +28,7 @@ export const boardTerm = defineType({
               type: "string",
               validation: (rule) => rule.required().max(100),
             }),
-            defineField({ name: "bio", description: "Optional. 2–3 sentences: program, interests, what they work on in GSA. Max 500 characters.", type: "text", rows: 3, validation: (rule) => rule.max(500) }),
+            defineField({ name: "bio", description: "Optional. A short paragraph or two: program, interests, what they work on in GSA. Up to 1,500 characters. Blank lines start a new paragraph on the site.", type: "text", rows: 6, validation: (rule) => rule.max(1500) }),
             defineField({ name: "headshot", title: "Photo", description: "Optional. A square headshot works best. If empty, the site shows their initials.", type: "publicImage" }),
           ],
           preview: { select: { title: "name", subtitle: "role", media: "headshot" } },
