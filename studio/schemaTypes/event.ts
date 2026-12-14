@@ -210,6 +210,13 @@ export const event = defineType({
               validation: (rule) => rule.custom(validateHttps),
             }),
             defineField({
+              name: "soldOut",
+              title: "Sold out",
+              description: "Turn on when all spots for this date are taken.",
+              type: "boolean",
+              initialValue: false,
+            }),
+            defineField({
               name: "gallery",
               title: "Photos from this date",
               description: "Photos from this specific date. Everyone shown should be OK with public use.",
@@ -286,13 +293,22 @@ export const event = defineType({
       validation: (rule) => rule.custom(validateHttps),
     }),
     defineField({
-      name: "registrationOpensAt", title: "Registration opens · Eastern Time", description: "Optional. When sign-ups start.",
+      name: "soldOut",
+      title: "Sold out",
+      description: "Turn on when all spots are taken. The site shows a \"Sold out\" tag and the button changes to \"Sold out · View on DragonLink\" (for a waitlist). For repeating events, use the switch on each date instead.",
+      type: "boolean",
+      group: "registration",
+      initialValue: false,
+      hidden: ({ document }) => repeats(document as Doc),
+    }),
+    defineField({
+      name: "registrationOpensAt", title: "Registration opens · Eastern Time", description: "Optional. Before this time the site shows \"Registration opens …\" instead of a Register button.",
       type: "datetime",
       group: "registration",
       options: easternTime,
     }),
     defineField({
-      name: "registrationClosesAt", title: "Registration closes · Eastern Time", description: "Optional. When sign-ups end. Must be after it opens.",
+      name: "registrationClosesAt", title: "Registration closes · Eastern Time", description: "Optional. After this time the site shows \"Registration closed\". In the last 3 days it shows \"Registration closes …\". Must be after it opens.",
       type: "datetime",
       group: "registration",
       options: easternTime,

@@ -4,18 +4,33 @@ import { SiteFooter } from "@/components/chrome/site-footer";
 import { getSiteContent } from "@/lib/content";
 import { publicEmail, publicUrl } from "@/lib/sanity";
 import { officialLinks } from "@/lib/site";
+import { DEFAULT_DESCRIPTION, DEFAULT_OG_IMAGE, INDEXABLE, SITE_NAME, SITE_URL } from "@/lib/seo";
 import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/barlow-condensed/700.css";
 import "./globals.css";
 import { SiteNav } from "./site-nav";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "Drexel Graduate Student Association",
+    default: SITE_NAME,
     template: "%s | Drexel GSA",
   },
-  description: "Events, resources, and ways to get involved with Drexel’s Graduate Student Association.",
-  robots: { index: false, follow: false },
+  description: DEFAULT_DESCRIPTION,
+  applicationName: "Drexel GSA",
+  // Hidden from search engines until launch: set SITE_INDEXABLE=true in Cloudflare Pages.
+  robots: INDEXABLE ? { index: true, follow: true } : { index: false, follow: false },
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "en_US",
+    url: "/",
+    title: SITE_NAME,
+    description: DEFAULT_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: { card: "summary_large_image", title: SITE_NAME, description: DEFAULT_DESCRIPTION, images: [DEFAULT_OG_IMAGE.url] },
+  alternates: { canonical: "/" },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },

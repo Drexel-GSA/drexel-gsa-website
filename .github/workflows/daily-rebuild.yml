@@ -1,0 +1,31 @@
+# Rebuilds the live site once a day so pages stay current for search engines and
+# visitors without JavaScript (events move from Upcoming to Past, registration windows change).
+# Visitors with JavaScript already see these changes live; this keeps the saved HTML in step.
+#
+# Setup (once): GitHub repo → Settings → Secrets and variables → Actions → New repository secret
+#   Name:  CLOUDFLARE_DEPLOY_HOOK
+#   Value: the Cloudflare Pages deploy hook URL (Cloudflare → drexelgsa → Settings → Builds → Deploy hooks)
+# The hook URL is a secret. Never paste it into a file in this repository.
+name: Daily rebuild
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # 9:17 UTC = 4:17 or 5:17 AM Eastern
+  workflow_dispatch: {} # "Run workflow" button for a manual rebuild
+
+permissions: {}
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Cloudflare Pages build
+        env:
+          HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::CLOUDFLARE_DEPLOY_HOOK secret is not set; skipping."
+            exit 0
+          fi
+          curl --fail --silent --show-error -X POST "$HOOK" > /dev/null
+          echo "Rebuild requested."

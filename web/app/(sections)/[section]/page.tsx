@@ -9,6 +9,7 @@ import { ArrowIcon, ExternalIcon, PageHeader, type HeaderStat } from "@/componen
 import { Reveal } from "@/components/motion/reveal";
 import { getSiteContent, type EditorialLink } from "@/lib/content";
 import { publicEmail, publicUrl } from "@/lib/sanity";
+import { DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { isSection, officialLinks, sections } from "@/lib/site";
 
 type SectionPageProps = { params: Promise<{ section: string }> };
@@ -38,7 +39,14 @@ async function resolveSection(params: SectionPageProps["params"]) {
 
 export async function generateMetadata({ params }: SectionPageProps): Promise<Metadata> {
   const { title, intro } = await resolveSection(params);
-  return { title, description: intro };
+  const { section } = await params;
+  const description = intro ?? undefined;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/${section}/` },
+    openGraph: { title: `${title} | Drexel GSA`, description, url: `/${section}/`, images: [DEFAULT_OG_IMAGE] },
+  };
 }
 
 const buttonClass = "group inline-flex min-h-12 items-center gap-2 bg-drexel-navy px-6 font-semibold text-white transition-colors duration-200 hover:bg-drexel-blue";

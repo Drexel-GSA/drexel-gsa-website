@@ -3,6 +3,8 @@ import { CmsImage } from "@/components/cms-image";
 import { EditorialLinks } from "@/components/editorial";
 import { dateBlock, eventsThisAcademicYear, longDate, recentHighlights, weekdayTime } from "@/components/home/data";
 import { EventCard } from "@/components/home/event-card";
+import { LiveUpcoming } from "@/components/live/live";
+import { BUILT_AT } from "@/lib/build-time";
 import { EventRail } from "@/components/home/event-rail";
 import { CountUp } from "@/components/motion/count-up";
 import { Reveal } from "@/components/motion/reveal";
@@ -39,9 +41,10 @@ export default async function Home() {
   const announcement = settings?.featuredAnnouncement;
   const dragonLink = publicUrl(settings?.dragonLinkUrl) ?? officialLinks.dragonLink;
 
-  // Phase 4 adds a live clock refresh after the page loads.
-  const upcoming = upcomingEvents(items);
-  const nextUp = upcoming.find((e) => e.startsAt);
+  // Extra candidates so the browser can drop events that end between rebuilds.
+  const upcoming = upcomingEvents(items, 8);
+  const heroCandidates = upcoming.filter((e) => e.startsAt).slice(0, 4);
+  const timesOf = (list: typeof upcoming) => list.map(({ startsAt, endsAt }) => ({ startsAt, endsAt }));
   const highlights = recentHighlights(items);
   const photos = items.reduce((n, e) => n + (e.gallery?.length ?? 0), 0);
   const stats = [
@@ -51,8 +54,7 @@ export default async function Home() {
     { value: photos, label: "Photos shared" },
   ].filter((s) => s.value > 0);
 
-  const nextBlock = dateBlock(nextUp?.startsAt);
-  const wrap = "mx-auto w-full max-w-7xl px-5 sm:px-8";
+    const wrap = "mx-auto w-full max-w-7xl px-5 sm:px-8";
   const eyebrow = "text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase";
   const h2 = "mt-2 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none";
 
@@ -86,49 +88,60 @@ export default async function Home() {
             </div>
           </div>
 
-          {nextUp ? (
-            <Link
-              href={nextUp.anchor ? `/events/${nextUp.slug}/#${nextUp.anchor}` : `/events/${nextUp.slug}/`}
-              className="group relative block border border-white/15 bg-drexel-navy-dark/70 p-6 shadow-2xl backdrop-blur-sm hover:border-drexel-gold focus-visible:outline-white sm:p-8 motion-safe:animate-fade-up motion-safe:transition-colors motion-safe:[animation-delay:150ms]"
-            >
-              <span className="absolute -top-px left-6 h-1 w-16 bg-drexel-gold sm:left-8" aria-hidden="true" />
-              <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">
-                <span className="relative flex h-2 w-2" aria-hidden="true">
-                  <span className="absolute inline-flex h-full w-full rounded-full bg-drexel-gold opacity-60 motion-safe:animate-ping" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-drexel-gold" />
-                </span>
-                Next up
-              </span>
-              <span className="mt-5 flex items-start gap-5">
-                {nextBlock && (
-                  <span aria-hidden="true" className="flex w-20 shrink-0 flex-col items-center bg-drexel-gold py-3 text-drexel-navy">
-                    <span className="font-display text-sm font-bold tracking-[0.18em] uppercase">{nextBlock.month}</span>
-                    <span className="font-display text-5xl leading-none font-bold">{nextBlock.day}</span>
-                  </span>
-                )}
-                <span className="min-w-0">
-                  <span className="block font-display text-[clamp(1.5rem,1.5vw+1rem,2.125rem)] leading-[1.05] font-bold tracking-wide text-balance uppercase">{nextUp.title}</span>
-                  <span className="mt-2 block text-sm text-slate-300">
-                    <time dateTime={nextUp.startsAt ?? undefined}>
-                      {longDate(nextUp.startsAt)} · {weekdayTime(nextUp.startsAt)?.split(" · ")[1]}
-                    </time>
-                    {nextUp.dateTentative && <span className="text-amber-300"> (tentative)</span>}
-                    {nextUp.modality && <> · {nextUp.modality}</>}
-                  </span>
-                </span>
-              </span>
-              <span className="mt-5 line-clamp-2 block text-slate-200">{nextUp.summary}</span>
-              <span className="mt-6 flex items-center justify-between border-t border-white/15 pt-4 font-display text-base font-bold tracking-wide uppercase">
-                <span className="group-hover:text-drexel-gold">Event details</span>
-                <span aria-hidden="true" className="arrow-nudge text-drexel-gold">→</span>
-              </span>
-            </Link>
-          ) : (
+          <LiveUpcoming
+            times={timesOf(heroCandidates)}
+            limit={1}
+            builtAt={BUILT_AT}
+            fallback={
             <div aria-hidden="true" className="relative mx-auto hidden aspect-square w-full max-w-sm lg:block">
               <div className="absolute inset-8 rotate-45 border-[28px] border-drexel-gold/20" />
               <div className="absolute inset-24 rotate-45 bg-drexel-gold/10" />
             </div>
-          )}
+            }
+          >
+            {heroCandidates.map((nextUp) => {
+              const nextBlock = dateBlock(nextUp.startsAt);
+              return (
+                <Link
+                  key={nextUp.anchor ?? nextUp.slug}
+                  href={nextUp.anchor ? `/events/${nextUp.slug}/#${nextUp.anchor}` : `/events/${nextUp.slug}/`}
+                  className="group relative block border border-white/15 bg-drexel-navy-dark/70 p-6 shadow-2xl backdrop-blur-sm hover:border-drexel-gold focus-visible:outline-white sm:p-8 motion-safe:animate-fade-up motion-safe:transition-colors motion-safe:[animation-delay:150ms]"
+                >
+                  <span className="absolute -top-px left-6 h-1 w-16 bg-drexel-gold sm:left-8" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">
+                    <span className="relative flex h-2 w-2" aria-hidden="true">
+                      <span className="absolute inline-flex h-full w-full rounded-full bg-drexel-gold opacity-60 motion-safe:animate-ping" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-drexel-gold" />
+                    </span>
+                    Next up
+                  </span>
+                  <span className="mt-5 flex items-start gap-5">
+                    {nextBlock && (
+                      <span aria-hidden="true" className="flex w-20 shrink-0 flex-col items-center bg-drexel-gold py-3 text-drexel-navy">
+                        <span className="font-display text-sm font-bold tracking-[0.18em] uppercase">{nextBlock.month}</span>
+                        <span className="font-display text-5xl leading-none font-bold">{nextBlock.day}</span>
+                      </span>
+                    )}
+                    <span className="min-w-0">
+                      <span className="block font-display text-[clamp(1.5rem,1.5vw+1rem,2.125rem)] leading-[1.05] font-bold tracking-wide text-balance uppercase">{nextUp.title}</span>
+                      <span className="mt-2 block text-sm text-slate-300">
+                        <time dateTime={nextUp.startsAt ?? undefined}>
+                          {longDate(nextUp.startsAt)} · {weekdayTime(nextUp.startsAt)?.split(" · ")[1]}
+                        </time>
+                        {nextUp.dateTentative && <span className="text-amber-300"> (tentative)</span>}
+                        {nextUp.modality && <> · {nextUp.modality}</>}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="mt-5 line-clamp-2 block text-slate-200">{nextUp.summary}</span>
+                  <span className="mt-6 flex items-center justify-between border-t border-white/15 pt-4 font-display text-base font-bold tracking-wide uppercase">
+                    <span className="group-hover:text-drexel-gold">Event details</span>
+                    <span aria-hidden="true" className="arrow-nudge text-drexel-gold">→</span>
+                  </span>
+                </Link>
+              );
+            })}
+          </LiveUpcoming>
         </div>
       </section>
 
@@ -171,30 +184,34 @@ export default async function Home() {
         {source === "sample" && (
           <p className="mt-2 text-sm text-slate-600">Preview content. Real events appear once Sanity is connected.</p>
         )}
-        {upcoming.length > 0 ? (
-          <div className="mt-8">
-            <EventRail label="Upcoming events" gridClassName="md:grid md:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8">
+            <EventRail
+              label="Upcoming events"
+              gridClassName="md:grid md:grid-cols-2 lg:grid-cols-3"
+              times={timesOf(upcoming)}
+              builtAt={BUILT_AT}
+              empty={
+                <p className="border border-slate-200 bg-white p-6">
+                  No events are scheduled right now.{" "}
+                  <a href={dragonLink} className="font-semibold text-drexel-blue underline">
+                    Check DragonLink
+                  </a>{" "}
+                  for the latest.
+                </p>
+              }
+            >
               {upcoming.map((event, i) => (
                 <Reveal
                   as="li"
                   delay={i * 100}
                   key={event.anchor ?? event.slug}
-                  className={`w-[85%] shrink-0 snap-start sm:w-[60%] md:w-auto ${i === 0 && upcoming.length % 2 === 1 ? "md:col-span-2 lg:col-span-1" : ""}`}
+                  className="w-[85%] shrink-0 snap-start sm:w-[60%] md:w-auto"
                 >
                   <EventCard event={event} />
                 </Reveal>
               ))}
             </EventRail>
-          </div>
-        ) : (
-          <p className="mt-8 border border-slate-200 bg-white p-6">
-            No events are scheduled right now.{" "}
-            <a href={dragonLink} className="font-semibold text-drexel-blue underline">
-              Check DragonLink
-            </a>{" "}
-            for the latest.
-          </p>
-        )}
+        </div>
       </section>
 
       {highlights.length > 0 && (

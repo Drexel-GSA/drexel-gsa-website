@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { BUILT_AT } from "@/lib/build-time";
+import { DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { getSiteContent } from "@/lib/content";
 import { EventsBrowser, type BrowserEvent } from "@/components/events/events-browser";
 import { calendarStartMonth, eventStatusLabel, formatEasternDate, getPublishedEvents, isPastEvent } from "@/lib/events";
@@ -11,7 +13,13 @@ const easternWeekday = new Intl.DateTimeFormat("en-US", { timeZone: "America/New
 const easternTime = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
 
 export const dynamic = "force-static";
-export const metadata: Metadata = { title: "Events" };
+const eventsDescription = "Socials, workshops, advocacy meetings and trips for Drexel graduate and professional students.";
+export const metadata: Metadata = {
+  title: "Events",
+  description: eventsDescription,
+  alternates: { canonical: "/events/" },
+  openGraph: { title: "Events | Drexel GSA", description: eventsDescription, url: "/events/", images: [DEFAULT_OG_IMAGE] },
+};
 
 export default async function EventsPage() {
   const [{ source, items }, { settings }] = await Promise.all([getPublishedEvents(), getSiteContent()]);
@@ -34,6 +42,13 @@ export default async function EventsPage() {
       tentative: Boolean(e.dateTentative) && e.status !== "canceled",
       day: Number.isFinite(t) ? easternDay.format(t) : null,
       past: isPastEvent(e),
+      endsAt: e.endsAt ?? null,
+      status: e.status ?? null,
+      previousStartsAt: e.previousStartsAt ?? null,
+      registrationUrl: e.registrationUrl ?? null,
+      registrationOpensAt: e.registrationOpensAt ?? null,
+      registrationClosesAt: e.registrationClosesAt ?? null,
+      soldOut: e.soldOut ?? false,
       statusLabel: e.status && e.status !== "scheduled" ? eventStatusLabel[e.status] : null,
       category: e.category ?? null,
       modality: e.modality ?? null,
@@ -69,7 +84,7 @@ export default async function EventsPage() {
           <p className="mt-6">This preview uses a sample event. Find current GSA events on DragonLink.</p>
         )}
         {events.length > 0 ? (
-          <EventsBrowser events={events} initialMonth={startMonth} hasUpcoming={events.some((e) => !e.past)} />
+          <EventsBrowser events={events} initialMonth={startMonth} builtAt={BUILT_AT} />
         ) : (
           <p className="mt-8">
             No events are posted yet.{" "}

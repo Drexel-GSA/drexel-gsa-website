@@ -9,6 +9,9 @@ import { CopyLink } from "@/components/event-detail/copy-link";
 import { DateTile } from "@/components/event-detail/date-tile";
 import { ArrowIcon, CalendarIcon, ClockIcon, FormatIcon, PinIcon, TicketIcon, UserIcon } from "@/components/event-detail/icons";
 import { Reveal } from "@/components/motion/reveal";
+import { RegisterButton, RegistrationChip, WhileUpcoming } from "@/components/live/live";
+import { BUILT_AT } from "@/lib/build-time";
+import { DEFAULT_OG_IMAGE, SITE_URL, previewImage } from "@/lib/seo";
 import { PhotoLightbox, type LightboxPhoto } from "@/components/event-detail/photo-lightbox";
 import { eventStatusLabel, expandOccurrences, featuredOccurrence, formatEasternDate, getPublishedEvents, isPastEvent, isSeries, type Event } from "@/lib/events";
 import { publicUrl } from "@/lib/sanity";
@@ -49,13 +52,65 @@ async function findEvent(params: EventPageProps["params"]) {
   return { redirectTo: null, event, series, prev: sorted[i - 1] ?? null, next: sorted[i + 1] ?? null, more };
 }
 
+function eventMetadata(event: Event): Metadata {
+  const url = `/events/${event.slug}/`;
+  const image = previewImage(event.image?.url, event.image?.alt) ?? DEFAULT_OG_IMAGE;
+  const when = formatEasternDate(event.startsAt);
+  const description = when && !isSeries(event) ? `${when}. ${event.summary}` : event.summary;
+  return {
+    title: event.title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: "website", title: `${event.title} | Drexel GSA`, description, url, images: [image] },
+    twitter: { card: "summary_large_image", title: event.title, description, images: [image.url] },
+  };
+}
+
+const schemaStatus: Record<string, string> = {
+  scheduled: "https://schema.org/EventScheduled",
+  rescheduled: "https://schema.org/EventRescheduled",
+  postponed: "https://schema.org/EventPostponed",
+  canceled: "https://schema.org/EventCancelled",
+};
+
+/** schema.org Event data for search engines, only for dates whose details are complete. */
+function eventJsonLd(event: Event, occurrences: Event[]) {
+  const list = (occurrences.length ? occurrences : [event]).filter(
+    (o) => o.startsAt && o.endsAt && (o.venue || o.onlineDetails) && !isPastEvent(o),
+  );
+  return list.map((o) => {
+    const online = o.modality === "Virtual" ? "OnlineEventAttendanceMode" : o.modality === "Hybrid" ? "MixedEventAttendanceMode" : "OfflineEventAttendanceMode";
+    const url = `${SITE_URL}/events/${o.slug}/${o.anchor ? `#${o.anchor}` : ""}`;
+    const place = o.venue ? { "@type": "Place", name: o.venue, address: { "@type": "PostalAddress", addressLocality: "Philadelphia", addressRegion: "PA", addressCountry: "US" } } : null;
+    const virtual = o.modality !== "In person" ? { "@type": "VirtualLocation", url: publicUrl(o.registrationUrl) ?? url } : null;
+    const reg = publicUrl(o.registrationUrl);
+    const free = /\bfree\b/i.test(o.cost ?? "");
+    return {
+      "@context": "https://schema.org",
+      "@type": "Event",
+      name: o.title,
+      description: o.summary,
+      startDate: o.startsAt,
+      endDate: o.endsAt,
+      eventStatus: schemaStatus[o.status ?? "scheduled"] ?? schemaStatus.scheduled,
+      ...(o.previousStartsAt ? { previousStartDate: o.previousStartsAt } : {}),
+      eventAttendanceMode: `https://schema.org/${online}`,
+      location: [place, virtual].filter(Boolean),
+      ...(o.image?.url ? { image: [o.image.url] } : {}),
+      url,
+      organizer: { "@type": "Organization", name: "Drexel Graduate Student Association", url: SITE_URL },
+      ...(reg && free ? { offers: { "@type": "Offer", price: 0, priceCurrency: "USD", url: reg, availability: o.soldOut ? "https://schema.org/SoldOut" : "https://schema.org/InStock" } } : {}),
+    };
+  });
+}
+
 const eventHref = (e: Event) => (e.anchor ? `/events/${e.slug}/#${e.anchor}` : `/events/${e.slug}/`);
 
 export async function generateMetadata({ params }: EventPageProps): Promise<Metadata> {
   const { event, redirectTo } = await findEvent(params);
   return redirectTo
     ? { title: event.title, robots: { index: false }, alternates: { canonical: `/events/${redirectTo.slug}/` } }
-    : { title: event.title, description: event.summary };
+    : eventMetadata(event);
 }
 
 const tz = "America/New_York";
@@ -144,7 +199,8 @@ export default async function EventPage({ params }: EventPageProps) {
   const tentativeNote = tentative ? <span className="ml-1.5 whitespace-nowrap text-amber-300">(tentative)</span> : null;
   const where = event.venue ?? event.onlineDetails;
   const canCalendar = Boolean(event.startsAt && Number.isFinite(Date.parse(event.startsAt)) && !past && !off);
-  const registerLabel = past || off ? "View on DragonLink" : "Register on DragonLink";
+  const outlineBtn =
+    "group inline-flex min-h-12 items-center justify-center gap-2 border-2 border-current px-6 font-display text-lg font-bold tracking-wide uppercase opacity-90 hover:opacity-100";
   const extra = [
     { label: "Organizer", value: event.department },
     { label: "Online access", value: event.venue ? event.onlineDetails : null },
@@ -170,8 +226,12 @@ export default async function EventPage({ params }: EventPageProps) {
   const hero = event.image ? <CmsImage image={event.image} maxWidth={900} className="[&_img]:w-full" /> : null;
   const stickyBar = Boolean(href && !past && !off);
 
+  const jsonLd = eventJsonLd(event, dates);
   return (
     <article className={stickyBar ? "pb-20 lg:pb-0" : undefined}>
+      {jsonLd.length > 0 && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd.length === 1 ? jsonLd[0] : jsonLd).replace(/</g, "\\u003c") }} />
+      )}
       <header className="relative isolate overflow-hidden bg-drexel-navy text-white">
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(60rem_30rem_at_85%_20%,rgba(12,74,133,0.55),transparent)]" />
         <div className="mx-auto grid w-full max-w-7xl gap-10 px-5 py-10 sm:px-8 md:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:items-center lg:gap-16 xl:grid-cols-[minmax(0,1fr)_28rem]">
@@ -244,21 +304,20 @@ export default async function EventPage({ params }: EventPageProps) {
             {(href || canCalendar) && (
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 {href && (
-                  <a href={href} className={primaryBtn}>
-                    {registerLabel}
-                    <ArrowIcon className={nudge} />
-                  </a>
+                  <RegisterButton event={event} href={href} builtAt={BUILT_AT} className={primaryBtn} closedClassName={`${outlineBtn} text-white`} arrow={<ArrowIcon className={nudge} />} />
                 )}
                 {canCalendar && (
-                  <AddToCalendar
-                    title={event.title}
-                    slug={event.slug}
-                    startsAt={event.startsAt!}
-                    endsAt={event.endsAt}
-                    location={where}
-                    description={event.summary}
-                    url={href}
-                  />
+                  <WhileUpcoming startsAt={event.startsAt} endsAt={event.endsAt} builtAt={BUILT_AT}>
+                    <AddToCalendar
+                      title={event.title}
+                      slug={event.slug}
+                      startsAt={event.startsAt!}
+                      endsAt={event.endsAt}
+                      location={where}
+                      description={event.summary}
+                      url={href}
+                    />
+                  </WhileUpcoming>
                 )}
               </div>
             )}
@@ -322,13 +381,12 @@ export default async function EventPage({ params }: EventPageProps) {
                 {event.department && <SideRow icon={<UserIcon />} label="Hosted by">{event.department}</SideRow>}
               </dl>
               <div className="mt-5 grid gap-3">
+                {href && <RegistrationChip event={event} builtAt={BUILT_AT} long className="self-start" />}
                 {href && (
-                  <a href={href} className={`${primaryBtn} hover:bg-drexel-navy hover:text-white`}>
-                    {registerLabel}
-                    <ArrowIcon className={nudge} />
-                  </a>
+                  <RegisterButton event={event} href={href} builtAt={BUILT_AT} className={`${primaryBtn} hover:bg-drexel-navy hover:text-white`} closedClassName={`${outlineBtn} text-drexel-navy`} arrow={<ArrowIcon className={nudge} />} />
                 )}
                 {canCalendar && (
+                  <WhileUpcoming startsAt={event.startsAt} endsAt={event.endsAt} builtAt={BUILT_AT}>
                   <AddToCalendar
                     title={event.title}
                     slug={event.slug}
@@ -339,6 +397,7 @@ export default async function EventPage({ params }: EventPageProps) {
                     url={href}
                     variant="light"
                   />
+                  </WhileUpcoming>
                 )}
               </div>
               <div className="mt-3 border-t border-slate-200 pt-2">
@@ -440,18 +499,17 @@ export default async function EventPage({ params }: EventPageProps) {
       </div>
 
       {stickyBar && href && (
+        <WhileUpcoming startsAt={event.startsAt} endsAt={event.endsAt} builtAt={BUILT_AT}>
         <div data-sticky-bar className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-drexel-navy/95 px-5 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] backdrop-blur lg:hidden">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
             <div className="min-w-0 text-white">
               <p className="truncate font-display text-lg leading-tight font-bold uppercase">{event.title}</p>
               {when && <p className="truncate text-sm text-slate-300">{when.weekday.slice(0, 3)}, {when.month} {when.day} · {when.shortTime}</p>}
             </div>
-            <a href={href} className="group inline-flex min-h-11 shrink-0 items-center gap-1.5 bg-drexel-gold px-4 font-display font-bold tracking-wide text-drexel-navy uppercase">
-              Register
-              <ArrowIcon className={nudge} />
-            </a>
+            <RegisterButton event={event} href={href} builtAt={BUILT_AT} short className="group inline-flex min-h-11 shrink-0 items-center gap-1.5 bg-drexel-gold px-4 font-display font-bold tracking-wide text-drexel-navy uppercase" closedClassName="inline-flex min-h-11 shrink-0 items-center gap-1.5 border-2 border-white/60 px-4 font-display font-bold tracking-wide text-white uppercase" arrow={<ArrowIcon className={nudge} />} />
           </div>
         </div>
+        </WhileUpcoming>
       )}
     </article>
   );
@@ -553,6 +611,7 @@ function DateRow({ d, featured, title, summary, otherVenue, compact = false }: {
           {featured && !past && !off && <span className="bg-drexel-gold px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-drexel-navy uppercase">Next up</span>}
           {tentative && <span className="border border-amber-500 bg-amber-50 px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-amber-900 uppercase">Tentative</span>}
           {label && <span className={`px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] uppercase ${past ? "bg-slate-200 text-slate-700" : tone}`}>{label}</span>}
+          {href && <RegistrationChip event={d} builtAt={BUILT_AT} />}
         </div>
         {(otherVenue || d.note) && (
           <p className="mt-1 text-sm text-slate-600">
@@ -569,12 +628,12 @@ function DateRow({ d, featured, title, summary, otherVenue, compact = false }: {
           </a>
         )}
         {!past && !off && d.startsAt && (
-          <AddToCalendar title={title} slug={`${d.slug}-${d.anchor}`} startsAt={d.startsAt} endsAt={d.endsAt} location={d.venue} description={summary} url={href} variant="light" className="!min-h-11 !text-base" />
+          <WhileUpcoming startsAt={d.startsAt} endsAt={d.endsAt} builtAt={BUILT_AT}>
+            <AddToCalendar title={title} slug={`${d.slug}-${d.anchor}`} startsAt={d.startsAt} endsAt={d.endsAt} location={d.venue} description={summary} url={href} variant="light" className="!min-h-11 !text-base" />
+          </WhileUpcoming>
         )}
         {!past && href && (
-          <a href={href} className="group inline-flex min-h-11 items-center gap-1.5 bg-drexel-gold px-4 font-display font-bold tracking-wide text-drexel-navy uppercase hover:bg-drexel-navy hover:text-white">
-            {off ? "Details" : "Register"} <ArrowIcon className={nudge} />
-          </a>
+          <RegisterButton event={d} href={href} builtAt={BUILT_AT} short className="group inline-flex min-h-11 items-center gap-1.5 bg-drexel-gold px-4 font-display font-bold tracking-wide text-drexel-navy uppercase hover:bg-drexel-navy hover:text-white" closedClassName="inline-flex min-h-11 items-center gap-1.5 border-2 border-slate-300 px-4 font-display font-bold tracking-wide text-slate-700 uppercase hover:border-drexel-navy" arrow={<ArrowIcon className={nudge} />} />
         )}
       </div>
     </li>

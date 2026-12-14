@@ -17,6 +17,7 @@ export type EventDate = {
   venue?: string | null;
   note?: string | null;
   registrationUrl?: string | null;
+  soldOut?: boolean | null;
   gallery?: GalleryPhoto[] | null;
 };
 
@@ -41,6 +42,7 @@ export type Event = {
   registrationUrl?: string | null;
   registrationOpensAt?: string | null;
   registrationClosesAt?: string | null;
+  soldOut?: boolean | null;
   image?: PublicImage | null;
   gallery?: GalleryPhoto[] | null;
   /** Repeating events only: every date of the series. */
@@ -74,9 +76,9 @@ const publishedEventsQuery = `
     order(defined(startsAt) desc, startsAt asc, title asc, _id asc){
       "slug": slug.current, title, summary, body, status, previousStartsAt, dateTentative, category, department, startsAt, endsAt, modality,
       venue, onlineDetails, accessibility, eligibility, cost, registrationUrl, registrationOpensAt,
-      registrationClosesAt, image${imageProjection}, formerSlugs,
+      registrationClosesAt, soldOut, image${imageProjection}, formerSlugs,
       "gallery": gallery[defined(asset)]${galleryProjection},
-      "dates": dates[]{_key, startsAt, endsAt, status, previousStartsAt, dateTentative, venue, note, registrationUrl,
+      "dates": dates[]{_key, startsAt, endsAt, status, previousStartsAt, dateTentative, venue, note, registrationUrl, soldOut,
         "gallery": gallery[defined(asset)]${galleryProjection}}
     }
 `;
@@ -154,6 +156,7 @@ export function occurrenceOf(series: Event, d: EventDate): Event {
     dateTentative: d.dateTentative ?? false,
     venue: d.venue?.trim() || series.venue,
     registrationUrl: d.registrationUrl ?? series.registrationUrl,
+    soldOut: d.soldOut ?? false,
     gallery: d.gallery ?? [],
     note: d.note ?? null,
     dateKey: d._key,

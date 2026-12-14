@@ -1,15 +1,36 @@
 "use client";
 
 import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { useNow } from "@/components/live/use-now";
+import { isPastAt } from "@/lib/registration";
 
 /**
  * Event list: below md a snap rail (85% cards, hidden scrollbar, prev/next + dots); md+ a grid.
  * The grid classes come from `gridClassName`.
  */
-export function EventRail({ children, label, gridClassName }: { children: ReactNode; label: string; gridClassName: string }) {
+export function EventRail({
+  children: all,
+  label,
+  gridClassName,
+  times,
+  limit = 3,
+  builtAt,
+  empty = null,
+}: {
+  children: ReactNode;
+  label: string;
+  gridClassName: string;
+  /** Start/end of each child's event. Children whose event has ended (visitor's clock) are dropped. */
+  times: { startsAt?: string | null; endsAt?: string | null }[];
+  limit?: number;
+  builtAt: number;
+  empty?: ReactNode;
+}) {
+  const now = useNow(builtAt);
+  const children = Children.toArray(all).filter((_, i) => !isPastAt(times[i] ?? {}, now)).slice(0, limit);
   const ref = useRef<HTMLUListElement>(null);
   const [active, setActive] = useState(0);
-  const count = Children.count(children);
+  const count = children.length;
 
   useEffect(() => {
     const el = ref.current;
@@ -38,6 +59,7 @@ export function EventRail({ children, label, gridClassName }: { children: ReactN
   const btn =
     "inline-flex h-11 w-11 items-center justify-center border border-slate-300 bg-white text-drexel-navy hover:border-drexel-navy disabled:opacity-40 disabled:hover:border-slate-300";
 
+  if (!count) return <>{empty}</>;
   return (
     <div>
       <ul

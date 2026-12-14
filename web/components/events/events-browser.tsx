@@ -4,6 +4,9 @@ import Link from "next/link";
 import { Reveal } from "@/components/motion/reveal";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { EventCalendar } from "@/components/event-calendar";
+import { RegistrationChip } from "@/components/live/live";
+import { useNow } from "@/components/live/use-now";
+import { isPastAt } from "@/lib/registration";
 
 export type BrowserEvent = {
   slug: string;
@@ -20,7 +23,15 @@ export type BrowserEvent = {
   startsAt: string | null;
   /** Eastern "YYYY-MM-DD", or null when undated. */
   day: string | null;
+  endsAt: string | null;
+  /** Past as of the build. The browser recomputes it with the visitor's clock. */
   past: boolean;
+  status?: string | null;
+  previousStartsAt?: string | null;
+  registrationUrl?: string | null;
+  registrationOpensAt?: string | null;
+  registrationClosesAt?: string | null;
+  soldOut?: boolean | null;
   statusLabel: string | null;
   previous?: string | null;
   tentative?: boolean;
@@ -77,7 +88,11 @@ const chip = (on: boolean) =>
   }`;
 const groupLabel = "mb-2 text-xs font-bold tracking-[0.18em] text-slate-500 uppercase";
 
-export function EventsBrowser({ events, initialMonth, hasUpcoming }: { events: BrowserEvent[]; initialMonth: string; hasUpcoming: boolean }) {
+export function EventsBrowser({ events: built, initialMonth, builtAt }: { events: BrowserEvent[]; initialMonth: string; hasUpcoming?: boolean; builtAt: number }) {
+  // Upcoming vs past follows the visitor's clock, so events move to "Past" without a rebuild.
+  const now = useNow(builtAt);
+  const events = useMemo(() => built.map((e) => ({ ...e, past: isPastAt(e, now) })), [built, now]);
+  const hasUpcoming = events.some((e) => !e.past);
   const defaultWhen: When = hasUpcoming ? "upcoming" : "all";
   // Server snapshot is "" so the first render matches the static HTML; the client then reads the real query.
   const search = useSyncExternalStore(noopSubscribe, () => window.location.search, () => "");
@@ -384,7 +399,7 @@ export function EventsBrowser({ events, initialMonth, hasUpcoming }: { events: B
                 </h2>
                 <ul className={`mt-5 grid gap-5 ${f.view === "grid" ? "sm:grid-cols-2" : ""}`}>
                   {g.items.map((e, i) => (
-                    <EventCard key={e.id} event={e} index={i} grid={f.view === "grid"} highlighted={!!highlightDay && e.day === highlightDay} />
+                    <EventCard key={e.id} event={e} builtAt={builtAt} index={i} grid={f.view === "grid"} highlighted={!!highlightDay && e.day === highlightDay} />
                   ))}
                 </ul>
               </section>
@@ -406,7 +421,7 @@ export function EventsBrowser({ events, initialMonth, hasUpcoming }: { events: B
   );
 }
 
-function EventCard({ event: e, highlighted, grid, index }: { event: BrowserEvent; highlighted: boolean; grid: boolean; index: number }) {
+function EventCard({ event: e, highlighted, grid, index, builtAt }: { event: BrowserEvent; highlighted: boolean; grid: boolean; index: number; builtAt: number }) {
   const d = e.day ? new Date(`${e.day}T12:00:00Z`) : null;
   const status = e.statusLabel;
   const canceled = status === "Canceled";
@@ -450,6 +465,7 @@ function EventCard({ event: e, highlighted, grid, index }: { event: BrowserEvent
             </span>
           )}
           {e.free && <span className="bg-drexel-gold/30 px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-drexel-navy uppercase">Free</span>}
+          <RegistrationChip event={e} builtAt={builtAt} />
           {status && <span className={`px-2 py-0.5 text-[0.7rem] font-bold tracking-[0.14em] text-white uppercase ${canceled ? "bg-red-700" : postponed ? "bg-amber-300 !text-slate-900" : status === "Rescheduled" && !e.past ? "bg-sky-700" : "bg-slate-600"}`}>{status}</span>}
         </div>
         <h3 className="mt-3 text-2xl leading-[1.1] text-balance">

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 const suggestions = [
@@ -5,6 +6,8 @@ const suggestions = [
   { href: "/resources/", label: "Resources", text: "Find support and official Drexel resources for graduate students." },
   { href: "/contact/", label: "Contact", text: "Reach the GSA Executive Board with a question." },
 ];
+
+export const metadata: Metadata = { title: "Page not found", robots: { index: false, follow: true }, alternates: { canonical: null } };
 
 export default function NotFound() {
   return (
