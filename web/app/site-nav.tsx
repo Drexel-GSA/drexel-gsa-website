@@ -17,11 +17,6 @@ export function SiteNav() {
   // Remember the page the menu was opened on, so navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
-  const setOpen = (next: boolean | ((v: boolean) => boolean)) =>
-    setOpenOn((prev) => {
-      const value = typeof next === "function" ? next(prev === pathname) : next;
-      return value ? pathname : null;
-    });
   const menuId = useId();
 
   useEffect(() => {
@@ -31,31 +26,33 @@ export function SiteNav() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const linkClass = (href: string) =>
-    `inline-flex min-h-11 items-center font-semibold hover:underline ${
-      pathname?.startsWith(href) ? "underline decoration-drexel-gold decoration-2 underline-offset-8" : ""
-    }`;
+  const isCurrent = (href: string) => Boolean(pathname?.startsWith(href));
 
   return (
-    <nav aria-label="Main navigation">
+    <nav aria-label="Main navigation" className="bg-drexel-navy-dark shadow-[0_2px_6px_rgba(0,0,0,0.25)]">
       <button
         type="button"
-        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-4 font-semibold md:hidden"
+        className="absolute top-5 right-5 inline-flex min-h-11 items-center gap-2 border border-white/50 px-4 font-display text-lg font-semibold tracking-wide text-white uppercase md:hidden"
         aria-expanded={open}
         aria-controls={menuId}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpenOn(open ? null : pathname)}
       >
         {open ? "Close" : "Menu"}
         <span aria-hidden="true">{open ? "✕" : "☰"}</span>
       </button>
 
-      <ul id={menuId} className={`${open ? "flex" : "hidden"} absolute inset-x-0 top-full z-20 flex-col border-b border-slate-200 bg-white px-5 pb-3 shadow-md md:static md:flex md:flex-row md:gap-6 md:border-0 md:p-0 md:shadow-none`}>
+      <ul
+        id={menuId}
+        className={`${open ? "flex" : "hidden"} mx-auto max-w-6xl flex-col px-5 pb-2 sm:px-8 md:flex md:flex-row md:justify-center md:gap-2 md:pb-0`}
+      >
         {navigation.map(({ href, label }) => (
-          <li key={href} className="border-t border-slate-100 first:border-t-0 md:border-0">
+          <li key={href} className="border-t border-white/10 first:border-t-0 md:border-0">
             <Link
               href={href}
-              className={`${linkClass(href)} w-full text-base md:w-auto md:text-sm`}
-              aria-current={pathname?.startsWith(href) ? "page" : undefined}
+              aria-current={isCurrent(href) ? "page" : undefined}
+              className={`flex min-h-12 items-center font-display text-lg font-bold tracking-wide uppercase hover:text-drexel-gold md:px-6 ${
+                isCurrent(href) ? "text-drexel-gold" : "text-white"
+              }`}
             >
               {label}
             </Link>

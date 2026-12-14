@@ -2,13 +2,31 @@
 
 @theme {
   --color-drexel-navy: #07294d;
+  --color-drexel-navy-dark: #051d38;
+  --color-drexel-blue: #0c4a85;
   --color-drexel-gold: #ffc600;
-  --color-canvas: #f7f9fc;
+  --color-canvas: #f4f6f9;
+  /* Barlow Condensed stands in for Drexel's licensed Futura Condensed. */
+  --font-display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+  --font-sans: Arial, Helvetica, sans-serif;
+  --font-serif: Georgia, "Times New Roman", serif;
 }
 
 @layer base {
   :focus-visible {
     outline: 3px solid currentColor;
     outline-offset: 4px;
+  }
+
+  /* Drexel-style headings: condensed, bold, uppercase. */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    line-height: 1.05;
+    color: var(--color-drexel-navy);
   }
 }
