@@ -216,9 +216,14 @@ export default async function Home() {
 
       {highlights.length > 0 && (
         <section aria-labelledby="highlights" className={`${wrap} pt-16 md:pt-24`}>
-          <Reveal>
-            <p className={eyebrow}>From the archive</p>
-            <h2 id="highlights" className={h2}>Recent highlights</h2>
+          <Reveal className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+            <div>
+              <p className={eyebrow}>From the archive</p>
+              <h2 id="highlights" className={h2}>Recent highlights</h2>
+            </div>
+            <Link href="/gallery/" className="group inline-flex min-h-11 items-center gap-1 font-display text-lg font-bold tracking-wide text-drexel-blue uppercase">
+              <span className="underline-grow">See the full gallery</span> <span aria-hidden="true" className="arrow-nudge">→</span>
+            </Link>
           </Reveal>
           <ul className="mt-8 grid auto-rows-[minmax(15rem,auto)] gap-4 md:grid-cols-2 lg:grid-cols-4 lg:grid-rows-2">
             {highlights.map(({ slug, anchor, title, startsAt, category, image, gallery }, i) => {

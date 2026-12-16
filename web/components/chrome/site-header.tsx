@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { navigation } from "./navigation";
+import { iconFor, SocialSvg } from "./social-icons";
 import { StickyHeader } from "./sticky-header";
 
 const container = "mx-auto w-full max-w-7xl px-5 sm:px-8";
@@ -13,7 +14,11 @@ const container = "mx-auto w-full max-w-7xl px-5 sm:px-8";
  * Site header: one shared container. Desktop (lg+) is a single row: seal + wordmark, primary nav,
  * then the DragonLink/Contact utility links. Below lg the nav moves into a full-height sheet.
  */
-export function SiteHeader({ dragonLink }: { dragonLink: string }) {
+/** A checked social link (https only, with a label), prepared on the server. */
+export type HeaderSocial = { label: string; href: string };
+
+export function SiteHeader({ dragonLink, socials: links = [] }: { dragonLink: string; socials?: HeaderSocial[] }) {
+  const socials = links.map((s) => ({ key: s.href, label: s.label, href: s.href, kind: iconFor(s.label, s.href) }));
   const pathname = usePathname();
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
@@ -62,6 +67,28 @@ export function SiteHeader({ dragonLink }: { dragonLink: string }) {
   const isCurrent = (href: string) => Boolean(pathname?.startsWith(href));
 
   return (
+    <>
+    {/* Desktop utility strip: scrolls away; the main header below stays pinned. */}
+    <div className="hidden bg-drexel-navy-dark text-sm text-slate-300 lg:block">
+      <div className={`${container} flex h-10 items-center justify-end gap-6`}>
+        <ul className="flex items-center gap-5">
+          <li><Link href="/map/" className="hover:text-drexel-gold">Campus map</Link></li>
+          <li><Link href="/governance/" className="hover:text-drexel-gold">Constitution &amp; bylaws</Link></li>
+          <li><a href={dragonLink} className="hover:text-drexel-gold">DragonLink</a></li>
+        </ul>
+        {socials.length > 0 && (
+          <ul className="flex items-center gap-1 border-l border-white/15 pl-4" aria-label="GSA on social media">
+            {socials.map((s) => (
+              <li key={s.key}>
+                <a href={s.href} className="inline-flex size-9 items-center justify-center text-slate-200 hover:bg-white/10 hover:text-drexel-gold motion-safe:transition-colors" aria-label={s.label} title={s.label}>
+                  <SocialSvg kind={s.kind} className="size-[1.15rem]" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
     <StickyHeader>
       <div className="relative z-10 border-b-4 border-drexel-gold bg-drexel-navy bg-[linear-gradient(100deg,var(--color-drexel-blue),var(--color-drexel-navy)_55%,var(--color-drexel-navy-dark))]">
         <div className={`${container} flex items-center gap-5 py-3 group-data-[compact=true]:py-1.5 motion-safe:transition-[padding] motion-safe:duration-300`}>
@@ -109,9 +136,6 @@ export function SiteHeader({ dragonLink }: { dragonLink: string }) {
           </nav>
 
           <ul className="hidden items-center gap-2 border-l border-white/20 pl-5 text-sm lg:flex">
-            <li className="hidden xl:block">
-              <a className="inline-flex min-h-11 items-center px-2 text-slate-200 hover:text-drexel-gold" href={dragonLink}>DragonLink</a>
-            </li>
             <li>
               <Link className="inline-flex min-h-10 items-center border border-white/40 px-4 font-semibold text-white hover:border-drexel-gold hover:bg-drexel-gold hover:text-drexel-navy motion-safe:transition-colors" href="/contact/">Contact</Link>
             </li>
@@ -167,8 +191,26 @@ export function SiteHeader({ dragonLink }: { dragonLink: string }) {
             <a href={dragonLink} className="inline-flex min-h-12 items-center justify-center border border-white/40 font-semibold text-white hover:border-drexel-gold">DragonLink</a>
             <Link href="/contact/" className="inline-flex min-h-12 items-center justify-center bg-drexel-gold font-semibold text-drexel-navy hover:bg-white">Contact</Link>
           </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4 text-sm motion-safe:animate-fade-up" style={{ animationDelay: "400ms" }}>
+            <div className="flex gap-4">
+              <Link href="/map/" className="text-slate-200 underline underline-offset-4">Campus map</Link>
+              <Link href="/governance/" className="text-slate-200 underline underline-offset-4">Constitution</Link>
+            </div>
+            {socials.length > 0 && (
+              <ul className="flex gap-1" aria-label="GSA on social media">
+                {socials.map((s) => (
+                  <li key={s.key}>
+                    <a href={s.href} aria-label={s.label} className="inline-flex size-11 items-center justify-center border border-white/25 text-white hover:border-drexel-gold hover:text-drexel-gold">
+                      <SocialSvg kind={s.kind} className="size-5" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </nav>
       </div>
     </StickyHeader>
+    </>
   );
 }
