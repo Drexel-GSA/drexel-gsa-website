@@ -1,0 +1,12 @@
+# Production database, used only by `npm run db:migrate:remote`.
+# 1. npx wrangler d1 create gsa-portal   (prints a database_id; it is an identifier, not a secret)
+# 2. Paste that id below and commit it.
+# Not at the repo root on purpose: see wrangler.local.toml.
+name = "drexel-gsa"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gsa-portal"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"

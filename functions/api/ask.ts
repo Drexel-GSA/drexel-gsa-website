@@ -8,9 +8,14 @@
  *   Bindings → Workers AI, variable name "AI"                       (required)
  *   Variables → CHAT_ENABLED = "true" (everyone) or "preview" (testers using ?ask=preview); anything else = off
  *   Variables → AI_MODEL (optional) to change the model without code changes
+ *   Variables → GUARD_FAIL_CLOSED = "true" to refuse questions when the safety classifier itself fails
+ *   Bindings → D1 database "DB" (optional): shares the rate limit across all Cloudflare instances
  *
  * Nothing a visitor types is stored or logged by this code.
  */
+
+import { clientKey, overLimit } from "../../server/guard.ts";
+import type { D1Database } from "../../server/types.ts";
 
 type Chunk = { url: string; title: string; heading: string; text: string };
 type Index = { builtAt: string; chunks: Chunk[] };
@@ -23,6 +28,11 @@ interface Env {
   AI_MODEL?: string;
   /** Safety classifier model; set to "off" to skip the extra check. */
   GUARD_MODEL?: string;
+  /** "true": if the safety classifier errors, refuse the question instead of continuing. */
+  GUARD_FAIL_CLOSED?: string;
+  /** Optional D1 binding: when present, rate limits are shared by every instance. */
+  DB?: D1Database;
+  RATE_SALT?: string;
 }
 
 type Ctx = { request: Request; env: Env };
@@ -194,6 +204,18 @@ function limited(ip: string) {
   return recent.length > RATE.max || burst > RATE.burstMax;
 }
 
+/** D1 counters when the DB binding exists (shared by all instances), else this instance's memory. */
+async function limitedShared(env: Env, request: Request, ip: string) {
+  if (!env.DB) return limited(ip);
+  try {
+    const burst = await overLimit(env.DB, await clientKey(request, env, "ask-burst"), RATE.burstMs / 1000, RATE.burstMax);
+    const windowed = await overLimit(env.DB, await clientKey(request, env, "ask"), RATE.windowMs / 1000, RATE.max);
+    return burst || windowed;
+  } catch {
+    return limited(ip);
+  }
+}
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -240,7 +262,7 @@ export async function onRequestPost({ request, env }: Ctx): Promise<Response> {
   if (origin && new URL(origin).host !== new URL(request.url).host) return json({ error: "Not allowed." }, 403);
 
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  if (limited(ip)) return json({ error: "You're asking quickly! Please wait a few minutes and try again." }, 429);
+  if (await limitedShared(env, request, ip)) return json({ error: "You're asking quickly! Please wait a few minutes and try again." }, 429);
 
   if (!(request.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "Send a question." }, 415);
   const raw = await request.text();
@@ -292,7 +314,8 @@ export async function onRequestPost({ request, env }: Ctx): Promise<Response> {
       const verdict = typeof g.response === "string" ? g.response : JSON.stringify(g.response ?? "");
       if (/unsafe/i.test(verdict) && !/^\s*\{?\s*"?safe"?\s*:\s*true/i.test(verdict)) return json({ answer: REPLIES.unsafe, sources: [], guard: "unsafe" });
     } catch {
-      /* fail open to the remaining guards */
+      // By default the remaining guards still apply; GUARD_FAIL_CLOSED=true refuses instead.
+      if (env.GUARD_FAIL_CLOSED?.trim() === "true") return json({ answer: REPLIES.unverified, sources: [], guard: "guardUnavailable" });
     }
   }
 

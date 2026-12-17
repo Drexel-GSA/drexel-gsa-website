@@ -30,6 +30,14 @@ export const siteSettings = defineType({
       validation: (rule) => rule.max(6),
     }),
     defineField({
+      name: "eboardApplication", title: "E-Board applications", description: "The \"Join the GSA Executive Board\" banner on Get Involved.",
+      type: "object",
+      fields: [
+        defineField({ name: "open", title: "Accepting applications", description: "Turn off to hide the banner between application rounds.", type: "boolean", initialValue: true }),
+        defineField({ name: "url", title: "Application form link", description: "The Microsoft Form (https://).", type: "url", validation: (rule) => rule.custom(validateHttps) }),
+      ],
+    }),
+    defineField({
       name: "currentBoardTerm", title: "Current board", description: "Which board year to show on the About page. Publish the board term first, then pick it here.",
       type: "reference",
       to: [{ type: "boardTerm" }],

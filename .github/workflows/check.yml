@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: Backend unit tests
+        run: npm test
       - run: npm run build
       - name: Verify the static export
         run: |
@@ -27,6 +29,18 @@ jobs:
           test -f web/out/events/index.html
           test -f web/out/events/sample-event/index.html
           test -f web/out/404.html
+          test -f web/out/events.ics
+          test -f web/out/portal/index.html
+      - name: End-to-end API tests (local Pages Functions + D1)
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          cp .dev.vars.example .dev.vars
+          npm run db:migrate:local
+          npx wrangler pages dev web/out --port 8788 --compatibility-date=2026-12-01 \
+            --d1 DB=gsa-portal-local --persist-to .wrangler/state > wrangler.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:8788/ && break; sleep 2; done
+          npm run test:e2e || { cat wrangler.log; exit 1; }
       - name: Build Studio
         run: npm run build:studio
         env:

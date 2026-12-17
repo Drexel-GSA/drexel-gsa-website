@@ -11,3 +11,5 @@ dist/
 .DS_Store
 gsa-import/
 gsa-import/
+.wrangler/
+.dev.vars

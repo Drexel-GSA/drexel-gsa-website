@@ -62,4 +62,8 @@ _type in ["event", "post", "boardTerm", "resource", "organization", "siteSetting
 
 Use [EDITORIAL_WORKFLOW.md](EDITORIAL_WORKFLOW.md) for the publishing checklist and the staging fixture import. Existing events created from the technical setup keep their titles, slugs, and summaries. Add the full schedule and logistics when updating their status.
 
+## 5. Backend and board portal
+
+The board portal, co-sponsorship form, calendar feed and their setup are documented in [BACKEND.md](BACKEND.md). Run the whole stack locally with `npm run dev:full`.
+
 Phase 4 covers the final page layouts, mobile navigation, event filters, and time-dependent registration states.

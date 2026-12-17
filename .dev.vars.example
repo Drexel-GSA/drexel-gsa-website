@@ -1,0 +1,10 @@
+# Local settings for `npm run dev:full` (copied to .dev.vars, which Git ignores).
+# Never put real secrets here.
+
+# Local sign-in: who you are when the site runs on localhost. Ignored on any other hostname.
+# Test other people with the x-dev-email header (see server/test/e2e.mjs).
+DEV_AUTH_EMAIL=admin@drexel.edu
+# Emails that become portal admins the first time they sign in.
+BOOTSTRAP_ADMINS=admin@drexel.edu
+# Leave Ask GSA off locally unless you have the Workers AI binding.
+CHAT_ENABLED=off

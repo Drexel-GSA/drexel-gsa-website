@@ -6,6 +6,7 @@ import { EditorialBody, EditorialLinks, splitGoals } from "@/components/editoria
 import { BoardRoster } from "@/components/sections/board-roster";
 import { CopyEmail } from "@/components/sections/copy-email";
 import { ArrowIcon, ExternalIcon, PageHeader, type HeaderStat } from "@/components/sections/page-header";
+import { RequestForm } from "@/components/forms/request-form";
 import { Reveal } from "@/components/motion/reveal";
 import { getSiteContent, type EditorialLink } from "@/lib/content";
 import { publicEmail, publicUrl } from "@/lib/sanity";
@@ -86,7 +87,7 @@ export default async function SectionPage({ params }: SectionPageProps) {
         {section === "organizations" && (
 <Directory entries={content.organizations} noun="organizations" allowAlphabetical />
         )}
-        {section === "get-involved" && <GetInvolved page={page} email={email} />}
+        {section === "get-involved" && <GetInvolved page={page} email={email} eboard={content.settings?.eboardApplication} />}
         {section === "contact" && (
           <Contact
             email={email}
@@ -175,7 +176,10 @@ function findLink(links: EditorialLink[] | null | undefined, pattern: RegExp) {
   return publicUrl(match?.url);
 }
 
-const EBOARD_FORM = "https://forms.cloud.microsoft/r/ZNE3FSTmmd";
+/** Used until "E-Board applications" is filled in under Site settings in Studio. */
+const EBOARD_FORM_FALLBACK = "https://forms.cloud.microsoft/r/ZNE3FSTmmd";
+/** The co-sponsorship and feedback form needs the portal backend; switch it on with NEXT_PUBLIC_REQUESTS_ENABLED=true. */
+const REQUESTS_ENABLED = process.env.NEXT_PUBLIC_REQUESTS_ENABLED?.trim() === "true";
 
 const actionIcons = [
   <path key="a" d="M7 3v3m10-3v3M4 9h16M5 5h14v15H5z" />,
@@ -184,37 +188,41 @@ const actionIcons = [
   <path key="d" d="M4 5h16v11H9l-5 4z" />,
 ];
 
-function GetInvolved({ page, email }: { page: Page; email: string }) {
+function GetInvolved({ page, email, eboard }: { page: Page; email: string; eboard?: { open: boolean | null; url: string | null } | null }) {
+  const eboardOpen = eboard?.open ?? true;
+  const eboardUrl = publicUrl(eboard?.url) ?? EBOARD_FORM_FALLBACK;
   const actions = [
     { title: "Attend events", text: "Socials, workshops, research showcases and trips all year.", href: "/events/", cta: "See upcoming events" },
     { title: "Join an organization", text: "Find a graduate student organization that fits your field or interests.", href: "/organizations/", cta: "Browse organizations" },
     { title: "Apply for travel funding", text: "Presenting at a conference? Apply for the GSA travel subsidy.", href: findLink(page?.links, /travel/i) ?? "https://drexel.edu/graduatecollege/research-funding/travelsubsidy/", cta: "Travel subsidy details" },
-    { title: "Share feedback", text: "Tell us what graduate students need, or pitch an idea.", href: `mailto:${email}?subject=${encodeURIComponent("GSA feedback")}`, cta: "Email GSA" },
+    { title: "Share feedback", text: "Tell us what graduate students need, or pitch an idea.", href: REQUESTS_ENABLED ? "#request" : `mailto:${email}?subject=${encodeURIComponent("GSA feedback")}`, cta: REQUESTS_ENABLED ? "Send feedback" : "Email GSA" },
   ];
   return (
     <>
+      {eboardOpen && (
       <Reveal as="section" aria-labelledby="eboard-title" className="relative isolate overflow-hidden bg-drexel-navy text-white shadow-xl">
-        <div aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 bg-drexel-gold" />
-        <div aria-hidden="true" className="absolute -top-24 -right-24 -z-10 size-80 rounded-full border-[28px] border-drexel-gold/15 sm:size-[26rem]" />
-        <div aria-hidden="true" className="absolute -right-6 -bottom-32 -z-10 size-64 rounded-full border border-white/10" />
-        <div className="grid gap-8 p-7 sm:p-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-center lg:p-14">
-          <div>
-            <p className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">
-              <span className="relative flex size-2.5"><span className="absolute inline-flex size-full rounded-full bg-drexel-gold opacity-60 motion-safe:animate-ping" /><span className="relative inline-flex size-2.5 rounded-full bg-drexel-gold" /></span>
-              Now accepting applications
-            </p>
-            <h2 id="eboard-title" className="mt-4 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none text-balance text-white">Join the GSA Executive Board</h2>
-            <p className="mt-4 max-w-prose text-[1.0625rem] leading-relaxed text-slate-200">Help plan events, support graduate students and represent your peers.</p>
+          <div aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 bg-drexel-gold" />
+          <div aria-hidden="true" className="absolute -top-24 -right-24 -z-10 size-80 rounded-full border-[28px] border-drexel-gold/15 sm:size-[26rem]" />
+          <div aria-hidden="true" className="absolute -right-6 -bottom-32 -z-10 size-64 rounded-full border border-white/10" />
+          <div className="grid gap-8 p-7 sm:p-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-center lg:p-14">
+            <div>
+              <p className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">
+                <span className="relative flex size-2.5"><span className="absolute inline-flex size-full rounded-full bg-drexel-gold opacity-60 motion-safe:animate-ping" /><span className="relative inline-flex size-2.5 rounded-full bg-drexel-gold" /></span>
+                Now accepting applications
+              </p>
+              <h2 id="eboard-title" className="mt-4 text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none text-balance text-white">Join the GSA Executive Board</h2>
+              <p className="mt-4 max-w-prose text-[1.0625rem] leading-relaxed text-slate-200">Help plan events, support graduate students and represent your peers.</p>
+            </div>
+            <div className="flex flex-col items-start gap-3 md:items-end">
+              <a href={eboardUrl} target="_blank" rel="noopener noreferrer"
+                className="group inline-flex min-h-14 items-center gap-3 bg-drexel-gold px-8 text-lg font-bold text-drexel-navy shadow-lg transition duration-300 ease-out hover:bg-white motion-safe:hover:-translate-y-0.5">
+                Apply now <ArrowIcon className="size-5" /><span className="sr-only"> (opens in a new tab)</span>
+              </a>
+              <span className="text-sm text-slate-300">Opens Microsoft Forms in a new tab</span>
+            </div>
           </div>
-          <div className="flex flex-col items-start gap-3 md:items-end">
-            <a href={EBOARD_FORM} target="_blank" rel="noopener noreferrer"
-              className="group inline-flex min-h-14 items-center gap-3 bg-drexel-gold px-8 text-lg font-bold text-drexel-navy shadow-lg transition duration-300 ease-out hover:bg-white motion-safe:hover:-translate-y-0.5">
-              Apply now <ArrowIcon className="size-5" /><span className="sr-only"> (opens in a new tab)</span>
-            </a>
-            <span className="text-sm text-slate-300">Opens Microsoft Forms in a new tab</span>
-          </div>
-        </div>
-      </Reveal>
+        </Reveal>
+      )}
       <section aria-labelledby="ways-title" className="mt-16 md:mt-24">
         <Reveal>
           <p className={eyebrow}>Ways to take part</p>
@@ -238,6 +246,17 @@ function GetInvolved({ page, email }: { page: Page; email: string }) {
           })}
         </ul>
       </section>
+      {REQUESTS_ENABLED && (
+        <section id="request" aria-labelledby="request-title" className="mt-16 scroll-mt-28 md:mt-24">
+          <Reveal>
+            <p className={eyebrow}>Work with GSA</p>
+            <h2 id="request-title" className={h2}>Co-sponsor an event or share feedback</h2>
+          </Reveal>
+          <div className="mt-8 max-w-4xl">
+            <RequestForm email={email} />
+          </div>
+        </section>
+      )}
       {(page?.body?.length || page?.links?.length) ? (
         <Reveal className="mt-16 [&>div]:max-w-prose md:mt-24">
           <EditorialBody body={page?.body} />

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const out = fileURLToPath(new URL("../out/", import.meta.url));
 const MAX = 1400; // characters per section
-const SKIP = [/^404/, /^_not-found/, /^_next/, /^events\/_empty/];
+const SKIP = [/^404/, /^_not-found/, /^_next/, /^events\/_empty/, /^portal/];
 
 async function* htmlFiles(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
