@@ -31,6 +31,12 @@ npm run dev:full -- --no-build   # restart quickly when only functions/ or serve
 
 `npm run dev` (port 3000) still works for page design, but it does not run the functions, so the portal and form show errors there.
 
+### Sharing a test copy without Cloudflare Access
+
+`npm run portal:password -- you@drexel.edu` turns on a simple email and password sign-in for this copy and saves a random password in `.dev.vars` (see it with `grep PORTAL_LOGIN .dev.vars`). The email must be on the roster or in `BOOTSTRAP_ADMINS`. Restart the site afterwards. Run the command again to change the password, which also signs everyone out.
+
+It is one shared account, so the audit log can't tell people apart. Use it for testing only: the live site should use Cloudflare Access, which switches the password off as soon as it is configured.
+
 ## One-time production setup
 
 Do these in order. Nothing here is a code change.
@@ -99,4 +105,5 @@ All `/api/portal` routes need sign-in; ✱ = admin only. Bodies are JSON.
 | `GET /api/portal/deadlines?include_done=1` · `POST` | Deadlines · add |
 | `PATCH/DELETE /api/portal/deadlines/:id` | Edit or mark done · delete (creator or admin) |
 | `GET /api/portal/audit?before=<id>` ✱ | Audit log, newest first |
+| `GET/POST/DELETE /api/session` | Password sign-in for test copies: is it on, sign in, sign out |
 | `POST /api/requests` | Public form: `kind` = `cosponsor` or `feedback` |

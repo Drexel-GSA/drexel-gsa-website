@@ -6,9 +6,12 @@
  * We verify that JWT ourselves (signature, issuer, audience, expiry) so that a missing or misconfigured
  * Access rule can never let an unsigned request through.
  *
+ * Test or self-hosted copy without Access: one password account with a signed cookie (server/session.ts).
+ *
  * Local development: when ACCESS_* is not set AND the request is for localhost, DEV_AUTH_EMAIL (or an
  * x-dev-email header) is used as the signed-in email. This path is unreachable on a public hostname.
  */
+import { sessionEmail } from "./session.ts";
 import type { D1Database, Env, Identity, Member } from "./types.ts";
 
 type Jwk = JsonWebKey & { kid?: string };
@@ -108,6 +111,8 @@ export async function identify(request: Request, env: Env, fetcher?: Fetcher): P
     const email = await verifyAccessJwt(token, { teamDomain, aud, fetcher });
     return email ? { email, via: "access" } : null;
   }
+  const signedIn = await sessionEmail(request, env);
+  if (signedIn) return { email: signedIn, via: "password" };
   const host = new URL(request.url).hostname;
   const devEmail = env.DEV_AUTH_EMAIL?.trim();
   if (LOCAL_HOSTS.has(host) && devEmail) {

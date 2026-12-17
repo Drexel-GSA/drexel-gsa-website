@@ -1,5 +1,5 @@
 /**
- * Guards every /api/portal/* route: a verified Cloudflare Access sign-in (or localhost dev sign-in),
+ * Guards every /api/portal/* route: a verified sign-in (Cloudflare Access, password session or localhost dev),
  * an active entry on the board roster, and same-origin JSON for anything that changes data.
  */
 import { identify, resolveMember } from "../../../server/auth.ts";

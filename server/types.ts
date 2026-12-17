@@ -29,6 +29,10 @@ export interface Env {
   DEV_AUTH_EMAIL?: string;
   /** Comma-separated emails that become portal admins on first sign-in (setup only). */
   BOOTSTRAP_ADMINS?: string;
+  /** Password sign-in for copies without Cloudflare Access (server/session.ts). All three are needed. */
+  PORTAL_LOGIN_EMAIL?: string;
+  PORTAL_LOGIN_PASSWORD?: string;
+  SESSION_SECRET?: string;
   /** Cloudflare Turnstile secret for the public request form. */
   TURNSTILE_SECRET?: string;
   /** Salt for hashing IP addresses in rate limits. */
@@ -50,7 +54,7 @@ export type Member = {
   updated_at: string;
 };
 
-export type Identity = { email: string; via: "access" | "dev" };
+export type Identity = { email: string; via: "access" | "password" | "dev" };
 
 /** What the portal middleware hands to every /api/portal route. */
 export type PortalData = { member: Member; identity: Identity };
