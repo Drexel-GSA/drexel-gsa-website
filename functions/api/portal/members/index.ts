@@ -3,10 +3,12 @@ import { HttpError, json, portal, readJson, requireAdmin } from "../../../../ser
 import type { Member } from "../../../../server/types.ts";
 import { email, oneOf, str } from "../../../../server/validate.ts";
 
-/** GET /api/portal/members: the board roster (active first). */
+/** GET /api/portal/members: the board roster (active first), with the profile fields the whole board can see. */
 export const onRequestGet = portal(async ({ env }) => {
   const { results } = await env.DB.prepare(
-    "SELECT id, email, name, role, department, title, active, offboarded_at FROM members ORDER BY active DESC, department, name",
+    "SELECT m.id, m.email, m.name, m.role, m.department, m.title, m.active, m.offboarded_at, p.college, p.level, p.graduation, " +
+      "(SELECT version FROM member_files f WHERE f.member_id = m.id AND f.kind = 'photo') AS photo " +
+      "FROM members m LEFT JOIN member_profiles p ON p.member_id = m.id ORDER BY m.active DESC, m.department, m.name",
   ).all<Member>();
   return json({ members: results });
 });

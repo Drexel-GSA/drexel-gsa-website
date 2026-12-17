@@ -20,17 +20,19 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
     title: str(body, "title", { max: 200, required: true }),
     category: oneOf(body, "category", CATEGORIES, true),
     due_on: date(body, "due_on", true),
+    department: str(body, "department", { max: 100 }),
     owner_email: email(body, "owner_email"),
     notes: str(body, "notes", { max: 1000 }),
   };
   const [created] = await env.DB.batch([
-    env.DB.prepare("INSERT INTO deadlines (title, category, due_on, owner_email, notes, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING *").bind(
+    env.DB.prepare("INSERT INTO deadlines (title, category, due_on, owner_email, notes, created_by, department) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING *").bind(
       values.title,
       values.category,
       values.due_on,
       values.owner_email,
       values.notes,
       data.member.email,
+      values.department,
     ),
     audit(env.DB, data.member.email, "create", "deadline", null, values),
   ]);

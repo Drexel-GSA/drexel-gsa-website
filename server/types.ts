@@ -33,6 +33,11 @@ export interface Env {
   PORTAL_LOGIN_EMAIL?: string;
   PORTAL_LOGIN_PASSWORD?: string;
   SESSION_SECRET?: string;
+  /** Team import from Notion (server/notion.ts). Both are needed; the key only needs to read. */
+  NOTION_TOKEN?: string;
+  NOTION_TEAM_SOURCE?: string;
+  /** Tests only: a stand-in for https://api.notion.com. */
+  NOTION_API_URL?: string;
   /** Cloudflare Turnstile secret for the public request form. */
   TURNSTILE_SECRET?: string;
   /** Salt for hashing IP addresses in rate limits. */

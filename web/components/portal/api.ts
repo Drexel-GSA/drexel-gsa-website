@@ -1,5 +1,7 @@
 /** Browser client for the board portal API (functions/api/portal). Same origin; Cloudflare Access adds the sign-in. */
 
+import type { Profile } from "./profile-fields";
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -21,10 +23,36 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return data as T;
 }
 
-export type Role = "admin" | "officer";
-export type Me = { id: number; email: string; name: string; role: Role; department: string | null; title: string | null };
+/** Sends a file as it is. */
+export async function upload(memberId: number, kind: "photo" | "resume", file: Blob, name = ""): Promise<{ version: string }> {
+  const res = await fetch(`/api/portal/members/${memberId}/files/${kind}`, { method: "PUT", body: file, headers: { "content-type": file.type || "application/octet-stream", "x-file-name": encodeURIComponent(name) }, credentials: "same-origin" });
+  const data = (await res.json().catch(() => null)) as { version: string; error?: string } | null;
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? `The file couldn't be saved (${res.status}).`);
+  return data!;
+}
 
-export type Member = Me & { active: number; offboarded_at: string | null };
+/** Turns a photo upright, shrinks it to 1200 pixels and saves it as JPG, so any phone picture fits. */
+export async function shrinkPhoto(file: Blob): Promise<Blob> {
+  const image = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+  if (!image) throw new Error("That photo couldn't be opened. Use a JPG or PNG.");
+  const scale = Math.min(1, 1200 / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#fff"; // transparent PNGs would otherwise turn black
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("That photo couldn't be saved."))), "image/jpeg", 0.86));
+}
+
+export const photoUrl = (p: { id: number; photo: string | null }) => (p.photo ? `/api/portal/members/${p.id}/files/photo?v=${p.photo}` : null);
+
+export type Role = "admin" | "officer";
+/** `photo` is the saved headshot's version, or null when there isn't one. */
+export type Me = { id: number; email: string; name: string; role: Role; department: string | null; title: string | null; photo: string | null };
+
+export type Member = Me & { active: number; offboarded_at: string | null } & Pick<Profile, "college" | "level" | "graduation">;
 export type Grant = {
   id: number;
   member_id: number;
@@ -78,11 +106,19 @@ export type Deadline = {
   title: string;
   category: "finance" | "events" | "governance" | "comms" | "other";
   due_on: string;
+  department: string | null;
   owner_email: string | null;
   notes: string | null;
   done_at: string | null;
   done_by: string | null;
   created_by: string;
+};
+/** Starting list from the Department Map and the constitution. Rosters may use other names too. */
+export const DEPARTMENTS = ["Executive", "Academic Affairs", "Student Life", "Student Governance", "Finance", "Communications"];
+export type TrainingData = {
+  modules: Module[];
+  completed: { module_id: number; completed_at: string }[];
+  matrix: { members: { id: number; name: string; department: string | null }[]; completions: { member_id: number; module_id: number }[] } | null;
 };
 export type AuditEntry = { id: number; at: string; actor_email: string; action: string; entity: string; entity_id: number | null; detail: string | null };
 

@@ -64,6 +64,9 @@ export function SiteHeader({ dragonLink, socialLinks = [] }: { dragonLink: strin
 
   const isCurrent = (href: string) => Boolean(pathname?.startsWith(href));
 
+  // The board portal has its own menu, so the public one would only compete with it.
+  if (pathname?.startsWith("/portal")) return null;
+
   return (
     <StickyHeader>
       <div className="relative z-10 border-b-4 border-drexel-gold bg-drexel-navy bg-[linear-gradient(100deg,var(--color-drexel-blue),var(--color-drexel-navy)_55%,var(--color-drexel-navy-dark))]">

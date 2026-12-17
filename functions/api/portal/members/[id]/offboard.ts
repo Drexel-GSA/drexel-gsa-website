@@ -1,11 +1,13 @@
 import { audit } from "../../../../../server/guard.ts";
 import { HttpError, idParam, json, portal, requireAdmin } from "../../../../../server/http.ts";
 import type { Member } from "../../../../../server/types.ts";
+import { forgetProfile } from "../../../../../server/profile.ts";
 import { activeAdminCount } from "../../../../../server/members.ts";
 
 /**
  * POST /api/portal/members/:id/offboard (admin): removes portal sign-in at once and returns
  * the access still recorded as open in other systems, as a checklist to revoke by hand.
+ * Their profile, photo and resume are deleted; name, position and dates stay as the record of who served.
  * Remove the person from the Cloudflare Access policy too if they are listed there by email.
  */
 export const onRequestPost = portal(async (ctx) => {
@@ -24,6 +26,7 @@ export const onRequestPost = portal(async (ctx) => {
       "UPDATE members SET active = 0, offboarded_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), " +
         "updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1",
     ).bind(id),
+    ...forgetProfile(env.DB, id),
     audit(env.DB, data.member.email, "offboard", "member", id, { email: target.email }),
   ]);
   const { results: openAccess } = await env.DB.prepare(

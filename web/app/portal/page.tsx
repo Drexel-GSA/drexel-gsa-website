@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/hanken-grotesk";
+import "@/components/portal/portal.css";
 import { PortalApp } from "@/components/portal/portal-app";
 
 /**

@@ -1,64 +1,83 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { api, ApiError, day, easternToday, thisMonth, type Deadline, type Me, type Rollup } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError, photoUrl, type Me } from "./api";
+import { Command } from "./command";
 import { Deadlines } from "./deadlines";
-import { Audit, People } from "./people";
+import { Departments } from "./departments";
+import { Home } from "./home";
+import type { Section } from "./home-data";
+import { Icon, type IconName } from "./icons";
+import { Avatar } from "./look";
+import { Audit } from "./access";
+import { People } from "./people";
 import { Reports } from "./reports";
 import { Requests } from "./requests";
+import { Resources } from "./resources";
+import { SignIn, SignOut } from "./sign-in";
 import { Training } from "./training";
-import { Chip, Notice, Panel, useLoad } from "./ui";
+import { Notice, Panel } from "./ui";
 
-const TABS = [
-  { id: "overview", label: "Overview" },
-  { id: "requests", label: "Requests" },
-  { id: "deadlines", label: "Deadlines" },
-  { id: "reports", label: "Reports" },
+const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
+  { id: "home", label: "Home" },
+  { id: "calendar", label: "Calendar" },
+  { id: "resources", label: "Resources" },
+  { id: "departments", label: "Departments" },
+  { id: "team", label: "Team" },
   { id: "training", label: "Training" },
-  { id: "people", label: "People & access" },
-  { id: "audit", label: "Audit log", admin: true },
-] as const;
-type Tab = (typeof TABS)[number]["id"];
-
-/** Cloudflare Access ends the session at this path; it must be a full page load. */
-function SignOut() {
-  return (
-    // eslint-disable-next-line @next/next/no-html-link-for-pages
-    <a className="text-drexel-blue underline" href="/cdn-cgi/access/logout">Sign out</a>
-  );
-}
+  { id: "manage", label: "Manage", admin: true },
+];
+/** Requests and reports are left out of the menu for now but still work. Old addresses keep working too. */
+const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "requests", "reports"]);
+const OLD: Record<string, Section> = { overview: "home", deadlines: "calendar", people: "team", audit: "manage" };
+const PREVIEW_DEPARTMENT = "Student Life";
 
 export function PortalApp() {
   const [me, setMe] = useState<Me | null>(null);
+  const [via, setVia] = useState("dev");
   const [problem, setProblem] = useState<{ status: number; message: string } | null>(null);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Section>("home");
+  const [preview, setPreview] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const more = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    api<{ member: Me }>("/me")
-      .then((r) => setMe(r.member))
+    api<{ member: Me; signedInVia: string }>("/me")
+      .then((r) => {
+        setMe(r.member);
+        setVia(r.signedInVia);
+      })
       .catch((e: unknown) => setProblem({ status: e instanceof ApiError ? e.status : 0, message: e instanceof Error ? e.message : String(e) }));
     const fromHash = () => {
-      const h = window.location.hash.slice(1);
-      if (TABS.some((t) => t.id === h)) setTab(h as Tab);
+      const raw = window.location.hash.slice(1);
+      const h = OLD[raw] ?? (raw || "home");
+      if (SECTIONS.has(h)) setTab(h as Section);
     };
     fromHash();
     window.addEventListener("hashchange", fromHash);
-    return () => window.removeEventListener("hashchange", fromHash);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setSearching(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("hashchange", fromHash);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
 
   if (problem) {
     return (
-      <div className="mx-auto max-w-xl px-5 py-20">
-        <h1 className="text-4xl text-drexel-navy">GSA board portal</h1>
+      <div data-portal className="mx-auto max-w-xl px-5 py-20">
+        <Image src="/gsa-seal.png" alt="" width={72} height={72} unoptimized priority />
+        <h1 className="mt-6 text-[2.75rem] font-semibold text-drexel-navy">GSA board portal</h1>
         <div className="mt-6">
           {problem.status === 401 ? (
-            <Notice>
-              Your sign-in has expired.{" "}
-              {/* A full page load, so Cloudflare Access can show its sign-in page. */}
-              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-              <a className="underline" href="/portal/">Sign in again</a>.
-            </Notice>
+            <SignIn />
           ) : problem.status === 403 ? (
             <Notice>{problem.message}</Notice>
           ) : problem.status === 503 ? (
@@ -68,121 +87,144 @@ export function PortalApp() {
           )}
         </div>
         <p className="mt-6 text-sm">
-          <SignOut /> · <Link className="text-drexel-blue underline" href="/">Back to the GSA website</Link>
+          {problem.status === 403 && <><SignOut via="access" /> · </>}
+          <Link className="text-drexel-blue underline" href="/">Back to the GSA website</Link>
         </p>
       </div>
     );
   }
-  if (!me) return <p className="mx-auto max-w-7xl px-5 py-20 text-slate-600" role="status">Loading the board portal…</p>;
+  if (!me) return <div data-portal className="grid min-h-dvh place-items-center bg-drexel-navy text-lg text-slate-200"><p role="status">Opening the board portal…</p></div>;
 
-  const tabs = TABS.filter((t) => !("admin" in t) || me.role === "admin");
-  const go = (id: Tab) => {
+  // What an admin sees when checking a chair's view. Display only: the server still decides what each person may do.
+  const view: Me = preview ? { ...me, role: "officer", department: PREVIEW_DEPARTMENT, title: "Chair" } : me;
+  const admin = view.role === "admin";
+  const menu = MENU.filter((m) => !m.admin || admin);
+  const current = tab === "manage" && !admin ? "home" : tab;
+  const go = (id: Section) => {
     setTab(id);
-    history.replaceState(null, "", `#${id}`);
+    if (id !== tab) history.pushState(null, "", `#${id}`); // a new history entry, so Back returns to the section before
+    window.scrollTo({ top: 0 });
   };
 
+  const addDate = () => {
+    go("calendar");
+    setTimeout(() => document.getElementById("new-date-title")?.focus(), 60);
+  };
+  const title = MENU.find((m) => m.id === current)?.label ?? (current === "requests" ? "Requests" : "Monthly reports");
+  const items = (list: typeof menu, cls: (on: boolean) => string) =>
+    list.map((m) => (
+      <a
+        key={m.id}
+        href={`#${m.id}`}
+        aria-current={current === m.id ? "page" : undefined}
+        onClick={(e) => {
+          e.preventDefault();
+          go(m.id);
+        }}
+        className={cls(current === m.id)}
+      >
+        <Icon name={m.id} className="size-[1.4rem]" />
+        {m.label}
+      </a>
+    ));
+  const account = (
+    <>
+      <div className="flex items-center gap-3">
+        <Avatar name={view.name} department={view.department} photo={photoUrl(view)} size={42} />
+        <p className="min-w-0 leading-snug"><span className="block truncate font-semibold">{view.name}</span><span className="block truncate text-[0.95rem] text-slate-300">{view.title ?? view.department ?? "Board member"}</span></p>
+      </div>
+      <div className="mt-2 flex flex-col items-start text-[0.95rem] text-slate-200 [&_*]:hover:text-white [&>*]:min-h-11 [&>*]:items-center [&>*]:gap-2.5 [&>*]:inline-flex">
+        {me.role === "admin" && (
+          <button type="button" onClick={() => { more.current?.close(); setPreview(!preview); }}><Icon name="eye" />{preview ? "Back to my view" : "See it as a chair"}</button>
+        )}
+        <Link href="/"><Icon name="out" />Public site</Link>
+        {via !== "dev" && <span className="[&_*]:text-slate-200"><SignOut via={via} /></span>}
+      </div>
+    </>
+  );
+  const thumb = (on: boolean) => `flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-[0.8rem] font-semibold ${on ? "text-white" : "text-slate-300"}`;
+
   return (
-    <div className="mx-auto w-full max-w-7xl px-5 py-8 sm:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase">GSA board portal</p>
-          <h1 className="mt-1 text-4xl text-drexel-navy">Hi, {me.name.split(" ")[0]}</h1>
-        </div>
-        <p className="text-sm text-slate-600">
-          {me.email} · <Chip value={me.role} /> ·{" "}
-          <SignOut />
+    <div data-portal className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+      <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto bg-drexel-navy-dark p-4 text-white lg:flex">
+        <p className="flex items-center gap-3 px-2 py-2 text-lg leading-tight font-semibold">
+          <Image src="/gsa-seal.png" alt="" width={44} height={44} unoptimized priority />
+          GSA board portal
         </p>
+        <nav aria-label="Portal sections" className="mt-6 space-y-1">
+          {items(menu, (on) => `flex min-h-12 items-center gap-3.5 rounded-2xl px-3.5 text-[1.05rem] transition-colors ${on ? "bg-white font-semibold text-drexel-navy" : "text-slate-100 hover:bg-white/10"}`)}
+        </nav>
+        <div className="mt-auto px-2 pt-6">{account}</div>
+      </aside>
+
+      <div className="min-w-0 pb-20 lg:pb-0">
+        {preview && (
+          <p className="flex flex-wrap items-center justify-center gap-x-3 bg-drexel-gold px-5 py-1 text-center font-semibold text-drexel-navy">
+            You&apos;re seeing what a {PREVIEW_DEPARTMENT} chair sees.
+            <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setPreview(false)}>Back to my view</button>
+          </p>
+        )}
+        <header className={`px-5 pt-4 sm:px-8 lg:px-10 lg:pt-6 ${current === "home" ? "bg-drexel-navy text-white" : "text-drexel-navy"}`}>
+          <button type="button" onClick={() => setSearching(true)} className={`flex min-h-12 w-full max-w-xl items-center gap-3 rounded-full px-5 text-left transition-colors ${current === "home" ? "bg-white/12 text-slate-100 hover:bg-white/20" : "bg-[#e9eff6] text-slate-700 hover:bg-[#dbe5f0]"}`}>
+            <Icon name="search" />
+            <span className="flex-1 truncate">Search guides, people, dates</span>
+            <kbd className="hidden font-sans text-sm sm:block">Ctrl K</kbd>
+          </button>
+        </header>
+        {current === "home" ? (
+          <Home key={view.role} me={view} go={go} addDate={addDate} />
+        ) : (
+          <div className="px-5 py-8 sm:px-8 lg:px-10">
+            <h1 className="mb-7 text-[clamp(2.25rem,1.6rem+2vw,3.25rem)] font-semibold tracking-[-0.03em]! text-drexel-navy">{title}</h1>
+            {current === "calendar" && <Deadlines me={view} />}
+            {current === "resources" && <Resources go={go} />}
+            {current === "departments" && <Departments />}
+            {current === "team" && <People me={view} onMyPhoto={(photo) => setMe({ ...me, photo })} />}
+            {current === "training" && <Training me={view} />}
+            {current === "requests" && <Requests me={view} />}
+            {current === "reports" && <Reports me={view} />}
+            {current === "manage" && <Manage go={go} />}
+          </div>
+        )}
       </div>
-      <nav aria-label="Portal sections" className="mt-6 flex flex-wrap gap-1 border-b border-slate-200">
-        {tabs.map((t) => (
-          <a
-            key={t.id}
-            href={`#${t.id}`}
-            aria-current={tab === t.id ? "page" : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              go(t.id);
-            }}
-            className={`min-h-11 border-b-4 px-3 pt-2.5 text-sm font-semibold ${tab === t.id ? "border-drexel-gold text-drexel-navy" : "border-transparent text-slate-600 hover:text-drexel-navy"}`}
-          >
-            {t.label}
-          </a>
-        ))}
+
+      {/* Phones and small tablets: the four most used pages within thumb reach, the rest behind More. */}
+      <nav aria-label="Portal sections" className="fixed inset-x-0 bottom-0 z-40 flex bg-drexel-navy-dark px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {items(menu.slice(0, 3), thumb)}
+        {items(menu.filter((m) => m.id === "team"), thumb)}
+        <button type="button" className={thumb(false)} onClick={() => more.current?.showModal()}><Icon name="more" className="size-[1.4rem]" />More</button>
       </nav>
-      <div className="mt-6">
-        {tab === "overview" && <Overview me={me} go={go} />}
-        {tab === "requests" && <Requests me={me} />}
-        {tab === "deadlines" && <Deadlines me={me} />}
-        {tab === "reports" && <Reports me={me} />}
-        {tab === "training" && <Training me={me} />}
-        {tab === "people" && <People me={me} />}
-        {tab === "audit" && me.role === "admin" && <Audit />}
-      </div>
+      <dialog ref={more} aria-label="More" onClick={(e) => (e.target === e.currentTarget || (e.target as Element).closest("a")) && e.currentTarget.close()} className="mb-0! w-full max-w-none! rounded-t-3xl bg-drexel-navy-dark text-white lg:hidden">
+        <div className="p-5">
+          <div className="flex justify-end"><button type="button" aria-label="Close" className="grid size-11 place-items-center rounded-full hover:bg-white/10" onClick={() => more.current?.close()}><Icon name="close" /></button></div>
+          {items(menu.filter((m) => ["departments", "training", "manage"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
+          <div className="mt-4 border-t border-white/15 px-2 pt-5">{account}</div>
+        </div>
+      </dialog>
+      {searching && <Command pages={menu} go={go} onClose={() => setSearching(false)} />}
     </div>
   );
 }
 
-function Stat({ label, value, note, onClick, alert }: { label: string; value: string | number; note?: string; onClick: () => void; alert?: boolean }) {
+function Manage({ go }: { go: (s: Section) => void }) {
+  const items: { id: Section; title: string; text: string }[] = [
+    { id: "team", title: "Members and access", text: "Add people, set permissions, and end access when someone leaves." },
+    { id: "requests", title: "Requests", text: "Co-sponsorship requests and feedback from the public form." },
+    { id: "reports", title: "Monthly reports", text: "Set aside for now. Kept here so nothing is lost." },
+  ];
   return (
-    <button type="button" onClick={onClick} className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-5 text-left shadow-sm hover:shadow-md">
-      <span className="block text-xs font-bold tracking-wide text-slate-600 uppercase">{label}</span>
-      <span className={`mt-2 block font-display text-4xl font-bold ${alert ? "text-red-800" : "text-drexel-navy"}`}>{value}</span>
-      {note && <span className="mt-1 block text-sm text-slate-600">{note}</span>}
-    </button>
-  );
-}
-
-function Overview({ me, go }: { me: Me; go: (t: Tab) => void }) {
-  const data = useLoad(async () => {
-    const [requests, deadlines, training, rollup] = await Promise.all([
-      api<{ counts: Record<string, number> }>("/requests?status=open"),
-      api<{ deadlines: Deadline[] }>("/deadlines"),
-      api<{ modules: { id: number; required: number }[]; completed: { module_id: number }[] }>("/training"),
-      api<Rollup>(`/reports/rollup?period=${thisMonth()}`),
-    ]);
-    return { requests, deadlines, training, rollup };
-  });
-  if (data.error) return <Notice>{data.error}</Notice>;
-  if (!data.data) return <p className="text-slate-600" role="status">Loading…</p>;
-  const { requests, deadlines, training, rollup } = data.data;
-  const today = easternToday();
-  const open = (requests.counts.new ?? 0) + (requests.counts.triage ?? 0);
-  const overdue = deadlines.deadlines.filter((d) => d.due_on < today);
-  const required = training.modules.filter((m) => m.required);
-  const doneIds = new Set(training.completed.map((c) => c.module_id));
-  const myTraining = required.filter((m) => doneIds.has(m.id)).length;
-  const reported = me.department ? rollup.submitted.includes(me.department) : null;
-
-  return (
-    <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Open requests" value={open} note={`${requests.counts.new ?? 0} new`} onClick={() => go("requests")} alert={(requests.counts.new ?? 0) > 0} />
-        <Stat label="Overdue deadlines" value={overdue.length} note={`${deadlines.deadlines.length} open in total`} onClick={() => go("deadlines")} alert={overdue.length > 0} />
-        <Stat label="My required training" value={`${myTraining}/${required.length}`} onClick={() => go("training")} alert={myTraining < required.length} />
-        <Stat
-          label="This month's update"
-          value={reported === null ? "—" : reported ? "Sent" : "Due"}
-          note={`${rollup.submitted.length} of ${rollup.submitted.length + rollup.missing.length} departments`}
-          onClick={() => go("reports")}
-          alert={reported === false}
-        />
-      </div>
-      <Panel title="Coming up">
-        {deadlines.deadlines.length === 0 ? (
-          <p className="text-slate-600">No open deadlines.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {deadlines.deadlines.slice(0, 6).map((d) => (
-              <li key={d.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-                <span className="w-36 shrink-0 font-semibold">{day(d.due_on)}</span>
-                {d.due_on < today && <Chip value="overdue" />}
-                <span className="flex-1">{d.title}</span>
-                <Chip value={d.category} />
-              </li>
-            ))}
-          </ul>
-        )}
+    <div className="space-y-8">
+      <Panel title="People and records">
+        <ul className="grid gap-6 sm:grid-cols-3">
+          {items.map((i) => (
+            <li key={i.id}>
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 text-left text-lg font-semibold text-drexel-blue hover:underline" onClick={() => go(i.id)}>{i.title}<Icon name="arrow" className="size-4" /></button>
+              <p className="mt-1 text-sm text-slate-700">{i.text}</p>
+            </li>
+          ))}
+        </ul>
       </Panel>
+      <Audit />
     </div>
   );
 }

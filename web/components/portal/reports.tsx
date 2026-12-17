@@ -43,7 +43,7 @@ export function Reports({ me }: { me: Me }) {
         actions={
           <label className="text-sm">
             Month{" "}
-            <input type="month" value={period} onChange={(e) => e.target.value && setPeriod(e.target.value)} className="border border-slate-300 px-2 py-1" />
+            <input type="month" value={period} onChange={(e) => e.target.value && setPeriod(e.target.value)} className="min-h-11 rounded-xl border border-slate-400/70 bg-white px-3" />
           </label>
         }
       >

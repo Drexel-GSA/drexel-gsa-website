@@ -8,3 +8,7 @@ DEV_AUTH_EMAIL=admin@drexel.edu
 BOOTSTRAP_ADMINS=admin@drexel.edu
 # Leave Ask GSA off locally unless you have the Workers AI binding.
 CHAT_ENABLED=off
+
+# Team import from Notion. Set both with: npm run notion:key
+# NOTION_TOKEN=
+# NOTION_TEAM_SOURCE=

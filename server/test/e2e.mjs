@@ -168,12 +168,14 @@ await step("training: complete, see in admin matrix, undo", async () => {
 });
 
 await step("deadlines: add, complete, only creator or admin deletes", async () => {
-  const d = await call("/api/portal/deadlines", { as: officer, method: "POST", body: { title: `Return SORC card ${run}`, category: "finance", due_on: future } });
+  const d = await call("/api/portal/deadlines", { as: officer, method: "POST", body: { title: `Return SORC card ${run}`, category: "finance", due_on: future, department: "Finance" } });
   assert.equal(d.status, 201, JSON.stringify(d.data));
   deadlineId = d.data.deadline.id;
+  assert.equal(d.data.deadline.department, "Finance");
   assert.equal((await call("/api/portal/deadlines", { method: "POST", body: { title: "x", category: "money", due_on: future } })).status, 400);
   const done = await call(`/api/portal/deadlines/${deadlineId}`, { as: officer, method: "PATCH", body: { done: true } });
   assert.ok(done.data.deadline.done_at);
+  assert.equal(done.data.deadline.department, "Finance"); // untouched fields keep their value
   const open = await call("/api/portal/deadlines");
   assert.ok(!open.data.deadlines.some((x) => x.id === deadlineId));
   const other = `other-${run}@drexel.edu`;
@@ -182,11 +184,59 @@ await step("deadlines: add, complete, only creator or admin deletes", async () =
   assert.equal((await call(`/api/portal/deadlines/${deadlineId}`, { as: officer, method: "DELETE" })).status, 200);
 });
 
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array(500).fill(7)]);
+const put = (id, kind, body, as) => fetch(`${BASE}/api/portal/members/${id}/files/${kind}`, { method: "PUT", body, headers: { "x-dev-email": as, "content-type": "application/octet-stream", "x-file-name": "r%C3%A9sum%C3%A9.pdf" } });
+const get = (id, kind, as) => fetch(`${BASE}/api/portal/members/${id}/files/${kind}`, { headers: { "x-dev-email": as } });
+const peer = `peer-${run}@drexel.edu`;
+
+await step("profile: people edit their own, private details stay private", async () => {
+  await call("/api/portal/members", { method: "POST", body: { email: peer, name: "Peer" } });
+  const path = `/api/portal/members/${officerId}/profile`;
+  assert.equal((await call(path, { as: officer, method: "PATCH", body: { hobbies: "Chess", dietary: "Vegetarian", phone: "(215) 555-0123", dob: "1999-02-03" } })).status, 200);
+  assert.equal((await call(path, { as: officer, method: "PATCH", body: { graduation: "Spring 2030" } })).status, 403);
+  assert.equal((await call(path, { as: peer, method: "PATCH", body: { hobbies: "x" } })).status, 403);
+  assert.equal((await call(path, { method: "PATCH", body: { graduation: "June 2027", college: "School of Engineering" } })).data.profile.graduation, "Spring 2027");
+  const seen = (await call(path, { as: peer })).data;
+  assert.equal(seen.profile.hobbies, "Chess");
+  for (const f of ["phone", "dob", "dietary", "shirt", "coop"]) assert.ok(!(f in seen.profile), f);
+  assert.equal((await call(path, { as: officer })).data.profile.dietary, "Vegetarian");
+  const roster = JSON.stringify((await call("/api/portal/members", { as: peer })).data);
+  assert.ok(roster.includes("School of Engineering") && !roster.includes("Vegetarian") && !roster.includes("555-0123"));
+  const log = JSON.stringify((await call("/api/portal/audit")).data);
+  assert.ok(!log.includes("Vegetarian") && !log.includes("1999-02-03"), "the log never holds private values");
+});
+
+await step("headshot and resume: saved, checked by contents, resume private", async () => {
+  assert.equal((await put(officerId, "photo", jpeg, officer)).status, 200);
+  const back = await get(officerId, "photo", peer);
+  assert.equal(back.headers.get("content-type"), "image/jpeg");
+  assert.deepEqual(new Uint8Array(await back.arrayBuffer()), jpeg);
+  assert.equal((await put(officerId, "photo", "<svg onload=alert(1)>", officer)).status, 415);
+  assert.equal((await put(officerId, "photo", jpeg, peer)).status, 403);
+  const pdf = new Uint8Array(1_850_000).fill(32);
+  pdf.set(new TextEncoder().encode("%PDF-1.7"));
+  assert.equal((await put(officerId, "resume", pdf, officer)).status, 200);
+  assert.equal((await put(officerId, "resume", new Uint8Array(2_000_000), officer)).status, 413);
+  assert.equal((await get(officerId, "resume", peer)).status, 403);
+  const own = await get(officerId, "resume", officer);
+  assert.equal((await own.arrayBuffer()).byteLength, pdf.length);
+  assert.match(own.headers.get("content-disposition"), /^attachment/);
+  assert.ok((await call("/api/portal/members")).data.members.find((m) => m.id === officerId).photo);
+});
+
+await step("only admins can use the Notion import", async () => {
+  assert.equal((await call("/api/portal/notion", { as: peer })).status, 403);
+  assert.equal((await call("/api/portal/notion", { as: peer, method: "POST", body: { page_id: "a".repeat(32) } })).status, 403);
+});
+
 await step("offboarding returns open access and blocks sign-in", async () => {
   const r = await call(`/api/portal/members/${officerId}/offboard`, { method: "POST" });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.deepEqual(r.data.openAccess.map((g) => g.system), ["DragonLink"]);
   assert.equal((await call("/api/portal/me", { as: officer })).status, 403);
+  assert.equal((await get(officerId, "photo", ADMIN)).status, 404);
+  assert.equal((await get(officerId, "resume", ADMIN)).status, 404);
+  assert.equal((await call(`/api/portal/members/${officerId}/profile`)).data.profile.hobbies, null);
 });
 
 await step("the last admin can't be demoted or offboarded", async () => {

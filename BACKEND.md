@@ -37,6 +37,10 @@ npm run dev:full -- --no-build   # restart quickly when only functions/ or serve
 
 It is one shared account, so the audit log can't tell people apart. Use it for testing only: the live site should use Cloudflare Access, which switches the password off as soon as it is configured.
 
+### Importing the team from Notion
+
+Team → **Import from Notion** compares the board's Notion database with the portal and brings in the people you choose. It only reads Notion. To connect it, create an internal Notion connection that can only read content, add it to the team database, then run `npm run notion:key`. The key and the database id (`NOTION_TOKEN`, `NOTION_TEAM_SOURCE`) stay in `.dev.vars`; never commit them. Restart the site afterwards.
+
 ## One-time production setup
 
 Do these in order. Nothing here is a code change.
@@ -93,7 +97,11 @@ All `/api/portal` routes need sign-in; ✱ = admin only. Bodies are JSON.
 | `GET /api/portal/me` | The signed-in member |
 | `GET /api/portal/members` · `POST` ✱ | Roster · add someone |
 | `PATCH /api/portal/members/:id` ✱ | Name, role, department, position, active |
-| `POST /api/portal/members/:id/offboard` ✱ | Remove portal access; returns open access to remove elsewhere |
+| `POST /api/portal/members/:id/offboard` ✱ | Remove portal access and delete the profile, photo and resume; returns open access to remove elsewhere |
+| `GET/PATCH /api/portal/members/:id/profile` | Profile. Private details only for the person and admins; people edit their own, except official details |
+| `GET/PUT/DELETE /api/portal/members/:id/files/photo` or `/resume` | Headshot (JPG, PNG) and resume (PDF), under 1.9 MB. Resumes only for the person and admins |
+| `GET/POST /api/portal/notion` ✱ | Compare the Notion team database with the roster · import one person (`page_id`) |
+| `GET /api/portal/notion/file?page_id=&kind=` ✱ | Pass a headshot or resume from Notion to the browser |
 | `GET /api/portal/access?member_id=&open=1` · `POST` ✱ | Access register · record access |
 | `PATCH /api/portal/access/:id` ✱ | `{ "revoked": true }` after removing it in that system |
 | `GET /api/portal/requests?status=open\|new\|…&kind=` | Request inbox |

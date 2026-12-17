@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { api, day, easternToday, type Deadline, type Me } from "./api";
+import { api, day, DEPARTMENTS, easternToday, type Deadline, type Me } from "./api";
+import { hue } from "./look";
 import { Button, Chip, Field, inputCls, Notice, Panel, td, th, useAction, useLoad } from "./ui";
 
 const CATEGORIES = ["finance", "events", "governance", "comms", "other"] as const;
@@ -15,15 +16,15 @@ export function Deadlines({ me }: { me: Me }) {
   const add = (form: HTMLFormElement) => {
     const f = new FormData(form);
     act.run(
-      () => api("/deadlines", { method: "POST", body: { title: f.get("title"), category: f.get("category"), due_on: f.get("due_on"), owner_email: f.get("owner_email") || null, notes: f.get("notes") || null } }),
+      () => api("/deadlines", { method: "POST", body: { title: f.get("title"), category: f.get("category"), department: f.get("department") || null, due_on: f.get("due_on"), owner_email: f.get("owner_email") || null, notes: f.get("notes") || null } }),
       () => (form.reset(), list.reload()),
     );
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <Panel
-        title="Deadlines"
+        title="All dates"
         actions={
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done
@@ -32,11 +33,11 @@ export function Deadlines({ me }: { me: Me }) {
       >
         {list.error && <Notice>{list.error}</Notice>}
         {act.error && <Notice>{act.error}</Notice>}
-        {list.data && list.data.deadlines.length === 0 && <p className="text-slate-600">No open deadlines.</p>}
+        {list.data && list.data.deadlines.length === 0 && <p className="text-slate-600">No dates yet.</p>}
         {list.data && list.data.deadlines.length > 0 && (
-          <table className="w-full border-collapse">
+          <div className="overflow-x-auto"><table className="w-full border-collapse">
             <thead>
-              <tr><th className={th}>Done</th><th className={th}>Due</th><th className={th}>What</th><th className={th}>Owner</th><th className={th}></th></tr>
+              <tr><th className={th}>Done</th><th className={th}>Date</th><th className={th}>What</th><th className={th}>Owner</th><th className={th}></th></tr>
             </thead>
             <tbody>
               {list.data.deadlines.map((d) => {
@@ -55,6 +56,7 @@ export function Deadlines({ me }: { me: Me }) {
                     <td className={`${td} whitespace-nowrap`}>{day(d.due_on)} {overdue && <Chip value="overdue" />}</td>
                     <td className={td}>
                       <span className={d.done_at ? "line-through" : "font-semibold"}>{d.title}</span> <Chip value={d.category} />
+                      {d.department && <span className="mt-1 flex items-center gap-2 text-slate-700"><span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: hue(d.department).deep }} />{d.department}</span>}
                       {d.notes && <p className="mt-1 text-slate-600">{d.notes}</p>}
                     </td>
                     <td className={td}>{d.owner_email ?? "—"}</td>
@@ -62,7 +64,7 @@ export function Deadlines({ me }: { me: Me }) {
                       {(me.role === "admin" || d.created_by === me.email) && (
                         <button
                           type="button"
-                          className="text-xs text-red-800 underline"
+                          className="min-h-11 -translate-y-2.5 text-sm font-semibold text-red-800 hover:underline"
                           onClick={() => confirm(`Delete "${d.title}"?`) && act.run(() => api(`/deadlines/${d.id}`, { method: "DELETE" }), list.reload)}
                         >
                           Delete
@@ -73,10 +75,10 @@ export function Deadlines({ me }: { me: Me }) {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Panel>
-      <Panel title="Add a deadline">
+      <Panel title="Add a date">
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -84,13 +86,19 @@ export function Deadlines({ me }: { me: Me }) {
             add(e.currentTarget);
           }}
         >
-          <Field label="What"><input name="title" required maxLength={200} className={inputCls} placeholder="Return the SORC card" /></Field>
+          <Field label="What"><input id="new-date-title" name="title" required maxLength={200} className={inputCls} placeholder="Return the SORC card" /></Field>
           <Field label="Category">
-            <select name="category" className={inputCls} defaultValue="finance">
+            <select name="category" className={`${inputCls} capitalize`} defaultValue="finance">
               {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </Field>
-          <Field label="Due"><input name="due_on" type="date" required className={inputCls} /></Field>
+          <Field label="Department (optional)">
+            <select name="department" className={inputCls} defaultValue="">
+              <option value="">Whole board</option>
+              {DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}
+            </select>
+          </Field>
+          <Field label="Date"><input name="due_on" type="date" required className={inputCls} /></Field>
           <Field label="Owner (email, optional)"><input name="owner_email" type="email" className={inputCls} /></Field>
           <Field label="Notes (optional)"><textarea name="notes" rows={2} maxLength={1000} className={inputCls} /></Field>
           <Button type="submit" disabled={act.busy}>Add</Button>

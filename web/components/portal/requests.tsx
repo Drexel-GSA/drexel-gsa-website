@@ -13,13 +13,13 @@ export function Requests({ me }: { me: Me }) {
   const list = useLoad(() => api<{ requests: GsaRequest[]; counts: Record<string, number> }>(`/requests${filter === "all" ? "" : `?status=${filter}`}`), filter);
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
       <Panel
         title="Requests"
         actions={
           <label className="text-sm">
             <span className="sr-only">Show</span>
-            <select value={filter} onChange={(e) => setFilter(e.target.value)} className="border border-slate-300 px-2 py-1.5">
+            <select value={filter} onChange={(e) => setFilter(e.target.value)} className="min-h-11 rounded-xl border border-slate-400/70 bg-white px-3">
               <option value="open">Open (new + triage)</option>
               {STATUSES.map((s) => (
                 <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)} {list.data?.counts[s] ? `(${list.data.counts[s]})` : ""}</option>

@@ -16,7 +16,7 @@ export function Training({ me }: { me: Me }) {
 
   return (
     <div className="space-y-6">
-      <Panel title="My training">
+      <Panel title="Yours">
         {t.error && <Notice>{t.error}</Notice>}
         {act.error && <Notice>{act.error}</Notice>}
         <ul className="divide-y divide-slate-100">
@@ -32,9 +32,9 @@ export function Training({ me }: { me: Me }) {
               />
               <label htmlFor={`m-${m.id}`} className="flex-1">
                 <span className="font-semibold text-drexel-navy">{m.title}</span>
-                {m.required ? <span className="ml-2 text-xs font-bold text-red-900 uppercase">Required</span> : null}
+                {m.required ? <span className="ml-2 text-sm font-semibold text-slate-600">Required</span> : null}
                 {m.description && <span className="block text-sm text-slate-600">{m.description}</span>}
-                {done.has(m.id) && <span className="block text-xs text-emerald-800">Done {when(done.get(m.id))}</span>}
+                {done.has(m.id) && <span className="block text-sm text-emerald-800">Done {when(done.get(m.id))}</span>}
               </label>
               {m.url && <a href={m.url} className="text-sm text-drexel-blue underline" target="_blank" rel="noopener noreferrer">Open</a>}
             </li>
@@ -53,13 +53,13 @@ function Matrix({ data, reload }: { data: Data; reload: () => void }) {
   const required = data.modules.filter((m) => m.required);
   return (
     <>
-      <Panel title="Board training status">
+      <Panel title="Whole board">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse">
             <thead>
               <tr>
                 <th className={th}>Member</th>
-                {data.modules.map((m) => <th key={m.id} className={`${th} min-w-24`} title={m.title}>{m.title.split(" ").slice(0, 3).join(" ")}</th>)}
+                {data.modules.map((m) => <th key={m.id} className={`${th} min-w-24`} title={m.title}>{m.title}</th>)}
                 <th className={th}>Required done</th>
               </tr>
             </thead>
