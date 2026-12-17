@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { BUILT_AT } from "@/lib/build-time";
-import { DEFAULT_OG_IMAGE } from "@/lib/seo";
+import { DEFAULT_OG_IMAGE, SITE_URL } from "@/lib/seo";
 import { getSiteContent } from "@/lib/content";
 import { EventsBrowser, type BrowserEvent } from "@/components/events/events-browser";
 import { calendarStartMonth, eventStatusLabel, formatEasternDate, getPublishedEvents, isPastEvent } from "@/lib/events";
@@ -70,13 +70,27 @@ export default async function EventsPage() {
               Socials, workshops, advocacy meetings and trips for Drexel graduate and professional students.
             </p>
           </div>
-          <a
-            href={dragonLink}
-            className="group inline-flex min-h-12 shrink-0 items-center gap-2 self-start border-2 border-white/70 px-5 font-display text-lg font-bold tracking-wide text-white uppercase hover:border-white hover:bg-white hover:text-drexel-navy motion-safe:transition-colors motion-safe:duration-300 md:self-auto"
-          >
-            GSA on DragonLink
-            <span aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-1">→</span>
-          </a>
+          <div className="flex shrink-0 flex-col items-start gap-3 md:items-end">
+            <a
+              href={dragonLink}
+              className="group inline-flex min-h-12 shrink-0 items-center gap-2 border-2 border-white/70 px-5 font-display text-lg font-bold tracking-wide text-white uppercase hover:border-white hover:bg-white hover:text-drexel-navy motion-safe:transition-colors motion-safe:duration-300"
+            >
+              GSA on DragonLink
+              <span aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-1">→</span>
+            </a>
+            <a
+              href={`${SITE_URL.replace(/^https?:/, "webcal:")}/events.ics`}
+              className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-200 underline-offset-4 hover:text-drexel-gold hover:underline"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" /><path d="M16 2v4M8 2v4M3 10h18" />
+              </svg>
+              Subscribe to the GSA calendar
+            </a>
+            <a href="/events.ics" className="-mt-2 text-xs text-slate-300 underline-offset-4 hover:text-drexel-gold hover:underline">
+              or download the .ics file
+            </a>
+          </div>
         </div>
       </header>
       <section aria-label="Event listings" className="mx-auto w-full max-w-7xl px-5 pb-16 sm:px-8 md:pb-24">
