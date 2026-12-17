@@ -5,7 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { navigation } from "./navigation";
+import { iconFor, SocialGlyph } from "./social-icons";
 import { StickyHeader } from "./sticky-header";
+
+export type HeaderSocialLink = { label: string; href: string };
 
 const container = "mx-auto w-full max-w-7xl px-5 sm:px-8";
 
@@ -13,7 +16,7 @@ const container = "mx-auto w-full max-w-7xl px-5 sm:px-8";
  * Site header: one shared container. Desktop (lg+) is a single row: seal + wordmark, primary nav,
  * then the DragonLink/Contact utility links. Below lg the nav moves into a full-height sheet.
  */
-export function SiteHeader({ dragonLink }: { dragonLink: string }) {
+export function SiteHeader({ dragonLink, socialLinks = [] }: { dragonLink: string; socialLinks?: HeaderSocialLink[] }) {
   const pathname = usePathname();
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
@@ -109,6 +112,18 @@ export function SiteHeader({ dragonLink }: { dragonLink: string }) {
           </nav>
 
           <ul className="hidden items-center gap-2 border-l border-white/20 pl-5 text-sm lg:flex">
+            {socialLinks.slice(0, 4).map(({ label, href }) => (
+              <li key={href} className="hidden xl:block">
+                <a
+                  href={href}
+                  className="inline-flex size-10 items-center justify-center text-slate-200 hover:text-drexel-gold"
+                  aria-label={`GSA on ${label}`}
+                  title={label}
+                >
+                  <SocialGlyph kind={iconFor(label, href)} className="size-5" />
+                </a>
+              </li>
+            ))}
             <li className="hidden xl:block">
               <a className="inline-flex min-h-11 items-center px-2 text-slate-200 hover:text-drexel-gold" href={dragonLink}>DragonLink</a>
             </li>
@@ -166,6 +181,18 @@ export function SiteHeader({ dragonLink }: { dragonLink: string }) {
           <div className="mt-auto grid grid-cols-2 gap-3 pt-8 motion-safe:animate-fade-up" style={{ animationDelay: "340ms" }}>
             <a href={dragonLink} className="inline-flex min-h-12 items-center justify-center border border-white/40 font-semibold text-white hover:border-drexel-gold">DragonLink</a>
             <Link href="/contact/" className="inline-flex min-h-12 items-center justify-center bg-drexel-gold font-semibold text-drexel-navy hover:bg-white">Contact</Link>
+            {socialLinks.length > 0 && (
+              <ul className="col-span-full flex flex-wrap justify-center gap-2" aria-label="GSA on social media">
+                {socialLinks.map(({ label, href }) => (
+                  <li key={href}>
+                    <a href={href} className="inline-flex min-h-11 items-center gap-2 px-3 text-slate-200 hover:text-drexel-gold">
+                      <SocialGlyph kind={iconFor(label, href)} className="size-5" />
+                      {label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </nav>
       </div>

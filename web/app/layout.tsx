@@ -52,6 +52,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const { settings } = await getSiteContent();
   const dragonLink = publicUrl(settings?.dragonLinkUrl) ?? officialLinks.dragonLink;
   const email = publicEmail(settings?.email, officialLinks.email);
+  const socialLinks = (settings?.socialLinks ?? []).flatMap(({ label, url }) => {
+    const href = publicUrl(url);
+    return href && label?.trim() ? [{ label: label.trim(), href }] : [];
+  });
   return (
     <html lang="en">
       <body className="flex min-h-screen flex-col bg-canvas font-sans text-slate-900">
@@ -61,7 +65,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         >
           Skip to content
         </a>
-        <SiteNav dragonLink={dragonLink} />
+        <SiteNav dragonLink={dragonLink} socialLinks={socialLinks} />
         <main id="main" tabIndex={-1} className="flex-1">
           {children}
         </main>
