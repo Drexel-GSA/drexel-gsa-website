@@ -62,6 +62,16 @@ _type in ["event", "post", "boardTerm", "resource", "organization", "siteSetting
 
 Use [EDITORIAL_WORKFLOW.md](EDITORIAL_WORKFLOW.md) for the publishing checklist and the staging fixture import. Existing events created from the technical setup keep their titles, slugs, and summaries. Add the full schedule and logistics when updating their status.
 
+## Campus map
+
+`/campus-map/` uses the same place list as the GSA Field Guide booklet. To change a place, edit the booklet's `assets/map/places.json`, then copy it in and commit the result:
+
+```bash
+node web/scripts/import-campus-map.mjs "<path to the GSA Booklet folder>"
+```
+
+The streets and buildings come from OpenStreetMap (© OpenStreetMap contributors, ODbL) and are drawn into one static image at build time, so the map loads no outside map tiles.
+
 ## 5. Backend and board portal
 
 The board portal, co-sponsorship form, calendar feed and their setup are documented in [BACKEND.md](BACKEND.md). Run the whole stack locally with `npm run dev:full`.

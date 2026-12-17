@@ -57,6 +57,7 @@ export function SiteFooter({
             {navigation.map(({ href, label }) => (
               <li key={href}><Link className={linkClass} href={href}>{label}</Link></li>
             ))}
+            <li><Link className={linkClass} href="/campus-map/">Campus map</Link></li>
             <li><Link className={linkClass} href="/contact/">Contact</Link></li>
           </ul>
         </nav>

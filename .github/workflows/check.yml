@@ -31,6 +31,8 @@ jobs:
           test -f web/out/404.html
           test -f web/out/events.ics
           test -f web/out/portal/index.html
+          test -f web/out/campus-map/index.html
+          grep -q "<svg" web/out/campus-map/base.svg
       - name: End-to-end API tests (local Pages Functions + D1)
         env:
           WRANGLER_SEND_METRICS: "false"

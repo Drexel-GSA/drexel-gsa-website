@@ -78,6 +78,11 @@ export default async function SectionPage({ params }: SectionPageProps) {
     <>
       <PageHeader title={title} intro={intro} stats={stats}>
         {heroLink && <OfficialLink hero href={heroLink.href} label={heroLink.label} />}
+        {section === "resources" && (
+          <Link href="/campus-map/" className="group inline-flex min-h-12 items-center gap-2 border-2 border-white/70 px-6 font-semibold text-white transition-colors duration-200 hover:border-drexel-gold hover:text-drexel-gold">
+            Campus map<ArrowIcon />
+          </Link>
+        )}
       </PageHeader>
       <div className="mx-auto w-full max-w-7xl px-5 py-16 sm:px-8 md:py-24">
         {section === "about" && <About page={page} content={content} href={defaults.link.href} label={defaults.link.label} />}
