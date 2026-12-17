@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, easternToday, photoUrl, shrinkPhoto, upload, type Member } from "./api";
 import { Portrait } from "./people";
 import type { Loaded } from "./person";
-import { COOP, LABELS, LEVELS, PROFILE_FIELDS, SHIRTS, TERMS, type ProfileField } from "./profile-fields";
+import { BIO_MAX, COOP, LABELS, LEVELS, PROFILE_FIELDS, SHIRTS, TERMS, type ProfileField } from "./profile-fields";
 import { Button, Field, inputCls, Notice } from "./ui";
 
 /** One form for adding someone, editing them, or editing yourself. Official details are locked for everyone but admins. */
@@ -23,11 +23,14 @@ export function ProfileForm({ person, loaded, admin, departments, onDirty, onSav
   const [created, setCreated] = useState<number | null>(null);
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | "remove" | null>(null);
   const [resume, setResume] = useState<File | "remove" | null>(null);
+  const [fun, setFun] = useState<{ blob: Blob; url: string } | "remove" | null>(null);
   const [name, setName] = useState(person?.name ?? "");
   const [department, setDepartment] = useState(person?.department ?? "");
   const alertRef = useRef<HTMLDivElement>(null);
   const previewUrl = photo && photo !== "remove" ? photo.url : null;
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+  const funPreview = fun && fun !== "remove" ? fun.url : null;
+  useEffect(() => () => { if (funPreview) URL.revokeObjectURL(funPreview); }, [funPreview]);
   useEffect(() => { if (error) alertRef.current?.scrollIntoView({ block: "center" }); }, [error]);
 
   const choosePhoto = async (file: File | undefined) => {
@@ -68,6 +71,8 @@ export function ProfileForm({ person, loaded, admin, departments, onDirty, onSav
       else if (photo) await upload(id, "photo", photo.blob);
       if (resume === "remove") await api(`/members/${id}/files/resume`, { method: "DELETE" });
       else if (resume) await upload(id, "resume", resume, resume.name);
+      if (fun === "remove") await api(`/members/${id}/files/fun`, { method: "DELETE" });
+      else if (fun) await upload(id, "fun", fun.blob);
       onSaved(id);
     } catch (e) {
       setError((e as Error).message);
@@ -137,9 +142,39 @@ export function ProfileForm({ person, loaded, admin, departments, onDirty, onSav
           </Group>
 
           <Group title="About" note="Everyone on the board sees this.">
-            <div className="sm:col-span-2"><Field label={LABELS.bio}><textarea name="bio" rows={3} maxLength={1000} defaultValue={p?.bio ?? ""} className={inputCls} /></Field></div>
+            <div className="sm:col-span-2"><Field label={LABELS.bio}><textarea name="bio" rows={5} maxLength={BIO_MAX} defaultValue={p?.bio ?? ""} className={inputCls} /></Field></div>
             {text("hobbies", { maxLength: 300 })}
             {text("cuisine", { maxLength: 120 })}
+          </Group>
+
+          <Group title="Just for fun" note="Optional. The Fun fact button on the Team page shows these to the board, one person at a time.">
+            <div className="sm:col-span-2"><Field label={`${LABELS.fun_fact} (optional)`}><textarea name="fun_fact" rows={2} maxLength={300} defaultValue={p?.fun_fact ?? ""} placeholder="Something most people don’t know about you" className={inputCls} /></Field></div>
+            <div className="text-sm sm:col-span-2">
+              <span className="font-semibold text-drexel-navy">Fun picture (optional)</span>
+              <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                {(funPreview || (fun !== "remove" && person?.fun)) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={funPreview ?? `/api/portal/members/${person?.id}/files/fun?v=${person?.fun}`} alt="" className="size-20 rounded-2xl object-cover" />
+                )}
+                <label className={fileBtn}>
+                  {funPreview || (fun !== "remove" && person?.fun) ? "Replace" : "Choose a picture"}
+                  <input type="file" accept="image/*" className="sr-only" onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    setError(null);
+                    try {
+                      const blob = await shrinkPhoto(file);
+                      setFun({ blob, url: URL.createObjectURL(blob) });
+                      onDirty();
+                    } catch (err) {
+                      setError((err as Error).message);
+                    }
+                  }} />
+                </label>
+                {(funPreview || (fun !== "remove" && person?.fun)) && <button type="button" className="min-h-11 px-1 text-[0.95rem] font-semibold text-red-800 hover:underline" onClick={() => { setFun("remove"); onDirty(); }}>Remove</button>}
+              </div>
+            </div>
           </Group>
 
           <Group title="Private details" note={admin ? "Only this person and portal admins see these." : "Only you and portal admins see these."}>

@@ -5,7 +5,7 @@ import type { Member } from "../../web/components/portal/api.ts";
 
 const member = (id: number, department: string | null, title: string | null, active = 1): Member => ({
   id, email: `m${id}@example.com`, name: `Member ${id}`, role: "officer", department, title, active, offboarded_at: null,
-  photo: "v1", college: "School of Engineering", level: "MS", graduation: "Spring 2027",
+  photo: "v1", fun: null, fun_fact: null, college: "School of Engineering", level: "MS", graduation: "Spring 2027",
 });
 const module = (id: number, required: number) => ({ id, slug: `m${id}`, title: `Module ${id}`, description: null, url: null, required });
 const base = {

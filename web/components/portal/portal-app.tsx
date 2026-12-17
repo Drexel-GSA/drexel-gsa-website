@@ -12,6 +12,9 @@ import type { Section } from "./home-data";
 import { Icon, type IconName } from "./icons";
 import { Avatar } from "./look";
 import { Audit } from "./access";
+import { Advisors, SendToAdvisor } from "./advisors";
+import { Checklists } from "./checklists";
+import { Office } from "./office";
 import { People } from "./people";
 import { Reports } from "./reports";
 import { Requests } from "./requests";
@@ -30,7 +33,7 @@ const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "manage", label: "Manage", admin: true },
 ];
 /** Requests and reports are left out of the menu for now but still work. Old addresses keep working too. */
-const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "requests", "reports"]);
+const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "office", "checklists", "advisors", "send", "requests", "reports"]);
 const OLD: Record<string, Section> = { overview: "home", deadlines: "calendar", people: "team", audit: "manage" };
 const PREVIEW_DEPARTMENT = "Student Life";
 
@@ -99,7 +102,7 @@ export function PortalApp() {
   const view: Me = preview ? { ...me, role: "officer", department: PREVIEW_DEPARTMENT, title: "Chair" } : me;
   const admin = view.role === "admin";
   const menu = MENU.filter((m) => !m.admin || admin);
-  const current = tab === "manage" && !admin ? "home" : tab;
+  const current = ["manage", "office", "checklists", "advisors", "send"].includes(tab) && !admin ? "home" : tab;
   const go = (id: Section) => {
     setTab(id);
     if (id !== tab) history.pushState(null, "", `#${id}`); // a new history entry, so Back returns to the section before
@@ -110,7 +113,7 @@ export function PortalApp() {
     go("calendar");
     setTimeout(() => document.getElementById("new-date-title")?.focus(), 60);
   };
-  const title = MENU.find((m) => m.id === current)?.label ?? (current === "requests" ? "Requests" : "Monthly reports");
+  const title = MENU.find((m) => m.id === current)?.label ?? ({ office: "Office access", checklists: "Joining and leaving", advisors: "Advisors", send: "Send to an advisor", requests: "Requests" }[current as string] ?? "Monthly reports");
   const items = (list: typeof menu, cls: (on: boolean) => string) =>
     list.map((m) => (
       <a
@@ -184,6 +187,10 @@ export function PortalApp() {
             {current === "requests" && <Requests me={view} />}
             {current === "reports" && <Reports me={view} />}
             {current === "manage" && <Manage go={go} />}
+            {current === "office" && admin && <Office />}
+            {current === "checklists" && admin && <Checklists me={view} />}
+            {current === "advisors" && admin && <Advisors />}
+            {current === "send" && admin && <SendToAdvisor me={view} />}
           </div>
         )}
       </div>
@@ -209,6 +216,10 @@ export function PortalApp() {
 function Manage({ go }: { go: (s: Section) => void }) {
   const items: { id: Section; title: string; text: string }[] = [
     { id: "team", title: "Members and access", text: "Add people, set permissions, and end access when someone leaves." },
+    { id: "checklists", title: "Joining and leaving", text: "Checklists for new and departing members: access, handover, training and the website." },
+    { id: "send", title: "Send to an advisor", text: "An Excel roster with the people who need something at the top, and an email to the advisor who can arrange it." },
+    { id: "advisors", title: "Advisors", text: "Who advises the GSA, how to reach them, and what each one can arrange." },
+    { id: "office", title: "Office access", text: "Cards, keys and codes for GSA spaces: requests, who holds what, and what to take back." },
     { id: "requests", title: "Requests", text: "Co-sponsorship requests and feedback from the public form." },
     { id: "reports", title: "Monthly reports", text: "Set aside for now. Kept here so nothing is lost." },
   ];

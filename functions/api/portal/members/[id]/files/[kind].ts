@@ -5,11 +5,11 @@ import type { Member, PortalContext } from "../../../../../../server/types.ts";
 
 function kindParam(ctx: PortalContext): FileKind {
   const k = ctx.params.kind;
-  if (k !== "photo" && k !== "resume") throw new HttpError(404, "Not found.");
+  if (k !== "photo" && k !== "resume" && k !== "fun") throw new HttpError(404, "Not found.");
   return k;
 }
 
-/** GET: photos for anyone on the board; a resume only for its owner and admins. */
+/** GET: headshots and fun pictures for anyone on the board; a resume only for its owner and admins. */
 export const onRequestGet = portal(async (ctx) => {
   const id = idParam(ctx);
   const kind = kindParam(ctx);
@@ -24,7 +24,7 @@ export const onRequestGet = portal(async (ctx) => {
     "content-security-policy": "default-src 'none'; sandbox",
     "x-robots-tag": "noindex",
     // Photo addresses carry a version, so the browser may keep them. Resumes are never kept.
-    "cache-control": kind === "photo" ? "private, max-age=604800" : "no-store",
+    "cache-control": kind === "resume" ? "no-store" : "private, max-age=604800",
   };
   if (kind === "resume") headers["content-disposition"] = `attachment; filename*=UTF-8''${encodeURIComponent(f.name ?? "resume.pdf")}`;
   return new Response(new Uint8Array(f.data), { headers });
@@ -43,7 +43,7 @@ export const onRequestPut = portal(async (ctx) => {
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (bytes.length > MAX_FILE) throw tooBig();
   const type = sniff(bytes);
-  if (kind === "photo" && type !== "image/jpeg" && type !== "image/png") throw new HttpError(415, "The headshot must be a JPG or PNG.");
+  if (kind !== "resume" && type !== "image/jpeg" && type !== "image/png") throw new HttpError(415, `The ${kind === "fun" ? "fun picture" : "headshot"} must be a JPG or PNG.`);
   if (kind === "resume" && type !== "application/pdf") throw new HttpError(415, "The resume must be a PDF.");
   let name: string | null = null;
   try {

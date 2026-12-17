@@ -24,7 +24,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 }
 
 /** Sends a file as it is. */
-export async function upload(memberId: number, kind: "photo" | "resume", file: Blob, name = ""): Promise<{ version: string }> {
+export async function upload(memberId: number, kind: "photo" | "resume" | "fun", file: Blob, name = ""): Promise<{ version: string }> {
   const res = await fetch(`/api/portal/members/${memberId}/files/${kind}`, { method: "PUT", body: file, headers: { "content-type": file.type || "application/octet-stream", "x-file-name": encodeURIComponent(name) }, credentials: "same-origin" });
   const data = (await res.json().catch(() => null)) as { version: string; error?: string } | null;
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `The file couldn't be saved (${res.status}).`);
@@ -52,7 +52,7 @@ export type Role = "admin" | "officer";
 /** `photo` is the saved headshot's version, or null when there isn't one. */
 export type Me = { id: number; email: string; name: string; role: Role; department: string | null; title: string | null; photo: string | null };
 
-export type Member = Me & { active: number; offboarded_at: string | null } & Pick<Profile, "college" | "level" | "graduation">;
+export type Member = Me & { active: number; offboarded_at: string | null; fun: string | null } & Pick<Profile, "college" | "level" | "graduation" | "fun_fact">;
 export type Grant = {
   id: number;
   member_id: number;

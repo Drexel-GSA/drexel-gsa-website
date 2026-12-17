@@ -229,10 +229,113 @@ await step("only admins can use the Notion import", async () => {
   assert.equal((await call("/api/portal/notion", { as: peer, method: "POST", body: { page_id: "a".repeat(32) } })).status, 403);
 });
 
+await step("fun fact and fun picture: optional, shown to the board", async () => {
+  const path = `/api/portal/members/${officerId}/profile`;
+  assert.equal((await call(path, { as: officer, method: "PATCH", body: { fun_fact: "Has climbed three volcanoes." } })).status, 200);
+  assert.equal((await call(path, { as: officer, method: "PATCH", body: { fun_fact: "x".repeat(301) } })).status, 400);
+  assert.equal((await put(officerId, "fun", jpeg, officer)).status, 200);
+  assert.equal((await put(officerId, "fun", "%PDF-1.7", officer)).status, 415);
+  assert.equal((await put(officerId, "fun", jpeg, peer)).status, 403);
+  assert.equal((await get(officerId, "fun", peer)).status, 200);
+  const me = (await call("/api/portal/members", { as: peer })).data.members.find((m) => m.id === officerId);
+  assert.equal(me.fun_fact, "Has climbed three volcanoes.");
+  assert.ok(me.fun);
+  assert.equal((await call(`/api/portal/members/${officerId}/files/fun`, { as: officer, method: "DELETE" })).status, 200);
+  assert.equal((await call("/api/portal/members", { as: peer })).data.members.find((m) => m.id === officerId).fun, null);
+});
+
+await step("chairs see the roster only: no one else's access, personal details or advisors", async () => {
+  assert.equal((await call(`/api/portal/access?member_id=${officerId}`, { as: peer })).status, 403);
+  const own = await call("/api/portal/access", { as: peer });
+  assert.equal(own.status, 200);
+  assert.ok(own.data.grants.every((g) => g.member_email === peer), "a chair's list holds only their own access");
+  assert.equal((await call(`/api/portal/access?member_id=${officerId}`, { as: officer })).status, 200);
+  assert.equal((await call("/api/portal/members/private", { as: peer })).status, 403);
+  assert.equal((await call("/api/portal/advisors", { as: peer })).status, 403);
+  assert.equal((await call("/api/portal/advisors", { as: peer, method: "POST", body: { name: "X" } })).status, 403);
+  const priv = (await call("/api/portal/members/private")).data.people.find((p) => p.id === officerId);
+  assert.equal(priv.phone, "(215) 555-0123");
+  assert.equal(priv.whatsapp, 0);
+  await call("/api/portal/access", { method: "POST", body: { member_id: officerId, system: "WhatsApp community" } });
+  assert.equal((await call("/api/portal/members/private")).data.people.find((p) => p.id === officerId).whatsapp, 1);
+});
+
+await step("advisors: admins add, edit and retire them", async () => {
+  assert.equal((await call("/api/portal/advisors", { method: "POST", body: { title: "No name" } })).status, 400);
+  const r = await call("/api/portal/advisors", { method: "POST", body: { name: `Advisor ${run}`, email: `adv-${run}@drexel.edu`, handles: "Office keys" } });
+  assert.equal(r.status, 201);
+  const id = r.data.id;
+  assert.equal((await call(`/api/portal/advisors/${id}`, { method: "PATCH", body: { title: "Associate Dean", active: false } })).status, 200);
+  const a = (await call("/api/portal/advisors")).data.advisors.find((x) => x.id === id);
+  assert.equal(a.title, "Associate Dean");
+  assert.equal(a.active, 0);
+  assert.equal((await call(`/api/portal/advisors/${id}`, { as: peer, method: "PATCH", body: { name: "Y" } })).status, 403);
+});
+
+let officeId;
+await step("office access: a member asks, an admin gives it, only admins manage it", async () => {
+  const space = `Room ${run}`;
+  const ask = await call("/api/portal/office", { as: officer, method: "POST", body: { space, reason: "Office hours" } });
+  assert.equal(ask.status, 201, JSON.stringify(ask.data));
+  officeId = ask.data.id;
+  assert.equal((await call("/api/portal/office", { as: officer, method: "POST", body: { space } })).status, 409);
+  assert.equal((await call("/api/portal/office", { as: officer, method: "POST", body: { space: "Other", member_id: 1 } })).status, 403);
+  const mine = await call("/api/portal/office", { as: officer });
+  assert.ok(mine.data.rows.every((r) => r.member_id === officerId), "a member sees only their own");
+  assert.equal((await call(`/api/portal/office/${officeId}`, { as: officer, method: "PATCH", body: { status: "active" } })).status, 403);
+  assert.equal((await call(`/api/portal/office/${officeId}`, { method: "PATCH", body: { status: "removed" } })).status, 409);
+  const give = await call(`/api/portal/office/${officeId}`, { method: "PATCH", body: { status: "active", kind: "key", key_number: "K-12" } });
+  assert.equal(give.status, 200, JSON.stringify(give.data));
+  const row = (await call(`/api/portal/office?member_id=${officerId}`)).data.rows.find((r) => r.id === officeId);
+  assert.equal(row.status, "active");
+  assert.equal(row.kind, "key");
+  assert.match(row.review_on, /^\d{4}-06-30$/);
+  assert.equal((await call(`/api/portal/office/${officeId}`, { as: officer, method: "PATCH", body: { status: "withdrawn" } })).status, 409);
+  const extra = await call("/api/portal/office", { as: officer, method: "POST", body: { space: `${space} B` } });
+  assert.equal((await call(`/api/portal/office/${extra.data.id}`, { as: officer, method: "PATCH", body: { status: "withdrawn" } })).status, 200);
+});
+
+await step("checklists: steps tick themselves, people tick their own, admins edit steps", async () => {
+  const mine = await call("/api/portal/checklists", { as: officer });
+  assert.equal(mine.status, 200);
+  assert.equal(mine.data.people.length, 1, "a member sees only their own checklist");
+  assert.equal(mine.data.steps, null);
+  const items = mine.data.people[0].items;
+  assert.equal(mine.data.people[0].kind, "joining");
+  const office = items.find((i) => i.auto === "office");
+  assert.equal(office.state, "done", "office access given above ticks the office step");
+  const manual = items.find((i) => !i.auto);
+  assert.equal((await call("/api/portal/checklists/marks", { as: officer, method: "PUT", body: { member_id: officerId, step_id: manual.id, state: "done" } })).status, 200);
+  const dragon = items.find((i) => i.auto === "system:DragonLink");
+  assert.equal((await call("/api/portal/checklists/marks", { as: officer, method: "PUT", body: { member_id: officerId, step_id: dragon.id, state: "done" } })).status, 403);
+  assert.equal((await call("/api/portal/checklists/marks", { as: officer, method: "PUT", body: { member_id: 1, step_id: manual.id, state: "done" } })).status, 403);
+  assert.equal((await call(`/api/portal/checklists?member_id=1`, { as: officer })).status, 403);
+  const leavingStep = (await call("/api/portal/checklists")).data.steps.find((x) => x.kind === "leaving");
+  assert.equal((await call("/api/portal/checklists/marks", { method: "PUT", body: { member_id: officerId, step_id: leavingStep.id, state: "done" } })).status, 409);
+  const added = await call("/api/portal/checklists/steps", { method: "POST", body: { kind: "joining", title: `Step ${run}`, auto: "system:Notion" } });
+  assert.equal(added.status, 201, JSON.stringify(added.data));
+  assert.equal((await call("/api/portal/checklists/steps", { method: "POST", body: { kind: "joining", title: "x", auto: "rm -rf" } })).status, 400);
+  assert.equal((await call(`/api/portal/checklists/steps/${added.data.id}`, { method: "PATCH", body: { move: "up" } })).status, 200);
+  assert.equal((await call(`/api/portal/checklists/steps/${added.data.id}`, { method: "PATCH", body: { archived: true } })).status, 200);
+  assert.equal((await call(`/api/portal/checklists/steps/${added.data.id}`, { as: officer, method: "PATCH", body: { title: "x" } })).status, 403);
+  const after = (await call(`/api/portal/checklists?member_id=${officerId}`)).data.people[0].items;
+  assert.equal(after.find((i) => i.id === manual.id).how, "marked");
+  assert.ok(!after.some((i) => i.id === added.data.id), "a removed step leaves the list");
+});
+
 await step("offboarding returns open access and blocks sign-in", async () => {
   const r = await call(`/api/portal/members/${officerId}/offboard`, { method: "POST" });
+  assert.deepEqual(r.data.officeAccess.map((o) => o.key_number), ["K-12"], "office access held is listed to take back");
+  const row = (await call(`/api/portal/office?member_id=${officerId}`)).data.rows.find((x) => x.id === officeId);
+  assert.equal(row.status, "removing");
+  const leaving = (await call(`/api/portal/checklists?member_id=${officerId}`)).data.people[0];
+  assert.equal(leaving.kind, "leaving");
+  assert.equal(leaving.items.find((i) => i.auto === "office").state, "open", "the key still has to come back");
+  const fin = await call("/api/portal/checklists/finish", { method: "POST", body: { member_id: officerId } });
+  assert.ok(fin.data.marked > 0);
+  assert.ok((await call(`/api/portal/checklists?member_id=${officerId}`)).data.people[0].items.every((i) => i.state !== "open"));
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.deepEqual(r.data.openAccess.map((g) => g.system), ["DragonLink"]);
+  assert.deepEqual(r.data.openAccess.map((g) => g.system), ["DragonLink", "WhatsApp community"], "the WhatsApp group is on the list to take back");
   assert.equal((await call("/api/portal/me", { as: officer })).status, 403);
   assert.equal((await get(officerId, "photo", ADMIN)).status, 404);
   assert.equal((await get(officerId, "resume", ADMIN)).status, 404);
@@ -249,7 +352,7 @@ await step("the last admin can't be demoted or offboarded", async () => {
 await step("audit log records the changes", async () => {
   const r = await call("/api/portal/audit");
   const actions = new Set(r.data.entries.map((e) => `${e.entity}:${e.action}`));
-  for (const a of ["member:create", "access_grant:revoke", "request:redact", "report:submit", "member:offboard"]) assert.ok(actions.has(a), a);
+  for (const a of ["member:create", "access_grant:revoke", "request:redact", "report:submit", "member:offboard", "office_access:request", "office_access:active", "checklist:done", "checklist_step:create", "checklist:finish"]) assert.ok(actions.has(a), a);
 });
 
 await step("signed-out requests get 401 when dev sign-in is off", async () => {

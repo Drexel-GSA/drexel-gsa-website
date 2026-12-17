@@ -6,6 +6,8 @@ import { fromNow, needsAttention, withoutChair, type Attention, type Section } f
 import { Horizon, longDay } from "./horizon";
 import { Icon } from "./icons";
 import { Avatar, hue, Ring } from "./look";
+import type { PersonChecklist } from "./checklists";
+import type { OfficeRow } from "./office-rules";
 import { missingFrom } from "./profile-fields";
 import { RESOURCES } from "./resources";
 import { Button, Notice, useAction, useLoad } from "./ui";
@@ -16,7 +18,7 @@ const greeting = () => {
 };
 const pill = "inline-flex min-h-11 items-center gap-2 rounded-full bg-white/12 px-4 font-semibold text-white transition-colors hover:bg-white hover:text-drexel-navy";
 
-type Loaded = { deadlines: Deadline[]; members: Member[]; training: TrainingData; grants: Grant[]; newRequests: number };
+type Loaded = { deadlines: Deadline[]; members: Member[]; training: TrainingData; grants: Grant[]; newRequests: number; office: OfficeRow[]; checklists: PersonChecklist[] };
 
 export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; addDate: () => void }) {
   const admin = me.role === "admin";
@@ -24,14 +26,16 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
   const card = useRef<HTMLElement>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const data = useLoad<Loaded>(async () => {
-    const [deadlines, members, training, access, requests] = await Promise.all([
+    const [deadlines, members, training, access, requests, office, checklists] = await Promise.all([
       api<{ deadlines: Deadline[] }>("/deadlines"),
       api<{ members: Member[] }>("/members"),
       api<TrainingData>("/training"),
       admin ? api<{ grants: Grant[] }>("/access?open=1") : null,
       admin ? api<{ counts: Record<string, number> }>("/requests?status=open") : null,
+      admin ? api<{ rows: OfficeRow[] }>("/office") : null,
+      admin ? api<{ people: PersonChecklist[] }>("/checklists") : null,
     ]);
-    return { deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: requests?.counts.new ?? 0 };
+    return { deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: requests?.counts.new ?? 0, office: office?.rows ?? [], checklists: checklists?.people ?? [] };
   }, me.role);
   const d = data.data;
   const today = easternToday();
@@ -40,7 +44,7 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
   const mine = upcoming.find((x) => x.department === me.department);
   const focus = upcoming.find((x) => x.id === picked) ?? (admin ? upcoming[0] : (mine ?? upcoming[0]));
   const attention = admin && d
-    ? needsAttention({ today, departments: DEPARTMENTS, members: d.members, openGrants: d.grants, training: d.training, deadlines: d.deadlines, newRequests: d.newRequests })
+    ? needsAttention({ today, departments: DEPARTMENTS, members: d.members, openGrants: d.grants, training: d.training, deadlines: d.deadlines, newRequests: d.newRequests, office: d.office, checklists: d.checklists })
     : [];
   const headline = !d
     ? "Opening your board…"
@@ -163,6 +167,29 @@ function Evidence({ item, data }: { item: Attention; data: Loaded }) {
         {people.length > 6 && <span className="pl-1 font-semibold">+{people.length - 6}</span>}
       </div>
     );
+  }
+  if (item.kind === "checklists") {
+    const people = data.checklists.filter((c) => c.items.some((i) => i.state === "open"));
+    return (
+      <div className="flex items-center gap-1" aria-hidden="true">
+        {people.slice(0, 6).map((p) => <Avatar key={p.id} name={p.name} department={p.department} photo={photoUrl(p)} done={p.items.filter((i) => i.state !== "open").length / p.items.length} size={50} />)}
+        {people.length > 6 && <span className="pl-1 font-semibold">+{people.length - 6}</span>}
+      </div>
+    );
+  }
+  if (item.kind === "office") {
+    const ids = [...new Set(data.office.filter((r) => r.status === "requested" || r.status === "removing" || (r.status === "active" && !r.member_active)).map((r) => r.member_id))];
+    if (ids.length) {
+      return (
+        <div className="flex items-center gap-1" aria-hidden="true">
+          {ids.slice(0, 6).map((id) => {
+            const r = data.office.find((x) => x.member_id === id)!;
+            return <Avatar key={id} name={r.member_name} department={data.members.find((m) => m.id === id)?.department} photo={photoOf(id)} size={50} />;
+          })}
+        </div>
+      );
+    }
+    return <span aria-hidden="true" className={mark}><Icon name="unlocked" /></span>;
   }
   return <span aria-hidden="true" className={mark}><Icon name={item.kind === "requests" ? "receipt" : "calendar"} /></span>;
 }

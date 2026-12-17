@@ -44,6 +44,16 @@ test("a Notion row becomes a person", () => {
   assert.deepEqual(p.profile, { first_name: "Ana", last_name: "Sample", college: "School of Engineering / Robotics", level: "PhD", graduation: "Spring 2028", phone: "(215) 555-0123", coop: "Fall/Winter", dob: "1999-02-03", cuisine: "Thai, Italian", shirt: "M" });
 });
 
+test("long bios keep their paragraphs, and a cut is reported", () => {
+  const bio = (s: string) => toPerson(page({ "Short Bio": { type: "rich_text", rich_text: t(s) } }));
+  const real = `${"a".repeat(900)}  b \n\n\n${"c".repeat(900)}`;
+  assert.equal(bio(real).profile.bio, `${"a".repeat(900)} b\n\n${"c".repeat(900)}`);
+  assert.deepEqual(bio(real).notes, []);
+  const long = bio("d".repeat(2500));
+  assert.equal(long.profile.bio?.length, 2000);
+  assert.match(long.notes.join(), /end was left out/);
+});
+
 test("values that can't be read are reported, not guessed", () => {
   const p = toPerson(page({ Graduation: { type: "rich_text", rich_text: t("not sure") } }));
   assert.equal(p.profile.graduation, undefined);

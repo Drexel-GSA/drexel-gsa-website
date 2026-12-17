@@ -6,11 +6,14 @@ export const SHIRTS = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
 export const TERMS = ["Winter", "Spring", "Summer", "Fall"] as const;
 
 /** Everyone on the board sees these. */
-export const BOARD_FIELDS = ["first_name", "last_name", "college", "level", "graduation", "cuisine", "hobbies", "bio"] as const;
+export const BOARD_FIELDS = ["first_name", "last_name", "college", "level", "graduation", "cuisine", "hobbies", "bio", "fun_fact"] as const;
 /** Only the person and portal admins see these, and the resume. */
 export const PRIVATE_FIELDS = ["phone", "coop", "dob", "dietary", "shirt"] as const;
 /** Official details: only admins change these. People fill in everything else themselves. */
 export const ADMIN_FIELDS = ["first_name", "last_name", "graduation"] as const;
+
+/** Longest bio, in characters. Real board bios run to about 1,500. */
+export const BIO_MAX = 2000;
 
 export type ProfileField = (typeof BOARD_FIELDS)[number] | (typeof PRIVATE_FIELDS)[number];
 export type Profile = Record<ProfileField, string | null>;
@@ -34,6 +37,7 @@ export const LABELS: Record<ProfileField | "name" | "department" | "title" | "em
   shirt: "Shirt size",
   hobbies: "Hobbies",
   bio: "Short bio",
+  fun_fact: "Fun fact",
 };
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];

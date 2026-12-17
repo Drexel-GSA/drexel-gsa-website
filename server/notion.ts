@@ -3,7 +3,7 @@
  * Needs NOTION_TOKEN (a read-only Notion connection shared with that one database) and NOTION_TEAM_SOURCE
  * (its data source id). Set both with `npm run notion:key`.
  */
-import { COOP, LABELS, LEVELS, readGraduation, SHIRTS, type Profile, type ProfileField } from "../web/components/portal/profile-fields.ts";
+import { BIO_MAX, COOP, LABELS, LEVELS, readGraduation, SHIRTS, type Profile, type ProfileField } from "../web/components/portal/profile-fields.ts";
 import { HttpError } from "./http.ts";
 import type { FileKind } from "./profile.ts";
 import type { D1Database, Env, Member } from "./types.ts";
@@ -99,6 +99,13 @@ function text(p: Prop | undefined): string | null {
   return s?.replace(/\s+/g, " ").trim() || null;
 }
 
+/** Keeps paragraph breaks, which text() folds into spaces. */
+function paragraphs(p: Prop | undefined): string | null {
+  if (p?.type !== "rich_text") return text(p);
+  const s = p.rich_text.map((t) => t.plain_text).join("").replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n");
+  return s.trim() || null;
+}
+
 const phone = (s: string) => {
   const d = s.replace(/\D/g, "");
   const us = d.length === 11 && d[0] === "1" ? d.slice(1) : d;
@@ -114,7 +121,7 @@ export function toPerson(page: NotionPage): Person {
   };
   const notes: string[] = [];
   const profile: Partial<Profile> = {};
-  const set = (f: ProfileField, raw: string | null, value: string | null, max = 1000) => {
+  const set = (f: ProfileField, raw: string | null, value: string | null, max = 300) => {
     if (raw && !value) notes.push(`${LABELS[f]} “${raw.slice(0, 40)}” couldn't be read. Add it by hand.`);
     if (value) profile[f] = value.slice(0, max);
   };
@@ -126,7 +133,9 @@ export function toPerson(page: NotionPage): Person {
   plain("dietary", "Dietary Restrictions", 300);
   plain("cuisine", "Fav Cuisine", 120);
   plain("hobbies", "Fav hobby", 300);
-  plain("bio", "Short Bio", 1000);
+  const bio = paragraphs(page.properties["Short Bio"]);
+  set("bio", bio, bio, BIO_MAX);
+  if (bio && bio.length > BIO_MAX) notes.push(`The bio is over ${BIO_MAX.toLocaleString("en-US")} characters, so the end was left out.`);
   const level = get("Level");
   set("level", level, pick(LEVELS, level));
   const graduation = get("Graduation");
@@ -195,7 +204,7 @@ export function plan(person: Person, known: Known[]): Plan {
 const FILE_HOSTS = /(^|\.)(amazonaws\.com|notion\.so|notion\.com|notion-static\.com|notionusercontent\.com)$/;
 
 /** Downloads a headshot or resume stored in Notion. Files that are only linked from other websites are refused. */
-export async function fetchNotionFile(env: Env, page: NotionPage, kind: FileKind, fetcher: typeof fetch = fetch) {
+export async function fetchNotionFile(env: Env, page: NotionPage, kind: Exclude<FileKind, "fun">, fetcher: typeof fetch = fetch) {
   const p = page.properties[kind === "photo" ? "Headshot" : "Resume"];
   const f = p?.type === "files" ? p.files[0] : undefined;
   const url = f?.file?.url ?? f?.external?.url;

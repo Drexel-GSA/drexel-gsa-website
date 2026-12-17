@@ -1,9 +1,10 @@
 /** Pure logic behind the portal home page: what needs attention, and search. No network or React here. */
+import { officeToDo, type OfficeRow } from "./office-rules.ts";
 import { missingFrom } from "./profile-fields.ts";
 import type { Deadline, Grant, Member, TrainingData } from "./api";
 
-export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "manage" | "requests" | "reports";
-export type Attention = { kind: "chairs" | "access" | "profiles" | "overdue" | "training" | "requests"; title: string; detail: string; action: string; section: Section };
+export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "manage" | "office" | "checklists" | "advisors" | "send" | "requests" | "reports";
+export type Attention = { kind: "chairs" | "access" | "office" | "checklists" | "profiles" | "overdue" | "training" | "requests"; title: string; detail: string; action: string; section: Section };
 export type Hit = { kind: string; title: string; detail: string; section: Section; href?: string };
 export type Resource = { title: string; detail: string; href?: string; section?: Section };
 
@@ -22,6 +23,8 @@ export function needsAttention(input: {
   training: Pick<TrainingData, "modules" | "matrix">;
   deadlines: Pick<Deadline, "title" | "due_on">[];
   newRequests: number;
+  office?: Pick<OfficeRow, "status" | "member_active" | "review_on">[];
+  checklists?: { kind: "joining" | "leaving"; items: { state: string }[] }[];
 }): Attention[] {
   const items: Attention[] = [];
   const active = input.members.filter((m) => m.active);
@@ -36,6 +39,25 @@ export function needsAttention(input: {
   if (formerIds.size) {
     const systems = [...new Set(former.map((g) => g.system))].sort();
     items.push({ kind: "access", title: `${count(formerIds.size, "former member", "former members")} may still have access`, detail: `Confirm it is closed: ${list(systems)}.`, action: "Check access", section: "team" });
+  }
+
+  const office = officeToDo(input.office ?? [], input.today);
+  if (office.waiting || office.toRemove || office.review) {
+    // The most urgent part is the title; the rest goes underneath.
+    const [first, ...rest] = [
+      office.toRemove && [`${count(office.toRemove, "card or key", "cards or keys")} to take back`, `${count(office.toRemove, "card or key", "cards or keys")} to take back`],
+      office.waiting && [`${count(office.waiting, "person is", "people are")} waiting for office access`, count(office.waiting, "request is waiting", "requests are waiting")],
+      office.review && [`${count(office.review, "office access review is", "office access reviews are")} past due`, `${count(office.review, "review is", "reviews are")} past due`],
+    ].filter((p): p is string[] => Boolean(p));
+    const detail = rest.length ? `Also ${list(rest.map((p) => p[1]))}.` : office.toRemove ? "Ask Drexel to switch it off, or collect the key." : office.waiting ? "Ask Drexel for it, then mark it given." : "Check they still need it, or take it back.";
+    items.push({ kind: "office", title: first[0], detail, action: "Open office access", section: "office" });
+  }
+
+  const behindOn = (k: "joining" | "leaving") => (input.checklists ?? []).filter((c) => c.kind === k && c.items.some((i) => i.state === "open")).length;
+  const [joining, leaving] = [behindOn("joining"), behindOn("leaving")];
+  if (joining || leaving) {
+    const parts = [joining && count(joining, "person is still joining", "people are still joining"), leaving && `${count(leaving, "person who left has", "people who left have")} steps left`].filter((p): p is string => Boolean(p));
+    items.push({ kind: "checklists", title: parts[0].replace(/^./, (c) => c.toUpperCase()), detail: parts[1] ? `And ${parts[1]}.` : leaving ? "Access to close and handover notes to collect." : "Steps on their joining checklist are still open.", action: "Open checklists", section: "checklists" });
   }
 
   const unfinished = active.filter((m) => missingFrom(m).length);

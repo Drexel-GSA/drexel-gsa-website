@@ -1,14 +1,14 @@
 /** Board member profiles: reading, checking and saving them, plus headshots and resumes. */
-import { ADMIN_FIELDS, BOARD_FIELDS, COOP, LABELS, LEVELS, PROFILE_FIELDS, readGraduation, SHIRTS, type Profile, type ProfileField } from "../web/components/portal/profile-fields.ts";
+import { ADMIN_FIELDS, BIO_MAX, BOARD_FIELDS, COOP, LABELS, LEVELS, PROFILE_FIELDS, readGraduation, SHIRTS, type Profile, type ProfileField } from "../web/components/portal/profile-fields.ts";
 import { HttpError } from "./http.ts";
 import type { D1Database, D1PreparedStatement, Member } from "./types.ts";
 import { date, oneOf, str } from "./validate.ts";
 
 /** D1 refuses rows over 2 MB. The browser shrinks photos before sending them. */
 export const MAX_FILE = 1_900_000;
-export type FileKind = "photo" | "resume";
+export type FileKind = "photo" | "resume" | "fun";
 
-const MAX: Partial<Record<ProfileField, number>> = { first_name: 60, last_name: 60, college: 200, cuisine: 120, hobbies: 300, dietary: 300, bio: 1000 };
+const MAX: Partial<Record<ProfileField, number>> = { first_name: 60, last_name: 60, college: 200, cuisine: 120, hobbies: 300, dietary: 300, bio: BIO_MAX, fun_fact: 300 };
 
 /** Checks the profile fields present in a request. Fields that aren't sent stay as they are. */
 export function readProfile(body: Record<string, unknown>, opts: { admin: boolean; today?: string }): Partial<Profile> {
