@@ -2,7 +2,7 @@ import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
 import { int, str } from "../../../../server/validate.ts";
 
-/** Systems GSA officers get access to (from the board's transition tracker and systems assessment). */
+/** Systems GSA officers get access to (from the board's transition tracker and systems assessment). Rooms are on the Office access page. */
 export const SYSTEMS = [
   "DragonLink",
   "Microsoft Teams",
@@ -16,14 +16,15 @@ export const SYSTEMS = [
   "LinkedIn",
   "WhatsApp community",
   "SORC credit card",
-  "GSA Lounge / room access",
   "Other",
 ] as const;
 
-/** GET /api/portal/access?member_id=&open=1 : the access register. */
-export const onRequestGet = portal(async ({ env, request }) => {
+/** GET /api/portal/access?member_id=&open=1 : the access register. Admins see everyone's; other members only their own. */
+export const onRequestGet = portal(async ({ env, request, data }) => {
   const url = new URL(request.url);
-  const memberId = url.searchParams.get("member_id");
+  const asked = url.searchParams.get("member_id");
+  if (data.member.role !== "admin" && asked && asked !== String(data.member.id)) throw new HttpError(403, "You can only see your own access.");
+  const memberId = data.member.role === "admin" ? asked : String(data.member.id);
   const openOnly = url.searchParams.get("open") === "1";
   const where: string[] = [];
   const binds: unknown[] = [];
