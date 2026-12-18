@@ -11,6 +11,7 @@ import { Departments } from "./departments";
 import { Home } from "./home";
 import type { Section } from "./home-data";
 import { Icon, type IconName } from "./icons";
+import { Bell, useNotifications, WaitingCard } from "./notifications";
 import { Avatar } from "./look";
 import { Audit } from "./access";
 import { People } from "./people";
@@ -45,6 +46,7 @@ export function PortalApp() {
   const [preview, setPreview] = useState(false);
   const [searching, setSearching] = useState(false);
   const more = useRef<HTMLDialogElement>(null);
+  const notes = useNotifications();
 
   useEffect(() => {
     api<{ member: Me; signedInVia: string }>("/me")
@@ -167,15 +169,19 @@ export function PortalApp() {
             <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setPreview(false)}>Back to my view</button>
           </p>
         )}
-        <header className={`px-5 pt-4 sm:px-8 lg:px-10 lg:pt-6 ${current === "home" ? "bg-drexel-navy text-white" : "text-drexel-navy"}`}>
+        <header className={`flex items-center gap-3 px-5 pt-4 sm:px-8 lg:px-10 lg:pt-6 ${current === "home" ? "bg-drexel-navy text-white" : "text-drexel-navy"}`}>
           <button type="button" onClick={() => setSearching(true)} className={`flex min-h-12 w-full max-w-xl items-center gap-3 rounded-full px-5 text-left transition-colors ${current === "home" ? "bg-white/12 text-slate-100 hover:bg-white/20" : "bg-[#e9eff6] text-slate-700 hover:bg-[#dbe5f0]"}`}>
             <Icon name="search" />
             <span className="flex-1 truncate">Search guides, people, dates</span>
             <kbd className="hidden font-sans text-sm sm:block">Ctrl K</kbd>
           </button>
+          <div className="ml-auto"><Bell data={notes.data} reload={notes.reload} go={go} dark={current === "home"} /></div>
         </header>
         {current === "home" ? (
-          <Home key={view.role} me={view} go={go} addDate={addDate} />
+          <>
+            {!preview && <WaitingCard waiting={notes.data?.waiting ?? []} go={go} />}
+            <Home key={view.role} me={view} go={go} addDate={addDate} />
+          </>
         ) : (
           <div className="px-5 py-8 sm:px-8 lg:px-10">
             <h1 className="mb-7 text-[clamp(2.25rem,1.6rem+2vw,3.25rem)] font-semibold tracking-[-0.03em]! text-drexel-navy">{title}</h1>

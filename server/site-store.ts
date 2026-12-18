@@ -2,6 +2,7 @@
 import { audit } from "./guard.ts";
 import { HttpError } from "./http.ts";
 import { canEditOwned, canPublish, draftId, publishedId, type SanityConfig, sanityMutate, sanityQuery } from "./sanity.ts";
+import { notifyEmail } from "./notify.ts";
 import { requiredProblems, sectionOf, type TypeSpec } from "./content-types.ts";
 import { applyFields, eventProblems } from "./site.ts";
 import type { D1Database, Member } from "./types.ts";
@@ -112,7 +113,10 @@ export async function publish(c: SanityConfig, db: D1Database, member: Member, p
   delete live._createdAt;
   delete live._updatedAt;
   await sanityMutate(c, [{ createOrReplace: live }, { delete: { id: draft._id } }]);
+  const asked = await db.prepare("SELECT requested_by FROM site_reviews WHERE doc_id = ?1 AND resolved_at IS NULL").bind(live._id).all<{ requested_by: string }>();
+  const label = String(draft[section.titleField] ?? section.label);
   await db.batch([
+    ...asked.results.map((r) => notifyEmail(db, r.requested_by, member.email, { kind: "published", title: `Published: ${label}`, body: `${member.name} put it live on the website.`, section: "website" })),
     db.prepare("UPDATE site_reviews SET resolved_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), resolved_by = ?1, outcome = 'published' WHERE doc_id = ?2 AND resolved_at IS NULL").bind(member.email, live._id),
     audit(db, member.email, "publish", `site:${draft._type}`, null, { id: live._id, title: draft.title ?? draft.academicYear ?? null }),
   ]);
@@ -121,7 +125,9 @@ export async function publish(c: SanityConfig, db: D1Database, member: Member, p
 export async function discard(c: SanityConfig, db: D1Database, member: Member, pair: Pair) {
   if (!pair.draft) return;
   await sanityMutate(c, [{ delete: { id: pair.draft._id } }]);
+  const asked = await db.prepare("SELECT requested_by FROM site_reviews WHERE doc_id = ?1 AND resolved_at IS NULL").bind(publishedId(pair.draft._id)).all<{ requested_by: string }>();
   await db.batch([
+    ...asked.results.map((r) => notifyEmail(db, r.requested_by, member.email, { kind: "discarded", title: `Draft discarded: ${String(pair.draft!.title ?? pair.draft!.academicYear ?? "website change")}`, body: `${member.name} threw away the unpublished changes. The live version is unchanged.`, section: "website" })),
     db.prepare("UPDATE site_reviews SET resolved_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), resolved_by = ?1, outcome = 'discarded' WHERE doc_id = ?2 AND resolved_at IS NULL").bind(member.email, publishedId(pair.draft._id)),
     audit(db, member.email, "discard_draft", `site:${pair.draft._type}`, null, { id: publishedId(pair.draft._id) }),
   ]);

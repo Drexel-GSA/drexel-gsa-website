@@ -4,6 +4,7 @@ import { HttpError, json, portal, readJson } from "../../../../../../server/http
 import { sanityConfig } from "../../../../../../server/sanity.ts";
 import { loadInSection, sectionFrom } from "../../../../../../server/site-docs.ts";
 import { mayEdit, ownerOf } from "../../../../../../server/site-store.ts";
+import { notifyPublishers } from "../../../../../../server/notify.ts";
 import { str } from "../../../../../../server/validate.ts";
 
 export const onRequestPost = portal(async ({ env, request, params, data }) => {
@@ -17,6 +18,7 @@ export const onRequestPost = portal(async ({ env, request, params, data }) => {
   await env.DB.batch([
     env.DB.prepare("INSERT INTO site_reviews (doc_id, doc_type, title, note, requested_by) VALUES (?1, ?2, ?3, ?4, ?5)").bind(id, t.id, String(pair.draft[t.titleField] ?? t.label), note, data.member.email),
     audit(env.DB, data.member.email, "request_review", `site:${t.type}`, null, { id }),
+    notifyPublishers(env.DB, t.publish === "admins", data.member.email, { kind: "review", title: `Review requested: ${String(pair.draft[t.titleField] ?? t.label)}`, body: `${data.member.name} asked to publish a change in ${t.label}.${note ? ` Note: ${note}` : ""}`, section: "website" }),
   ]);
   return json({ ok: true }, 201);
 });

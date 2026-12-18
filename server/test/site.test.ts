@@ -115,7 +115,7 @@ function fakeSanity(docs: Record<string, Record<string, unknown>>) {
   return { c: sanityConfig({ SANITY_PROJECT_ID: "zqv1zro7", SANITY_WRITE_TOKEN: "tok" }, fetcher), sent };
 }
 
-const db = { prepare: () => ({ bind: () => ({}) }), batch: async () => [] } as never;
+const db = { prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }), first: async () => null, run: async () => ({}) }) }), batch: async () => [] } as never;
 
 test("saving creates a draft from the live version, or patches the existing draft with its revision", async () => {
   const live = { _id: "ev1abc", _type: "event", _rev: "r1", title: "Old", summary: "S", body: [{ x: 1 }] };

@@ -158,7 +158,7 @@ function EventPanel({ o, me, data, onClose, onChange }: { o: Occ; me: Me; data: 
   const act = useAction();
   const [task, setTask] = useState({ title: "", due_on: "", owner: "" });
   const amLead = leads.some((l) => l.member_id === me.id);
-  const setLead = (memberId: number, lead: boolean) => act.run(() => api("/calendar/leads", { method: "POST", body: { event_id: o.event_id, member_id: memberId, lead } }), onChange);
+  const setLead = (memberId: number, lead: boolean) => act.run(() => api("/calendar/leads", { method: "POST", body: { event_id: o.event_id, member_id: memberId, lead, title: o.title } }), onChange);
   return (
     <Sheet label={o.title} onClose={onClose}>
       <div className="mx-auto max-w-2xl space-y-6 p-6 sm:p-10">

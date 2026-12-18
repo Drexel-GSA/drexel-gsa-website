@@ -14,7 +14,7 @@ type FieldSpec = {
 type Section = { id: string; label: string; one: string; singleton?: string; titleField: string; edit: string; publish: string; twoAdmins?: boolean; fields: FieldSpec[]; mayEdit: boolean; mayPublish: boolean };
 type Types = { projectId: string; dataset: string; sections: Section[] };
 type Row = { id: string; title: string; when: string | null; status: string | null; dates: number; live: boolean; draft: boolean; owner: string | null; inReview: boolean; canEdit: boolean };
-type DocView = { id: string; rev: string | null; hasDraft: boolean; isLive: boolean; inReview: boolean; owner: string | null; canEdit: boolean; canPublish: boolean; problems: string[]; slug: string | null; values: Record<string, unknown> };
+type DocView = { id: string; rev: string | null; hasDraft: boolean; isLive: boolean; inReview: boolean; reviewId: number | null; reviewNote: string | null; owner: string | null; canEdit: boolean; canPublish: boolean; problems: string[]; slug: string | null; values: Record<string, unknown> };
 type Review = { id: number; doc_id: string; section: string; title: string; note: string | null; requested_by: string | null };
 type Ctx = { projectId: string; dataset: string; section: Section; disabled: boolean };
 
@@ -158,6 +158,10 @@ function DocEditor({ s, id, types, onClose, onCreated, inline }: { s: Section; i
     });
     const publish = () => act.run(() => api(`/site/docs/${id}/publish?${q(s)}`, { method: "POST", body: { rev: view?.rev } }), () => { setMsg("Published. The website updates in a few minutes."); loaded.reload(); });
     const review = () => act.run(() => api(`/site/docs/${id}/review?${q(s)}`, { method: "POST", body: {} }), () => setMsg("Sent for review."));
+    const sendBack = () => {
+      const note = window.prompt("What should they change? (they'll get this note)");
+      if (note?.trim()) act.run(() => api("/site/reviews", { method: "PATCH", body: { id: view?.reviewId, note: note.trim() } }), () => { setMsg("Sent back with your note."); loaded.reload(); });
+    };
     const discard = () => window.confirm("Throw away the unpublished changes? The live version stays.") && act.run(() => api(`/site/docs/${id}?${q(s)}`, { method: "DELETE" }), () => { setValues(null); loaded.reload(); setMsg("Draft discarded."); });
     const title = String(vals[s.titleField] ?? "") || (isNew ? `New ${s.one}` : s.label);
     return (
@@ -165,6 +169,7 @@ function DocEditor({ s, id, types, onClose, onCreated, inline }: { s: Section; i
         <header>
           <p className="text-sm font-semibold text-slate-600">{isNew ? `New ${s.one}` : [view?.isLive ? "Live on the website" : "Not on the website yet", view?.hasDraft ? "has unpublished changes" : null, view?.inReview ? "waiting for review" : null, view?.owner].filter(Boolean).join(" · ")}</p>
           <h2 className="mt-1 text-3xl font-semibold text-drexel-navy">{title}</h2>
+          {view?.inReview && view.reviewNote && <p className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-sky-950">Note from the requester: {view.reviewNote}</p>}
           {!editable && <div className="mt-3"><Notice>You can look but not change this. {s.edit === "admins" ? "Only admins edit it." : s.edit === "publishers" ? "Communications and admins edit it." : "Ask its department or Communications."}</Notice></div>}
           {s.twoAdmins && <p className="mt-2 text-sm text-slate-600">Changes here need a second admin to publish.</p>}
         </header>
@@ -181,6 +186,7 @@ function DocEditor({ s, id, types, onClose, onCreated, inline }: { s: Section; i
           {!isNew && view?.hasDraft && !dirty && (view.canPublish
             ? <Button disabled={act.busy || !!view.problems.length} onClick={publish}>Publish to website</Button>
             : editable && !view.inReview && <Button variant="quiet" disabled={act.busy} onClick={review}>Ask to publish</Button>)}
+          {!isNew && view?.inReview && view.canPublish && view.reviewId && <Button variant="quiet" disabled={act.busy} onClick={sendBack}>Send back with a note</Button>}
           {!isNew && view?.hasDraft && editable && <Button variant="danger" disabled={act.busy} onClick={discard}>Discard draft</Button>}
           {view?.isLive && view.slug && <a className="inline-flex min-h-11 items-center gap-1.5 px-2 font-semibold text-drexel-blue underline" href={`/events/${view.slug}/`} target="_blank" rel="noopener">See it live <Icon name="out" className="size-4" /></a>}
         </div>

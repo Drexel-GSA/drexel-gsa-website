@@ -23,13 +23,15 @@ export async function loadInSection(c: SanityConfig, t: TypeSpec, rawId: unknown
 export async function view(db: D1Database, member: Member, t: TypeSpec, id: string, pair: Pair) {
   const doc = current(pair);
   const owner = t.edit === "owner" ? await ownerOf(db, id) : null;
-  const review = await db.prepare("SELECT id FROM site_reviews WHERE doc_id = ?1 AND resolved_at IS NULL").bind(publishedId(id)).first();
+  const review = await db.prepare("SELECT id, note FROM site_reviews WHERE doc_id = ?1 AND resolved_at IS NULL").bind(publishedId(id)).first<{ id: number; note: string | null }>();
   return {
     id: publishedId(id),
     rev: doc?._rev ?? null,
     hasDraft: !!pair.draft,
     isLive: !!pair.published,
     inReview: !!review,
+    reviewId: review?.id ?? null,
+    reviewNote: review?.note ?? null,
     owner,
     canEdit: mayEdit(member, t, owner),
     canPublish: mayPublish(member, t),
