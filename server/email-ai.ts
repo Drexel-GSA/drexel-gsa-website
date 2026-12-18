@@ -67,9 +67,17 @@ export function parseAiEmail(reply: unknown, current: Email, instruction: string
       return null;
     }
   }
+  if (typeof obj === "string") return parseAiEmail(obj, current, instruction);
   if (!obj || typeof obj !== "object") return null;
   const root = obj as Record<string, unknown>;
-  const e = (root.email && typeof root.email === "object" ? root.email : root) as Record<string, unknown>;
+  let e = (root.email && typeof root.email === "object" ? root.email : root) as Record<string, unknown>;
+  if (typeof root.email === "string") {
+    try {
+      e = JSON.parse(root.email) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  }
   if (!Array.isArray(e.blocks)) return null;
 
   const known = knownLinks(current, instruction);
@@ -82,7 +90,8 @@ export function parseAiEmail(reply: unknown, current: Email, instruction: string
   for (const raw of e.blocks.slice(0, 40)) {
     if (!raw || typeof raw !== "object") continue;
     const r = raw as Record<string, unknown>;
-    switch (r.kind) {
+    const kind = String(r.kind ?? r.type ?? "").toLowerCase().trim();
+    switch (kind) {
       case "title":
         blocks.push({ id: id(r.id), kind: "title", text: str(r.text, 120) });
         break;
@@ -127,3 +136,40 @@ export function readEmail(v: unknown): Email | null {
   if (json.length > 60_000) return null;
   return { subject: str(e.subject, 150), heading: str(e.heading, 120), blocks: e.blocks as Block[] };
 }
+
+/** JSON schema the model must follow (Workers AI JSON mode). */
+export const EMAIL_SCHEMA = {
+  type: "object",
+  properties: {
+    note: { type: "string" },
+    email: {
+      type: "object",
+      properties: {
+        subject: { type: "string" },
+        heading: { type: "string" },
+        blocks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              kind: { type: "string", enum: ["title", "text", "details", "image", "button", "divider"] },
+              text: { type: "string" },
+              heading: { type: "string" },
+              icon: { type: "string" },
+              body: { type: "string" },
+              rows: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] } },
+              url: { type: "string" },
+              alt: { type: "string" },
+              width: { type: "number" },
+              label: { type: "string" },
+            },
+            required: ["kind"],
+          },
+        },
+      },
+      required: ["subject", "heading", "blocks"],
+    },
+  },
+  required: ["email"],
+};

@@ -75,3 +75,9 @@ test("AI replies are checked: no made-up links or pictures", () => {
   assert.equal(b2.kind === "button" && b2.url, "mailto:dsogsa@drexel.edu");
   assert.equal(parseAiEmail("no json here", current, "x"), null);
 });
+
+test("AI replies as objects, with type instead of kind, still work", () => {
+  const cur: Email = { subject: "a", heading: "b", blocks: [] };
+  const r = parseAiEmail({ email: { subject: "S", heading: "H", blocks: [{ type: "Title", text: "Hi" }] } }, cur, "");
+  assert.equal(r?.email.blocks[0].kind, "title");
+});

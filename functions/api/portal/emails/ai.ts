@@ -5,7 +5,7 @@
  */
 import { audit, clientKey, overLimit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson } from "../../../../server/http.ts";
-import { DEFAULT_EMAIL_MODEL, MAX_INSTRUCTION, parseAiEmail, readEmail, systemPrompt } from "../../../../server/email-ai.ts";
+import { DEFAULT_EMAIL_MODEL, EMAIL_SCHEMA, MAX_INSTRUCTION, parseAiEmail, readEmail, systemPrompt } from "../../../../server/email-ai.ts";
 
 export const onRequestPost = portal(async ({ env, request, data }) => {
   if (!env.AI) throw new HttpError(503, "AI isn't switched on for the portal yet (Workers AI binding \"AI\").");
@@ -18,23 +18,27 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
   const instruction = typeof body.instruction === "string" ? body.instruction.trim().slice(0, MAX_INSTRUCTION) : "";
   if (!instruction) throw new HttpError(400, "Tell the AI what to change, or paste the details.");
 
-  let reply: unknown;
-  try {
-    const out = (await env.AI.run(env.EMAIL_AI_MODEL?.trim() || DEFAULT_EMAIL_MODEL, {
-      messages: [
-        { role: "system", content: systemPrompt() },
-        { role: "user", content: `Current email:\n${JSON.stringify(email)}\n\nRequest:\n${instruction}` },
-      ],
-      max_tokens: 3000,
-      temperature: 0.2,
-      response_format: { type: "json_object" },
-    })) as { response?: unknown };
-    reply = out?.response;
-  } catch {
-    throw new HttpError(503, "The AI is busy right now. Try again in a minute.");
+  const messages = [
+    { role: "system", content: systemPrompt() },
+    { role: "user", content: `Current email:\n${JSON.stringify(email)}\n\nRequest:\n${instruction}` },
+  ];
+  const model = env.EMAIL_AI_MODEL?.trim() || DEFAULT_EMAIL_MODEL;
+  const ai = env.AI;
+  // First try with a fixed JSON shape; if that answer can't be used, try once more as plain text.
+  const attempts = [{ response_format: { type: "json_schema", json_schema: EMAIL_SCHEMA } }, {}];
+  let result: ReturnType<typeof parseAiEmail> = null;
+  let busy = 0;
+  for (const extra of attempts) {
+    try {
+      const out = (await ai.run(model, { messages, max_tokens: 4000, temperature: 0.2, ...extra })) as { response?: unknown };
+      result = parseAiEmail(out?.response, email, instruction);
+      if (result) break;
+    } catch {
+      busy++;
+    }
   }
-  const result = parseAiEmail(reply, email, instruction);
-  if (!result) throw new HttpError(502, "The AI's answer couldn't be used. Try rewording your request.");
+  if (!result && busy === attempts.length) throw new HttpError(503, "The AI is busy right now. Try again in a minute.");
+  if (!result) throw new HttpError(502, "The AI's answer couldn't be used. Try a shorter request, or split it into two.");
   await audit(env.DB, data.member.email, "email_ai", "email", null, { chars: instruction.length, blocks: result.email.blocks.length }).run();
   return json(result);
 });
