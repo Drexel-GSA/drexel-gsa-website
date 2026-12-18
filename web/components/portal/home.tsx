@@ -80,9 +80,11 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
               <h2 className="mt-2 text-[1.65rem] font-semibold text-drexel-navy-dark!">{focus.title}</h2>
               <p className="mt-2">{[focus.department ?? "Whole board", focus.notes].filter(Boolean).join(". ")}</p>
               <div className="mt-auto flex flex-wrap gap-2 pt-5">
-                <button type="button" disabled={act.busy} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-drexel-navy-dark px-4 font-semibold text-white hover:bg-drexel-blue disabled:opacity-60" onClick={() => act.run(() => api(`/deadlines/${focus.id}`, { method: "PATCH", body: { done: true } }), () => (setPicked(null), data.reload()))}>
-                  <Icon name="check" />Mark done
-                </button>
+                {focus.can !== false && (
+                  <button type="button" disabled={act.busy} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-drexel-navy-dark px-4 font-semibold text-white hover:bg-drexel-blue disabled:opacity-60" onClick={() => act.run(() => api(`/deadlines/${focus.id}`, { method: "PATCH", body: { done: true } }), () => (setPicked(null), data.reload()))}>
+                    <Icon name="check" />Mark done
+                  </button>
+                )}
                 <button type="button" className="inline-flex min-h-11 items-center rounded-full px-4 font-semibold hover:bg-black/10" onClick={() => go("calendar")}>Open calendar</button>
               </div>
               {act.error && <p role="alert" className="mt-3 font-semibold">{act.error}</p>}

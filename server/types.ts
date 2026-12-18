@@ -49,6 +49,8 @@ export interface Env {
   /** Team import from Notion (server/notion.ts). Both are needed; the key only needs to read. */
   NOTION_TOKEN?: string;
   NOTION_TEAM_SOURCE?: string;
+  /** Data source id of the Board calendar database in Notion (two-way sync). */
+  NOTION_CALENDAR_SOURCE?: string;
   /** Tests only: a stand-in for https://api.notion.com. */
   NOTION_API_URL?: string;
   /** Cloudflare Turnstile secret for the public request form. */

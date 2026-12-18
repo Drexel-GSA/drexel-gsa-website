@@ -167,21 +167,51 @@ await step("training: complete, see in admin matrix, undo", async () => {
   assert.equal((await call("/api/portal/training/sorc-card/complete", { as: officer, method: "DELETE" })).status, 200);
 });
 
-await step("deadlines: add, complete, only creator or admin deletes", async () => {
-  const d = await call("/api/portal/deadlines", { as: officer, method: "POST", body: { title: `Return SORC card ${run}`, category: "finance", due_on: future, department: "Finance" } });
+await step("calendar: levels decide who changes what; events have times and stages", async () => {
+  const dept = `Dept ${run}`;
+  // A department with no level set manages its own dates, and only those.
+  assert.equal((await call("/api/portal/deadlines", { as: officer, method: "POST", body: { title: "Not mine", category: "finance", due_on: future, department: "Finance" } })).status, 403);
+  assert.equal((await call("/api/portal/deadlines", { as: officer, method: "POST", body: { title: "Whole board", category: "other", due_on: future } })).status, 403);
+  const d = await call("/api/portal/deadlines", { as: officer, method: "POST", body: { title: `Return SORC card ${run}`, category: "finance", due_on: future, department: dept } });
   assert.equal(d.status, 201, JSON.stringify(d.data));
   deadlineId = d.data.deadline.id;
-  assert.equal(d.data.deadline.department, "Finance");
+  assert.equal(d.data.deadline.kind, "deadline");
   assert.equal((await call("/api/portal/deadlines", { method: "POST", body: { title: "x", category: "money", due_on: future } })).status, 400);
+  const ev = await call("/api/portal/deadlines", { as: officer, method: "POST", body: { title: `Grad chill ${run}`, kind: "event", category: "events", due_on: future, start_time: "17:00", end_time: "19:30", location: "GSA lounge", department: dept } });
+  assert.equal(ev.status, 201, JSON.stringify(ev.data));
+  assert.deepEqual([ev.data.deadline.stage, ev.data.deadline.start_time, ev.data.deadline.location], ["planning", "17:00", "GSA lounge"]);
+  assert.equal((await call(`/api/portal/deadlines/${ev.data.deadline.id}`, { as: officer, method: "PATCH", body: { department: "Finance" } })).status, 403, "can't move it out of your department");
+  const staged = await call(`/api/portal/deadlines/${ev.data.deadline.id}`, { as: officer, method: "PATCH", body: { stage: "done" } });
+  assert.ok(staged.data.deadline.done_at, "the Done stage marks it done");
   const done = await call(`/api/portal/deadlines/${deadlineId}`, { as: officer, method: "PATCH", body: { done: true } });
   assert.ok(done.data.deadline.done_at);
-  assert.equal(done.data.deadline.department, "Finance"); // untouched fields keep their value
+  assert.equal(done.data.deadline.department, dept); // untouched fields keep their value
   const open = await call("/api/portal/deadlines");
-  assert.ok(!open.data.deadlines.some((x) => x.id === deadlineId));
+  assert.ok(!open.data.deadlines.some((x) => x.id === deadlineId), "Home sees only what's ahead");
+  const every = await call("/api/portal/deadlines?all=1", { as: officer });
+  assert.equal(every.data.level, "own");
+  assert.equal(every.data.deadlines.find((x) => x.id === deadlineId).can, true);
+
+  // Someone with no department can look but not change.
   const other = `other-${run}@drexel.edu`;
   await call("/api/portal/members", { method: "POST", body: { email: other, name: "Other" } });
   assert.equal((await call(`/api/portal/deadlines/${deadlineId}`, { as: other, method: "DELETE" })).status, 403);
-  assert.equal((await call(`/api/portal/deadlines/${deadlineId}`, { as: officer, method: "DELETE" })).status, 200);
+  assert.equal((await call("/api/portal/deadlines?all=1", { as: other })).data.deadlines.find((x) => x.id === deadlineId).can, false);
+
+  // Admins set levels in Manage -> Calendar control.
+  assert.equal((await call("/api/portal/calendar/levels", { as: officer })).status, 403);
+  assert.equal((await call("/api/portal/calendar/levels", { as: officer, method: "PUT", body: { department: dept, level: "all" } })).status, 403);
+  assert.equal((await call("/api/portal/calendar/levels", { method: "PUT", body: { department: dept, level: "everything" } })).status, 400);
+  assert.equal((await call("/api/portal/calendar/levels", { method: "PUT", body: { department: dept, level: "view" } })).status, 200);
+  assert.equal((await call(`/api/portal/deadlines/${deadlineId}`, { as: officer, method: "PATCH", body: { title: "x" } })).status, 403, "view only now");
+  assert.equal((await call("/api/portal/calendar/levels", { method: "PUT", body: { member_id: officerId, level: "all" } })).status, 200);
+  assert.equal((await call("/api/portal/deadlines", { as: officer, method: "POST", body: { title: `Board retreat ${run}`, category: "other", due_on: future } })).status, 201, "a person's level beats the department's");
+  const levels = (await call("/api/portal/calendar/levels")).data;
+  assert.equal(levels.departments.find((x) => x.department === dept).level, "view");
+  assert.equal(levels.people.find((p) => p.id === officerId).level, "all");
+  await call("/api/portal/calendar/levels", { method: "PUT", body: { member_id: officerId, level: null } });
+  await call("/api/portal/calendar/levels", { method: "PUT", body: { department: dept, level: null } });
+  assert.equal((await call(`/api/portal/deadlines/${deadlineId}`, { as: officer, method: "DELETE" })).status, 200, "back to own department");
 });
 
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array(500).fill(7)]);
@@ -426,7 +456,7 @@ await step("the last admin can't be demoted or offboarded", async () => {
 await step("audit log records the changes", async () => {
   const r = await call("/api/portal/audit");
   const actions = new Set(r.data.entries.map((e) => `${e.entity}:${e.action}`));
-  for (const a of ["member:create", "access_grant:revoke", "request:redact", "report:submit", "member:offboard", "office_access:request", "office_access:active", "checklist:done", "checklist_step:create", "checklist:finish", "training_module:publish", "training:pass"]) assert.ok(actions.has(a), a);
+  for (const a of ["member:create", "access_grant:revoke", "request:redact", "report:submit", "member:offboard", "office_access:request", "office_access:active", "checklist:done", "checklist_step:create", "checklist:finish", "training_module:publish", "training:pass", "department:calendar_level", "member:calendar_level"]) assert.ok(actions.has(a), a);
 });
 
 await step("signed-out requests get 401 when dev sign-in is off", async () => {

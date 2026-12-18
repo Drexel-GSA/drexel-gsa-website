@@ -11,15 +11,19 @@ Updated as work happens. Newest decisions at the top of each section. No names, 
 - [ ] Enter office access people already hold (Manage → Office access → Add a record).
 - [ ] Close the former Student Life chair's remaining access.
 - [ ] Confirm the January 6 board meeting on the calendar.
+- [ ] Set each department's calendar level (Manage → Calendar control). Today Executive can change all dates and every other department its own; anyone with no department can only look. Move each event to its real planning stage (they all start at Planning).
 - [ ] Send the links to the training videos. For SharePoint videos, the link from Share → Embed plays inside the lesson; a normal share link opens SharePoint in a new tab.
 - [ ] Read through the Board essentials drafts (Training → Build training → Try it), correct anything out of date, add a "note from your predecessor" or video where it helps, then publish each one. Facts to confirm first: the current purchase request deadline, the event form cutoff for each term, and where board members find the constitution.
 - [ ] Decide what to do with the title-only starter trainings now filed under Quick how-tos: "DragonLink event submission" and "Purchase requests and receipts" overlap the new essentials lessons (archive them, or turn them into short how-tos). "SORC credit card" and "Publishing on the GSA website" still need lessons.
 - [ ] Ask each outgoing officer for a "note from your predecessor" (or a 2-minute video) for their position's training.
 
+- [ ] Share the GSA Calendar page in Notion with the board only: calendar levels don't apply to edits made in Notion. (The link itself works: the 8 existing dates are in Notion.)
+
 ## Before the portal goes back online
 
 - [ ] Individual sign-in for each board member (Cloudflare Access with Drexel emails). The shared test password stays off.
 - [ ] Remove the stray DNS record left from the first tunnel setup.
+- [ ] Add `NOTION_CALENDAR_SOURCE` (the Board calendar's data source id) to the Pages project's settings, next to the Notion key.
 - [ ] Switch on R2 in the GSA Cloudflare account: a bucket for training files, bound to the Pages project as `TRAINING`. Without it, lessons still work but pictures and file uploads are hidden.
 
 ## To build
@@ -28,7 +32,7 @@ Updated as work happens. Newest decisions at the top of each section. No names, 
 - [ ] Training, step 3: live quiz mode for board meetings and retreats.
 - [ ] Training: an admin view of quiz attempts (which questions people get wrong).
 - [ ] Training: drag-and-drop for the sorting game on desktop (tap-to-place works everywhere today).
-- [ ] Calendar month view.
+- [ ] Calendar, next: repeating dates (weekly board meetings), export to Outlook/Google (an .ics feed), a printable month, and drag to move a date.
 - [ ] Merge `main` into `backend-dev` (teammate's gallery, `/map/`, `/governance/`) and pick one campus map.
 
 ## Deferred (hidden, not deleted)
@@ -70,6 +74,8 @@ Still to build for categories: a "needed before" trigger (before your first even
 
 ## Done
 
+- 2026-12-17: Two-way link between the portal calendar and the Board calendar database in Notion (GSA Calendar page, with Calendar and "Events by stage" views). Portal changes go to Notion at once; Notion changes come in when the calendar is opened (at most every two minutes) or with Sync now. Edits to different details in both places are merged; the same detail changed in both places goes to the newest change. Dates trashed in Notion are removed from the portal and the other way round. Every change from Notion is in the activity log as "notion-sync".
+- 2026-12-17: Calendar: Day, Week, 4 weeks, 3 months, Year and List views; search; filters by department, kind, stage and category, "only mine", and done/cancelled; sorting in the list. Entries can be events, deadlines or meetings, with times, several days and a place; events have a planning stage (Idea, Planning, Form submitted, Approved, Done, Cancelled) with a count of events at each stage. Calendar control in Manage: a level per department (view only, own department, all dates) and per person.
 - 2026-12-17: Training categories, and "due within N days of joining" (counted from when the person was added to the portal). The Training page groups each person's training by category, with Board essentials first. Board essentials lessons written as drafts: How the GSA works; Board expectations and conduct; Running a GSA event, start to finish; GSA money basics; a lesson for Student privacy basics. Nothing is published until an admin reads them.
 - 2026-12-17: Birthdays removed from the portal (form, Team list, Notion import, database column, and the empty DOB column in the Notion roster). Personal details are labelled optional in the profile, the person page and the worked example. Training remembers where you are (Resume / Start over), on any device for real training and in the browser for Try it.
 - 2026-12-17: Training made interactive: lessons play one step at a time with a progress bar; instant quiz feedback with retries; celebration screen; drawn cover art (or an uploaded cover); new blocks: clickable picture, step by step, sorting game, tip/warning boxes; 3D flip flashcards.

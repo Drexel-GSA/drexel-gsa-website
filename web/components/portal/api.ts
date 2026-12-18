@@ -138,6 +138,12 @@ export type Deadline = {
   done_at: string | null;
   done_by: string | null;
   created_by: string;
+  kind?: "event" | "deadline" | "meeting";
+  stage?: string | null;
+  start_time?: string | null;
+  location?: string | null;
+  /** Whether the signed-in member's calendar level lets them change it. */
+  can?: boolean;
 };
 /** Starting list from the Department Map and the constitution. Rosters may use other names too. */
 export const DEPARTMENTS = ["Executive", "Academic Affairs", "Student Life", "Student Governance", "Finance", "Communications"];
