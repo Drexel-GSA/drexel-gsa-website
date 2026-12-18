@@ -217,6 +217,46 @@ function BlockEditor({ block: b, onChange, projectId, dataset }: { block: Block;
   }
 }
 
+/** Fill-in notes for the AI. Anything left blank is skipped, never made up. */
+export const NOTES: Record<"newsletter" | "event", string> = {
+  newsletter: `Newsletter month: January
+Opening note (optional): what's new this month, in a line or two
+
+EVENT 1
+Name:
+Date:
+Time:
+Location:
+What it is (a few lines, any wording):
+Highlights (optional, one per line):
+Link for RSVP/tickets (optional):
+
+EVENT 2
+Name:
+Date:
+Time:
+Location:
+What it is:
+Link (optional):
+
+(Copy an EVENT block for each extra event. Short ones can be just "Jan 22: Produce Pop-Up".)
+
+Other updates (optional): housing news, deadlines, spotlights…
+Contact for questions (optional, default dsogsa@drexel.edu):`,
+  event: `Event name:
+Date:
+Time (start – end):
+Location (with address):
+Meeting point / departure (optional):
+What it is (a few lines, any wording):
+Highlights (optional, one per line):
+Tickets: student price / guest price (optional):
+Ticket or RSVP link (optional):
+Sale dates (optional):
+Important info (optional): waivers, guest policy, refunds, transportation
+Contact for questions (optional, default dsogsa@drexel.edu):`,
+};
+
 function AskAi({ email, onChange }: { email: Email; onChange: (e: Email) => void }) {
   const act = useAction();
   const [text, setText] = useState("");
@@ -237,7 +277,12 @@ function AskAi({ email, onChange }: { email: Email; onChange: (e: Email) => void
       <p className="mt-1 text-sm text-slate-600">
         Paste your notes and it picks the template for you: one event becomes an event email, several become the monthly newsletter. Or say what to change, e.g. &ldquo;fill this in from the details below&rdquo; or &ldquo;make the intro shorter&rdquo;. It only uses what you give it and never invents links or pictures. Always read it before sending.
       </p>
-      <textarea className={`${inputCls} mt-3 min-h-32`} maxLength={12000} value={text} disabled={act.busy} onChange={(e) => setText(e.target.value)} placeholder="Winter Skate Night, Fri Jan 15 2027, 7 PM at Blue Cross RiverRink. $10 students, $15 guests. Tickets: https://…" />
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-slate-700">Not sure what to paste?</span>
+        <Button variant="quiet" disabled={act.busy} onClick={() => setText((t) => (t.trim() ? `${t.trim()}\n\n${NOTES.newsletter}` : NOTES.newsletter))}>Newsletter notes form</Button>
+        <Button variant="quiet" disabled={act.busy} onClick={() => setText((t) => (t.trim() ? `${t.trim()}\n\n${NOTES.event}` : NOTES.event))}>Event notes form</Button>
+      </div>
+      <textarea className={`${inputCls} mt-3 min-h-64`} maxLength={12000} value={text} disabled={act.busy} onChange={(e) => setText(e.target.value)} placeholder="Winter Skate Night, Fri Jan 15 2027, 7 PM at Blue Cross RiverRink. $10 students, $15 guests. Tickets: https://…" />
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button disabled={act.busy || !text.trim()} onClick={run}>{act.busy ? "Working…" : "Apply with AI"}</Button>
         {undo && !act.busy && (

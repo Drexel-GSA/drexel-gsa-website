@@ -83,7 +83,7 @@ export function systemPrompt(now = new Date()): string {
     '2. A title block "GSA Events This Month" (or a fitting title, e.g. "Coming Up").',
     "3. For EACH event, in order of date: a text block with heading \"<n>. <Event name>\" and a body that REWRITES the description in your own words, 2–4 short sentences, friendly and specific (never paste the notes word for word); then a details block with Date (weekday, month day, year), Time (\"5:00 – 7:00 PM\"), Location if known; then, if there are highlights, a text block with them as bullets and a short closing line; then a button if a link was given; then a divider. Events with only a name and date still get their own numbered section: write one inviting sentence that only restates what is known (no made-up details) and put \"Details coming soon\" for unknown Time or Location.",
     '4. A closing text block: one friendly sentence, plus "Questions? Email [dsogsa@drexel.edu](mailto:dsogsa@drexel.edu)." unless another contact was given.',
-    "Writing rules: short sentences, plain words, no long dashes (use commas), fix spelling and capitalization (e.g. Polaroid, Chick-fil-A, January). Make the wording fit the month the email is for (no \"finals\" or \"term winding down\" in a start-of-term email unless the notes say the date is near finals). Use every fact given and nothing else: never invent times, prices, places, speakers, food or links.",
+    "Writing rules: short sentences, plain words, no long dashes (use commas), fix spelling and capitalization (e.g. Polaroid, Chick-fil-A, January). Make the wording fit the date of the event: Drexel runs on quarters, and finals are only in the last two weeks of a term (mid-March, mid-June, late August to early September, early to mid-December). For an event outside those weeks, drop every mention of finals, exams, or the term ending, even if the notes say it, and say so in \"note\". A January event is the start of winter term. Use every fact given and nothing else: never invent times, prices, places, speakers, food or links.",
     "",
     "For other requests (\"make the intro shorter\", \"add a button\"), change only what was asked and keep the rest.",
     "Links must be https:// or mailto: and come from the current email, the request, or dsogsa@drexel.edu / gsa@drexel.edu.",
@@ -98,7 +98,7 @@ export function systemPrompt(now = new Date()): string {
   ].join("\n");
 }
 
-const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\u0000/g, "").slice(0, max) : "");
+const str = (v: unknown, max: number) => (typeof v === "string" ? fixWeekdays(v.replace(/\u0000/g, "")).slice(0, max) : "");
 const URL_RE = /(https:\/\/[^\s"<>)\]]+|mailto:[^\s"<>)\]]+)/gi;
 
 /** Every link or address the person already gave us. */
@@ -123,6 +123,22 @@ function cleanLink(u: string, known: Set<string>): string {
 function cleanText(t: string, known: Set<string>): string {
   // Links the AI made up are turned back into plain text.
   return t.replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, (_all, text: string, url: string) => (cleanLink(url, known) ? `[${text}](${url})` : text));
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAY_RE = new RegExp(`\\b(${WEEKDAYS.join("|")}|${WEEKDAYS.map((d) => d.slice(0, 3)).join("|")})\\.?,?\\s+(${MONTHS.join("|")}|${MONTHS.map((m) => m.slice(0, 3)).join("|")})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, "g");
+
+/** The model is bad at weekdays, so every "Weekday, Month D, YYYY" is corrected here. */
+export function fixWeekdays(text: string): string {
+  return text.replace(DAY_RE, (all, wd: string, mon: string, day: string, year: string) => {
+    const m = MONTHS.findIndex((x) => x.toLowerCase().startsWith(mon.slice(0, 3).toLowerCase()));
+    const d = new Date(Date.UTC(+year, m, +day));
+    if (m < 0 || d.getUTCDate() !== +day) return all;
+    const right = WEEKDAYS[d.getUTCDay()];
+    const short = wd.replace(".", "").length === 3;
+    return all.replace(wd, short ? right.slice(0, 3) : right);
+  });
 }
 
 /** Pulls the JSON object out of the model's reply and makes it a safe Email. Returns null if unusable. */

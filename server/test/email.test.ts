@@ -93,3 +93,14 @@ test("the AI is told how to pick a template and gets both examples", () => {
   const r = parseAiEmail({ template: "event", email: { subject: "s", heading: "h", blocks: [{ kind: "divider" }] } }, { subject: "", heading: "", blocks: [] }, "");
   assert.equal(r?.template, "event");
 });
+
+import { fixWeekdays } from "../email-ai.ts";
+
+test("weekdays are corrected in code", () => {
+  assert.equal(fixWeekdays("Saturday, January 21, 2027"), "Thursday, January 21, 2027");
+  assert.equal(fixWeekdays("Sun, Jan 22, 2027 and Friday, January 15, 2027"), "Fri, Jan 22, 2027 and Friday, January 15, 2027");
+  assert.equal(fixWeekdays("Monday, February 30, 2027"), "Monday, February 30, 2027");
+  const r = parseAiEmail({ template: "newsletter", email: { subject: "s", heading: "h", blocks: [{ kind: "details", rows: [{ label: "Date", value: "Saturday, January 21, 2027" }] }] } }, { subject: "", heading: "", blocks: [] }, "");
+  const b = r?.email.blocks[0];
+  assert.equal(b?.kind === "details" && b.rows[0].value, "Thursday, January 21, 2027");
+});
