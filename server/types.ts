@@ -33,6 +33,11 @@ export interface Env {
   PORTAL_LOGIN_EMAIL?: string;
   PORTAL_LOGIN_PASSWORD?: string;
   SESSION_SECRET?: string;
+  /** "Sign in with Notion" (server/notion-auth.ts). Client ID and secret from the public Notion integration;
+   *  NOTION_SIGNIN_WORKSPACES = comma-separated Notion workspace IDs whose members may sign in. Needs SESSION_SECRET too. */
+  NOTION_OAUTH_CLIENT_ID?: string;
+  NOTION_OAUTH_CLIENT_SECRET?: string;
+  NOTION_SIGNIN_WORKSPACES?: string;
   /** Team import from Notion (server/notion.ts). Both are needed; the key only needs to read. */
   NOTION_TOKEN?: string;
   NOTION_TEAM_SOURCE?: string;
@@ -59,7 +64,7 @@ export type Member = {
   updated_at: string;
 };
 
-export type Identity = { email: string; via: "access" | "password" | "dev" };
+export type Identity = { email: string; via: "access" | "password" | "notion" | "dev" };
 
 /** What the portal middleware hands to every /api/portal route. */
 export type PortalData = { member: Member; identity: Identity };

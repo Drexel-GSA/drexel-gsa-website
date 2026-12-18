@@ -71,9 +71,13 @@ export function SiteFooter({
         </section>
       </div>
       <div className="border-t border-white/15">
-        <p className="mx-auto w-full max-w-7xl px-5 py-4 text-xs text-slate-300 sm:px-8">
-          Graduate Student Association, Drexel University · Philadelphia, PA
-        </p>
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap justify-between gap-x-6 gap-y-2 px-5 py-4 text-xs text-slate-300 sm:px-8">
+          <p>Graduate Student Association, Drexel University · Philadelphia, PA</p>
+          <p className="flex gap-4">
+            <Link className="hover:text-drexel-gold" href="/privacy/">Privacy</Link>
+            <Link className="hover:text-drexel-gold" href="/terms/">Terms</Link>
+          </p>
+        </div>
       </div>
       <BackToTop />
     </footer>

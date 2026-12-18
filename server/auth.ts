@@ -11,6 +11,7 @@
  * Local development: when ACCESS_* is not set AND the request is for localhost, DEV_AUTH_EMAIL (or an
  * x-dev-email header) is used as the signed-in email. This path is unreachable on a public hostname.
  */
+import { notionSessionEmail } from "./notion-auth.ts";
 import { sessionEmail } from "./session.ts";
 import type { D1Database, Env, Identity, Member } from "./types.ts";
 
@@ -113,6 +114,8 @@ export async function identify(request: Request, env: Env, fetcher?: Fetcher): P
   }
   const signedIn = await sessionEmail(request, env);
   if (signedIn) return { email: signedIn, via: "password" };
+  const viaNotion = await notionSessionEmail(request, env);
+  if (viaNotion) return { email: viaNotion, via: "notion" };
   const host = new URL(request.url).hostname;
   const devEmail = env.DEV_AUTH_EMAIL?.trim();
   if (LOCAL_HOSTS.has(host) && devEmail) {

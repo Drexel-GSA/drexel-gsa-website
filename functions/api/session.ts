@@ -1,16 +1,17 @@
 /**
  * Password sign-in for copies of the portal without Cloudflare Access (see server/session.ts).
- *   GET    /api/session   { passwordLogin: boolean }
+ *   GET    /api/session   { passwordLogin: boolean, notionLogin: boolean }
  *   POST   /api/session   { email, password } -> sets the session cookie
  *   DELETE /api/session   clears it
  */
 import { resolveMember } from "../../server/auth.ts";
 import { audit, clientKey, overLimit } from "../../server/guard.ts";
 import { assertSameOrigin, errorResponse, HttpError, json, readJson } from "../../server/http.ts";
+import { clearNotionSession, notionLogin } from "../../server/notion-auth.ts";
 import { checkPassword, createSession, passwordLogin, sessionCookie } from "../../server/session.ts";
 import type { Context } from "../../server/types.ts";
 
-export const onRequestGet = async ({ env }: Context) => json({ passwordLogin: passwordLogin(env) !== null });
+export const onRequestGet = async ({ env }: Context) => json({ passwordLogin: passwordLogin(env) !== null, notionLogin: notionLogin(env) !== null });
 
 export async function onRequestPost({ request, env }: Context): Promise<Response> {
   try {
@@ -41,6 +42,7 @@ export async function onRequestDelete({ request }: Context): Promise<Response> {
     assertSameOrigin(request);
     const res = json({ ok: true });
     res.headers.append("set-cookie", sessionCookie(request, ""));
+    res.headers.append("set-cookie", clearNotionSession(request));
     return res;
   } catch (err) {
     return errorResponse(err);

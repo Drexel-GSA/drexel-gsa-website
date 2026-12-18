@@ -16,7 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ? await client.fetch<string[]>(`*[_type == "event" && defined(slug.current)].slug.current`, {}, { cache: "force-cache" })
     : [];
   const lastModified = new Date(BUILT_AT);
-  const pages = ["/", "/events/", "/gallery/", "/campus-map/", "/governance/", ...Object.keys(sections).map((s) => `/${s}/`)];
+  const pages = ["/", "/events/", "/gallery/", "/campus-map/", "/governance/", "/privacy/", "/terms/", ...Object.keys(sections).map((s) => `/${s}/`)];
   const events = [...new Set(slugs)].filter((s) => slugPattern.test(s)).sort().map((s) => `/events/${s}/`);
   return [...pages, ...events].map((path) => ({
     url: `${SITE_URL}${path}`,

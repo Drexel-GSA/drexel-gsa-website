@@ -41,7 +41,7 @@ It is one shared account, so the audit log can't tell people apart. Use it for t
 
 Team → **Import from Notion** compares the board's Notion database with the portal and brings in the people you choose. It only reads Notion. To connect it, create an internal Notion connection that can only read content, add it to the team database, then run `npm run notion:key`. The key and the database id (`NOTION_TOKEN`, `NOTION_TEAM_SOURCE`) stay in `.dev.vars`; never commit them. Restart the site afterwards.
 
-## One-time production setup
+## One-time production setup (Cloudflare Access alternative)
 
 Do these in order. Nothing here is a code change.
 
@@ -58,6 +58,24 @@ Do these in order. Nothing here is a code change.
 7. **Ask GSA (optional).** With the `DB` binding in place, its rate limit is shared by every Cloudflare instance. Set `GUARD_FAIL_CLOSED` = `true` to refuse questions when the safety check is down. Everything else is in `REBUILD_AND_ROLLBACK.md`.
 
 Preview deployments: if Access doesn't cover preview hostnames, the portal there answers "Please sign in" and shows nothing. That is the intended fail-closed behavior.
+
+## Sign in with Notion (current production sign-in)
+
+Board members sign in with the Notion account they use in the GSA workspace. Two checks must pass: the Notion workspace is the GSA one, and the email is an active roster entry. Nothing from Notion is stored; the access token is thrown away and the portal sets its own 12-hour cookie. Cloudflare Access, if it is ever configured, takes precedence. Drexel single sign-on can be added later the same way.
+
+1. **Create the integration.** Go to <https://www.notion.so/profile/integrations> → **New integration**. Type: **Public**. Name: `GSA Board Portal`. Company: Drexel Graduate Student Association. Website `https://drexelgsa.pages.dev`, privacy policy `https://drexelgsa.pages.dev/privacy/`, terms `https://drexelgsa.pages.dev/terms/`. Redirect URI: `https://drexelgsa.pages.dev/api/auth/notion/callback` (add the custom domain's callback too once it exists). Capabilities: turn **off** every content capability; under user capabilities choose **Read user information including email addresses**.
+2. **Copy the OAuth client ID and secret** from the integration's Configuration tab. Don't paste the secret into chat or commit it.
+3. **Find the workspace ID.** Set `NOTION_SIGNIN_WORKSPACES` = `setup` first, redeploy, and click **Sign in with Notion** choosing the GSA workspace. The portal refuses you but shows the workspace's name and ID. Replace `setup` with that ID and redeploy.
+4. **Variables** in Pages → Settings → Variables and secrets (Production):
+   - `NOTION_OAUTH_CLIENT_ID` = the client ID
+   - `NOTION_OAUTH_CLIENT_SECRET` = the client secret, as a **secret**
+   - `NOTION_SIGNIN_WORKSPACES` = the GSA workspace ID (comma-separate several)
+   - `SESSION_SECRET` = 40+ random characters, as a **secret** (changing it signs everyone out)
+   - `BOOTSTRAP_ADMINS` = the first admin's email, exactly as it appears in their Notion account
+   - `RATE_SALT` = any long random text, as a **secret**
+5. **Redeploy**, open `/portal/`, click **Sign in with Notion**. Add the rest of the board under **People & access** using the emails on their Notion accounts, then delete `BOOTSTRAP_ADMINS`.
+
+If sign-in sends you back with a message: *workspace* means the account isn't in the listed workspace; *roster* means the email isn't on the roster (or `BOOTSTRAP_ADMINS` doesn't match).
 
 ## How sign-in is checked
 
