@@ -2,7 +2,7 @@
 import { missingFrom } from "./profile-fields.ts";
 import type { Deadline, Grant, Member, TrainingData } from "./api";
 
-export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "website" | "emails" | "plans" | "finance" | "manage" | "requests" | "reports";
+export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "website" | "emails" | "plans" | "finance" | "inventory" | "manage" | "requests" | "reports";
 export type Attention = { kind: "chairs" | "access" | "profiles" | "overdue" | "training" | "requests"; title: string; detail: string; action: string; section: Section };
 export type Hit = { kind: string; title: string; detail: string; section: Section; href?: string };
 export type Resource = { title: string; detail: string; href?: string; section?: Section };

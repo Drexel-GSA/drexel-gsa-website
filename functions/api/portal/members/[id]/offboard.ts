@@ -4,6 +4,7 @@ import type { Member } from "../../../../../server/types.ts";
 import { forgetProfile } from "../../../../../server/profile.ts";
 import { bootstrapAdmins } from "../../../../../server/auth.ts";
 import { activeAdminCount } from "../../../../../server/members.ts";
+import { openLoans } from "../../../../../server/inventory.ts";
 
 /**
  * POST /api/portal/members/:id/offboard (admin): removes portal sign-in at once and returns
@@ -23,6 +24,11 @@ export const onRequestPost = portal(async (ctx) => {
   }
   if (target.role === "admin" && target.active && (await activeAdminCount(env.DB)) <= 1) {
     throw new HttpError(409, "The portal needs at least one active admin.");
+  }
+
+  const loans = await openLoans(env.DB, target.id);
+  if (loans.length) {
+    throw new HttpError(409, `${target.name} still has ${loans.map((l) => `${l.quantity > 1 ? `${l.quantity} × ` : ""}${l.name}`).join(", ")} checked out. Return it in Inventory first.`);
   }
 
   await env.DB.batch([
