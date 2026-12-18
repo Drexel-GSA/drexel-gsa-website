@@ -4,6 +4,7 @@ import { SHELL_HEAD, SHELL_TAIL } from "./email-shell.ts";
  * Builds a GSA email as one HTML file for Maestro, using the Communications team's template.
  * Everything typed is escaped. Links must be https:// or mailto:. Images must be hosted (https),
  * because email clients block attached or base64 pictures.
+ * Campus Resources is part of the fixed footer, so every email carries it unchanged.
  */
 
 export type Row = { label: string; value: string };
@@ -160,9 +161,6 @@ export function preset(kind: "event" | "newsletter"): Email {
       { ...(blank("title") as Extract<Block, { kind: "title" }>), text: "Events this month" },
       t("1. Event name", "", "One or two lines about it."),
       { ...(blank("details") as Extract<Block, { kind: "details" }>), heading: "", icon: "", rows: [{ label: "Date", value: "" }, { label: "Time", value: "" }] },
-      blank("divider"),
-      { ...(blank("title") as Extract<Block, { kind: "title" }>), text: "Campus Resources" },
-      t("", "", "- Resource one\n- Resource two"),
     ],
   };
 }

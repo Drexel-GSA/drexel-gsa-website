@@ -26,6 +26,10 @@ test("builds a full email with the GSA banner and footer", () => {
   assert.match(html, /Paddle &lt;Day&gt;/);
   assert.match(html, /GSA_Banner\.png/);
   assert.match(html, /signoff GRADS/);
+  assert.match(html, /Campus Resources/);
+  assert.match(html, /href="https:\/\/drexel\.edu\/publicsafety"/);
+  assert.match(html, /Drexel Counseling Center/);
+  assert.ok(html.indexOf("Campus Resources") < html.indexOf("There are many ways"));
   assert.match(html, /href="https:\/\/x\.com"/);
   assert.match(html, /href="https:\/\/drexelgsa\.pages\.dev\/about\/"/);
   assert.doesNotMatch(html, /\{\{|trk\/click|Bucks/);

@@ -77,7 +77,7 @@ export function Emails() {
   return (
     <div className="space-y-6">
       <p className="max-w-3xl text-lg text-slate-700">
-        Build a GSA email in the Communications template, then download the HTML and upload it in Maestro. Your work is saved in this browser as you type.
+        Build a GSA email in the Communications template, then download the HTML and upload it in Maestro. Campus Resources and the footer are added to every email automatically and can not be changed here. Your work is saved in this browser as you type.
       </p>
       <div className="flex flex-wrap gap-3">
         <Button variant="quiet" onClick={() => start("event")}>New event email</Button>
