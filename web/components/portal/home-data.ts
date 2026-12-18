@@ -3,10 +3,11 @@ import { officeToDo, type OfficeRow } from "./office-rules.ts";
 import { missingFrom } from "./profile-fields.ts";
 import type { Deadline, Grant, Member, TrainingData } from "./api";
 import { forDepartment } from "./training-rules.ts";
+import { needsDoing } from "./calendar-rules.ts";
 
-export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "manage" | "office" | "checklists" | "advisors" | "send" | "invite" | "requests" | "reports" | "calendar-control";
+export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "manage" | "office" | "checklists" | "advisors" | "send" | "invite" | "library" | "requests" | "reports" | "calendar-control" | "votes" | "applications";
 export type Attention = { kind: "chairs" | "access" | "office" | "checklists" | "profiles" | "overdue" | "training" | "requests"; title: string; detail: string; action: string; section: Section };
-export type Hit = { kind: string; title: string; detail: string; section: Section; href?: string };
+export type Hit = { kind: string; title: string; detail: string; section: Section; href?: string; hash?: string };
 export type Resource = { title: string; detail: string; href?: string; section?: Section };
 
 const list = (names: string[]) => new Intl.ListFormat("en-US", { type: "conjunction" }).format(names);
@@ -22,7 +23,7 @@ export function needsAttention(input: {
   members: Member[];
   openGrants: Pick<Grant, "member_id" | "member_name" | "member_active" | "system">[];
   training: Pick<TrainingData, "modules" | "matrix">;
-  deadlines: Pick<Deadline, "title" | "due_on">[];
+  deadlines: (Pick<Deadline, "title" | "due_on"> & { kind?: string })[];
   newRequests: number;
   office?: Pick<OfficeRow, "status" | "member_active" | "review_on">[];
   checklists?: { kind: "joining" | "leaving"; items: { state: string }[] }[];
@@ -67,7 +68,7 @@ export function needsAttention(input: {
     items.push({ kind: "profiles", title: `${count(unfinished.length, "profile isn't", "profiles aren't")} finished`, detail: `Still missing: ${list(gaps)}.`, action: "Open the team", section: "team" });
   }
 
-  const overdue = input.deadlines.filter((d) => d.due_on < input.today);
+  const overdue = input.deadlines.filter((d) => d.due_on < input.today && needsDoing(d.kind));
   if (overdue.length) {
     items.push({ kind: "overdue", title: `${count(overdue.length, "date has", "dates have")} passed without being marked done`, detail: `${list(overdue.slice(0, 3).map((d) => d.title))}${overdue.length > 3 ? ", and more" : ""}.`, action: "Open the calendar", section: "calendar" });
   }

@@ -41,7 +41,7 @@ const child = spawn(
     wrangler, "pages", "dev", "web/out", "--port", port, "--compatibility-date=2026-12-01", "--d1", "DB=gsa-portal-local", "--r2", "TRAINING=gsa-training", "--persist-to", state,
     // No one-key shortcuts: a stray "t" would open a public tunnel.
     "--show-interactive-dev-session=false",
-    ...(work ? ["--inspector-port", "9230", "--binding", "NOTION_CALENDAR_SOURCE="] : []),
+    ...(work ? ["--inspector-port", "9230", "--binding", "NOTION_CALENDAR_SOURCE=", "--binding", "NOTION_DOCS_SOURCE="] : []),
   ],
   { cwd: root, stdio: "inherit" },
 );

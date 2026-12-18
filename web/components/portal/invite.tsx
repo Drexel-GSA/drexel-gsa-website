@@ -126,7 +126,7 @@ export function Invite({ me }: { me: Me }) {
 }
 
 /** Copies text; falls back to the older way when the browser won't allow the clipboard (some locked-down or embedded browsers). */
-async function toClipboard(text: string): Promise<boolean> {
+export async function toClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;

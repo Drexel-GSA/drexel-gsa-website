@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, DEPARTMENTS, type Deadline, type Member, type TrainingData } from "./api";
+import type { LibraryDoc } from "./library";
+import { docHash, type DocSectionOut } from "./library-rules";
 import { search, type Hit, type Section } from "./home-data";
 import { shortDay } from "./horizon";
 import { Icon, type IconName } from "./icons";
 import { RESOURCES } from "./resources";
 
-const KIND: Record<string, IconName> = { Page: "arrow", Resource: "resources", Department: "departments", Training: "training", Date: "calendar", Person: "team" };
+const KIND: Record<string, IconName> = { Page: "arrow", Resource: "resources", Department: "departments", Training: "training", Date: "calendar", Person: "team", Document: "library", Section: "library" };
 
 /** Search everything and jump to it. Mounted only while open, so it always starts empty with fresh data. */
 export function Command({ pages, go, onClose }: { pages: { id: Section; label: string }[]; go: (s: Section) => void; onClose: () => void }) {
@@ -19,9 +21,21 @@ export function Command({ pages, go, onClose }: { pages: { id: Section; label: s
 
   useEffect(() => {
     dialog.current?.showModal();
-    Promise.all([api<{ deadlines: Deadline[] }>("/deadlines"), api<{ members: Member[] }>("/members"), api<TrainingData>("/training")])
-      .then(([d, m, t]) =>
+    // Documents, and the sections of the constitution and bylaws, so "§3.1" or "president" finds the right section.
+    const library = api<{ docs: LibraryDoc[] }>("/library")
+      .then(async ({ docs }) => {
+        const governing = docs.filter((d) => d.category === "governing").slice(0, 3);
+        const parts = await Promise.all(governing.map((d) => api<{ sections: DocSectionOut[] }>(`/library/${d.id}`).then((r) => r.sections.map((s) => ({ d, s })))));
+        return [
+          ...docs.map((d) => ({ kind: "Document", title: d.title, detail: [d.edition, d.summary].filter(Boolean).join(". "), section: "library" as const, hash: docHash(d.slug) })),
+          ...parts.flat().map(({ d, s }) => ({ kind: "Section", title: `${s.ref ? `§${s.ref} ` : ""}${s.title}`, detail: d.title, section: "library" as const, hash: docHash(d.slug, s.anchor) })),
+        ];
+      })
+      .catch(() => [] as Hit[]);
+    Promise.all([api<{ deadlines: Deadline[] }>("/deadlines"), api<{ members: Member[] }>("/members"), api<TrainingData>("/training"), library])
+      .then(([d, m, t, l]) =>
         setFound([
+          ...l,
           ...t.modules.map((x) => ({ kind: "Training", title: x.title, detail: x.description ?? "", section: "training" as const })),
           ...d.deadlines.map((x) => ({ kind: "Date", title: x.title, detail: [shortDay(x.due_on), x.department].filter(Boolean).join(", "), section: "calendar" as const })),
           ...m.members.filter((x) => x.active).map((x) => ({ kind: "Person", title: x.name, detail: [x.title, x.department].filter(Boolean).join(", "), section: "team" as const })),
@@ -41,6 +55,7 @@ export function Command({ pages, go, onClose }: { pages: { id: Section; label: s
     if (!h) return;
     onClose();
     if (h.href) window.open(h.href, "_blank", "noopener,noreferrer");
+    else if (h.hash) window.location.hash = h.hash;
     else go(h.section);
   };
   const move = (n: number) => {

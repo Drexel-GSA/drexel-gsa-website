@@ -11,7 +11,7 @@ export const RESOURCES: Resource[] = [
   { title: "Buy something", detail: "Purchase requests, receipts and card rules.", section: "training" },
   { title: "Logos and templates", detail: "For posters, slides and social posts." },
   { title: "Operations Playbook", detail: "The full guide to running GSA." },
-  { title: "Constitution and internal policies", detail: "One constitution file, shared with the public site." },
+  { title: "Constitution and policies", detail: "Read, search and link any section, like §3.1.", section: "library" },
   { title: "Board transition", detail: "Yearly handover: checklists, timeline and handover notes." },
 ];
 

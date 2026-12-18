@@ -10,6 +10,7 @@ import { CalendarControl } from "./calendar-control";
 import { Departments } from "./departments";
 import { Home } from "./home";
 import { Invite } from "./invite";
+import { Library } from "./library";
 import type { Section } from "./home-data";
 import { Icon, type IconName } from "./icons";
 import { Avatar } from "./look";
@@ -23,19 +24,23 @@ import { Requests } from "./requests";
 import { Resources } from "./resources";
 import { SignIn, SignOut } from "./sign-in";
 import { Training } from "./training";
+import { Votes } from "./votes";
+import { Applications } from "./applications";
 import { Notice, Panel } from "./ui";
 
 const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "home", label: "Home" },
   { id: "calendar", label: "Calendar" },
   { id: "resources", label: "Resources" },
+  { id: "library", label: "Documents" },
+  { id: "votes", label: "Votes" },
   { id: "departments", label: "Departments" },
   { id: "team", label: "Team" },
   { id: "training", label: "Training" },
   { id: "manage", label: "Manage", admin: true },
 ];
 /** Requests and reports are left out of the menu for now but still work. Old addresses keep working too. */
-const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "office", "checklists", "advisors", "send", "invite", "requests", "reports", "calendar-control"]);
+const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "office", "checklists", "advisors", "send", "invite", "requests", "reports", "calendar-control", "applications"]);
 const OLD: Record<string, Section> = { overview: "home", deadlines: "calendar", people: "team", audit: "manage" };
 const PREVIEW_DEPARTMENT = "Student Life";
 
@@ -56,7 +61,7 @@ export function PortalApp() {
       })
       .catch((e: unknown) => setProblem({ status: e instanceof ApiError ? e.status : 0, message: e instanceof Error ? e.message : String(e) }));
     const fromHash = () => {
-      const raw = window.location.hash.slice(1);
+      const raw = window.location.hash.slice(1).split("/")[0]; // "#library/constitution/3.1" opens Documents
       const h = OLD[raw] ?? (raw || "home");
       if (SECTIONS.has(h)) setTab(h as Section);
     };
@@ -104,10 +109,13 @@ export function PortalApp() {
   const view: Me = preview ? { ...me, role: "officer", department: PREVIEW_DEPARTMENT, title: "Chair" } : me;
   const admin = view.role === "admin";
   const menu = MENU.filter((m) => !m.admin || admin);
-  const current = ["manage", "office", "checklists", "advisors", "send", "invite", "calendar-control"].includes(tab) && !admin ? "home" : tab;
+  const current = ["manage", "office", "checklists", "advisors", "send", "invite", "calendar-control", "applications"].includes(tab) && !admin ? "home" : tab;
   const go = (id: Section) => {
     setTab(id);
-    if (id !== tab) history.pushState(null, "", `#${id}`); // a new history entry, so Back returns to the section before
+    if (id !== tab || window.location.hash !== `#${id}`) {
+      history.pushState(null, "", `#${id}`); // a new history entry, so Back returns to the section before
+      window.dispatchEvent(new Event("portal:hash"));
+    }
     window.scrollTo({ top: 0 });
   };
 
@@ -115,7 +123,7 @@ export function PortalApp() {
     go("calendar");
     setTimeout(() => window.dispatchEvent(new Event("portal:add-date")), 60);
   };
-  const title = MENU.find((m) => m.id === current)?.label ?? ({ office: "Office access", checklists: "Joining and leaving", advisors: "Advisors", send: "Send to an advisor", invite: "Invite to the team", requests: "Requests", "calendar-control": "Calendar control" }[current as string] ?? "Monthly reports");
+  const title = MENU.find((m) => m.id === current)?.label ?? ({ office: "Office access", checklists: "Joining and leaving", advisors: "Advisors", send: "Send to an advisor", invite: "Invite to the team", requests: "Requests", "calendar-control": "Calendar control", applications: "Applications" }[current as string] ?? "Monthly reports");
   const items = (list: typeof menu, cls: (on: boolean) => string) =>
     list.map((m) => (
       <a
@@ -184,6 +192,8 @@ export function PortalApp() {
             <h1 className="mb-7 text-[clamp(2.25rem,1.6rem+2vw,3.25rem)] font-semibold tracking-[-0.03em]! text-drexel-navy">{title}</h1>
             {current === "calendar" && <Calendar key={view.role + (view.department ?? "")} me={view} />}
             {current === "resources" && <Resources go={go} />}
+            {current === "library" && <Library me={view} />}
+            {current === "votes" && <Votes me={view} />}
             {current === "departments" && <Departments />}
             {current === "team" && <People me={view} onMyPhoto={(photo) => setMe({ ...me, photo })} />}
             {current === "training" && <Training me={view} />}
@@ -196,6 +206,7 @@ export function PortalApp() {
             {current === "send" && admin && <SendToAdvisor me={view} />}
             {current === "invite" && admin && <Invite me={view} />}
             {current === "calendar-control" && admin && <CalendarControl />}
+            {current === "applications" && admin && <Applications me={view} />}
           </div>
         )}
       </div>
@@ -209,7 +220,7 @@ export function PortalApp() {
       <dialog ref={more} aria-label="More" onClick={(e) => (e.target === e.currentTarget || (e.target as Element).closest("a")) && e.currentTarget.close()} className="mb-0! w-full max-w-none! rounded-t-3xl bg-drexel-navy-dark text-white lg:hidden">
         <div className="p-5">
           <div className="flex justify-end"><button type="button" aria-label="Close" className="grid size-11 place-items-center rounded-full hover:bg-white/10" onClick={() => more.current?.close()}><Icon name="close" /></button></div>
-          {items(menu.filter((m) => ["departments", "training", "manage"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
+          {items(menu.filter((m) => ["library", "votes", "departments", "training", "manage"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
           <div className="mt-4 border-t border-white/15 px-2 pt-5">{account}</div>
         </div>
       </dialog>
@@ -221,6 +232,7 @@ export function PortalApp() {
 function Manage({ go }: { go: (s: Section) => void }) {
   const items: { id: Section; title: string; text: string }[] = [
     { id: "team", title: "Members and access", text: "Add people, set permissions, and end access when someone leaves." },
+    { id: "applications", title: "Applications", text: "People who applied to join the board: interviews, scores, and putting an appointment to a vote." },
     { id: "invite", title: "Invite to the team", text: "A welcome email with the portal link, ready to copy and send from the GSA account. Shows who hasn't been invited or signed in yet." },
     { id: "checklists", title: "Joining and leaving", text: "Checklists for new and departing members: access, handover, training and the website." },
     { id: "send", title: "Send to an advisor", text: "An Excel roster with the people who need something at the top, and an email to the advisor who can arrange it." },

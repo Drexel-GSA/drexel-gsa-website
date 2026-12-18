@@ -117,7 +117,7 @@ async function promote() {
     rmSync(tmpState, { recursive: true, force: true });
     const m = await run(process.execPath, [wrangler, "d1", "migrations", "apply", "gsa-portal", "--local", "--config", "server/wrangler.local.toml", "--persist-to", tmpState], { env: { CI: "1" } });
     if (m.code !== 0) fail(`Migrations failed on a fresh database.\n${m.out}`);
-    const server = spawn(process.execPath, [wrangler, "pages", "dev", "web/out", "--port", "8799", "--inspector-port", "9333", "--compatibility-date=2026-12-01", "--d1", "DB=gsa-portal-local", "--r2", "TRAINING=gsa-training", "--persist-to", tmpState, "--binding", "NOTION_CALENDAR_SOURCE=", QUIET], { cwd: root, stdio: "ignore" });
+    const server = spawn(process.execPath, [wrangler, "pages", "dev", "web/out", "--port", "8799", "--inspector-port", "9333", "--compatibility-date=2026-12-01", "--d1", "DB=gsa-portal-local", "--r2", "TRAINING=gsa-training", "--persist-to", tmpState, "--binding", "NOTION_CALENDAR_SOURCE=", "--binding", "NOTION_DOCS_SOURCE=", QUIET], { cwd: root, stdio: "ignore" });
     let e2e;
     try {
       if (!(await answers(8799))) fail("The throwaway site didn't start for the end-to-end run.");

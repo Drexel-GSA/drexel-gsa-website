@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
  * Shown only when the site is built with NEXT_PUBLIC_REQUESTS_ENABLED=true.
  * Cloudflare Turnstile runs when NEXT_PUBLIC_TURNSTILE_SITE_KEY is set.
  */
-const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "";
+export const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "";
 
 type Kind = "cosponsor" | "feedback";
 type State = { status: "idle" | "sending" | "sent" | "error"; message?: string; reference?: string | null };
@@ -23,7 +23,7 @@ declare global {
 }
 
 /** Cloudflare Turnstile widget. Remounting it (new `key`) gives a fresh challenge. */
-function Turnstile({ onToken }: { onToken: (token: string) => void }) {
+export function Turnstile({ onToken }: { onToken: (token: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const onTokenRef = useRef(onToken);
   useEffect(() => {

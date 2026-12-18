@@ -552,10 +552,120 @@ await step("invite to the team: admins mark who was sent the welcome email, firs
   assert.ok(actions.includes("invite") && actions.includes("uninvite"), actions.join());
 });
 
+await step("documents: anyone can list them; without Notion connected, adding one is refused, and only admins may try", async () => {
+  const list = await call("/api/portal/library");
+  assert.equal(list.status, 200);
+  assert.equal(list.data.connected, false);
+  assert.ok(Array.isArray(list.data.docs));
+  const reader = `reader-${run}@drexel.edu`;
+  await call("/api/portal/members", { method: "POST", body: { email: reader, name: "Reader Officer" } });
+  assert.equal((await call("/api/portal/library", { as: reader })).status, 200);
+  assert.equal((await call("/api/portal/library", { as: reader, method: "POST", body: { title: "X" } })).status, 403);
+  assert.equal((await call("/api/portal/library", { method: "POST", body: { title: "X" } })).status, 409);
+  assert.equal((await call("/api/portal/library/sync", { method: "POST" })).data.connected, false);
+  assert.equal((await call("/api/portal/library/999999")).status, 404);
+  assert.equal((await call("/api/portal/library/999999", { as: reader, method: "DELETE" })).status, 403);
+});
+
+// A board member still active at this point (the first officer has been offboarded by now).
+const board = `reader-${run}@drexel.edu`;
+await step("applications and votes: apply on the website, interview, the board votes in secret, a pass joins the team", async () => {
+  const applicant = `applicant-${run}@drexel.edu`;
+  const form = (fields, file) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(fields)) f.set(k, v);
+    if (file) f.set("resume", file, "cv.pdf");
+    return fetch(`${BASE}/api/apply`, { method: "POST", body: f, headers: { "cf-connecting-ip": `198.51.100.${run.length}` } });
+  };
+  const answers = { name: "Applicant Example", email: applicant, department: "Finance", role_interest: "leadership", hours: "3 to 5 hours a week", why: "To help graduate students find each other.", skills: "Budgets for a student club.", issue: "Funding for conferences." };
+  assert.equal((await form({ ...answers, email: "someone@gmail.com" })).status, 400);
+  assert.equal((await form({ ...answers, website: "spam" })).status, 202);
+  assert.equal((await form(answers, new Blob(["not a pdf at all"]))).status, 415);
+  const sent = await form(answers);
+  assert.equal(sent.status, 201, await sent.text());
+  assert.equal((await form({ ...answers, program: "MS Finance" })).status, 200, "applying again while new updates it");
+
+  const officerList = await call("/api/portal/applications", { as: board });
+  assert.equal(officerList.status, 403);
+  const apps = (await call("/api/portal/applications")).data.applications.filter((a) => a.email === applicant);
+  assert.equal(apps.length, 1);
+  const app = apps[0];
+  assert.equal(app.program, "MS Finance");
+  assert.equal(app.status, "new");
+  const scored = await call(`/api/portal/applications/${app.id}`, { method: "PATCH", body: { status: "interviewed", scores: { reliability: 3, communication: 2, time: 2, fit: 3, motivation: 2, process: 2, bogus: 9 }, notes: "Clear and prepared." } });
+  assert.equal(scored.status, 200, JSON.stringify(scored.data));
+  assert.deepEqual(JSON.parse(scored.data.application.scores), { reliability: 3, communication: 2, time: 2, fit: 3, motivation: 2, process: 2 });
+  assert.equal((await call(`/api/portal/applications/${app.id}`, { method: "PATCH", body: { status: "accepted" } })).status, 400, "only a vote accepts someone");
+
+  assert.equal((await call("/api/portal/motions", { as: board, method: "POST", body: { kind: "other", title: "Officers can't open motions" } })).status, 403);
+  const opened = await call("/api/portal/motions", { method: "POST", body: { kind: "appointment", application_id: app.id, appoint_title: "Finance Chair", refs: "gsa-bylaws-and-constitution/4.4" } });
+  assert.equal(opened.status, 201, JSON.stringify(opened.data));
+  const motion = opened.data.motion;
+  assert.equal(motion.secret, true);
+  assert.equal(motion.rule, "board_majority");
+  assert.match(motion.title, /Appoint Applicant Example as Finance Chair, Finance/);
+  assert.equal((await form(answers)).status, 409, "a nominated application can't be changed from the website");
+
+  // Everyone active on the board votes yes; the motion closes by itself once the last ballot is in.
+  const voters = (await call("/api/portal/members")).data.members.filter((m) => m.active && m.email.toLowerCase() !== "gsa@drexel.edu").map((m) => m.email);
+  assert.equal(motion.eligible, voters.length);
+  const first = await call(`/api/portal/motions/${motion.id}/vote`, { method: "POST", body: { choice: "yes" } });
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+  assert.equal((await call(`/api/portal/motions/${motion.id}/vote`, { method: "POST", body: { choice: "no" } })).status, 409, "secret ballots can't be changed");
+  const mid = (await call(`/api/portal/motions/${motion.id}`)).data.motion;
+  assert.equal(mid.tally, null, "no count while it's open");
+  assert.ok(mid.ballots.every((b) => b.choice === null), "nobody sees how anyone voted");
+  for (const v of voters.filter((e) => e !== ADMIN)) {
+    const r = await call(`/api/portal/motions/${motion.id}/vote`, { as: v, method: "POST", body: { choice: "yes" } });
+    assert.ok([200, 409].includes(r.status), `${r.status} ${JSON.stringify(r.data)}`);
+  }
+  const done = (await call(`/api/portal/motions/${motion.id}`)).data.motion;
+  assert.equal(done.status, "closed");
+  assert.equal(done.result, "passed");
+  assert.equal(done.tally.yes, voters.length);
+  assert.ok(done.ballots.every((b) => b.choice === null), "still secret after closing");
+  assert.match(done.minutes, /^Motion: Appoint Applicant Example .*\(§4\.4\)\. Passed, .*secret ballot\.$/);
+  const joined = (await call("/api/portal/members")).data.members.find((m) => m.email === applicant);
+  assert.ok(joined?.active, "the appointee is on the team");
+  assert.equal(joined.title, "Finance Chair");
+  const after = (await call("/api/portal/applications")).data.applications.find((a) => a.id === app.id);
+  assert.equal(after.status, "accepted");
+  assert.equal(after.member_id, joined.id);
+});
+
+await step("votes: recorded votes can change until closing and are shown after; a removal's subject can't vote", async () => {
+  const boardId = (await call("/api/portal/members")).data.members.find((m) => m.email === board).id;
+  const opened = await call("/api/portal/motions", { method: "POST", body: { kind: "budget", title: `Spend $200 on banners ${run}` } });
+  assert.equal(opened.status, 201, JSON.stringify(opened.data));
+  const id = opened.data.motion.id;
+  assert.equal(opened.data.motion.secret, false);
+  assert.equal((await call(`/api/portal/motions/${id}/vote`, { as: board, method: "POST", body: { choice: "no" } })).status, 200);
+  assert.equal((await call(`/api/portal/motions/${id}/vote`, { as: board, method: "POST", body: { choice: "abstain" } })).status, 200);
+  assert.equal((await call(`/api/portal/motions/${id}/vote`, { as: board, method: "POST", body: { choice: "maybe" } })).status, 400);
+  const mine = (await call(`/api/portal/motions/${id}`, { as: board })).data.motion;
+  assert.equal(mine.my.choice, "abstain");
+  assert.ok(mine.ballots.every((b) => b.choice === null), "recorded choices are hidden until it closes");
+  await call(`/api/portal/motions/${id}/vote`, { method: "POST", body: { choice: "yes" } });
+  assert.equal((await call(`/api/portal/motions/${id}`, { as: board, method: "POST", body: { action: "close" } })).status, 403);
+  const closed = await call(`/api/portal/motions/${id}`, { method: "POST", body: { action: "close" } });
+  assert.equal(closed.data.motion.status, "closed");
+  assert.equal(closed.data.motion.ballots.find((b) => b.name === "Reader Officer").choice, "abstain");
+  assert.ok(closed.data.motion.ballots.some((b) => b.choice === "yes"));
+  assert.equal((await call(`/api/portal/motions/${id}/vote`, { as: board, method: "POST", body: { choice: "yes" } })).status, 409);
+
+  const removal = await call("/api/portal/motions", { method: "POST", body: { kind: "removal", title: "Petition to remove", subject_member_id: boardId } });
+  assert.equal(removal.status, 201, JSON.stringify(removal.data));
+  assert.equal(removal.data.motion.secret, true);
+  assert.equal((await call(`/api/portal/motions/${removal.data.motion.id}/vote`, { as: board, method: "POST", body: { choice: "no" } })).status, 403);
+  const withdrawn = await call(`/api/portal/motions/${removal.data.motion.id}`, { method: "POST", body: { action: "withdraw" } });
+  assert.equal(withdrawn.data.motion.status, "withdrawn");
+  assert.equal((await call("/api/portal/motions", { method: "POST", body: { kind: "other", title: "Too soon", closes_at: new Date().toISOString() } })).status, 400);
+});
+
 await step("audit log records the changes", async () => {
   const r = await call("/api/portal/audit");
   const actions = new Set(r.data.entries.map((e) => `${e.entity}:${e.action}`));
-  for (const a of ["member:create", "access_grant:revoke", "request:redact", "report:submit", "member:offboard", "office_access:request", "office_access:active", "checklist:done", "checklist_step:create", "checklist:finish", "training_module:publish", "training:pass", "department:calendar_level", "member:calendar_level"]) assert.ok(actions.has(a), a);
+  for (const a of ["member:create", "access_grant:revoke", "request:redact", "report:submit", "member:offboard", "office_access:request", "office_access:active", "checklist:done", "checklist_step:create", "checklist:finish", "training_module:publish", "training:pass", "department:calendar_level", "member:calendar_level", "application:submit", "motion:open", "motion:close"]) assert.ok(actions.has(a), a);
 });
 
 await step("signed-out requests get 401 when dev sign-in is off", async () => {

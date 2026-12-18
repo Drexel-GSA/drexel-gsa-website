@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { api, DEPARTMENTS, easternToday, photoUrl, type Deadline, type Grant, type Me, type Member, type TrainingData } from "./api";
+import { needsDoing } from "./calendar-rules";
 import { fromNow, needsAttention, withoutChair, type Attention, type Section } from "./home-data";
 import { Horizon, longDay } from "./horizon";
 import { Icon } from "./icons";
@@ -11,6 +12,8 @@ import type { OfficeRow } from "./office-rules";
 import { missingFrom } from "./profile-fields";
 import { RESOURCES } from "./resources";
 import { Button, Notice, useAction, useLoad } from "./ui";
+import { waitingFor, type Motion } from "./votes";
+import { timeLeft } from "./vote-rules";
 
 const greeting = () => {
   const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date()));
@@ -18,7 +21,7 @@ const greeting = () => {
 };
 const pill = "inline-flex min-h-11 items-center gap-2 rounded-full bg-white/12 px-4 font-semibold text-white transition-colors hover:bg-white hover:text-drexel-navy";
 
-type Loaded = { deadlines: Deadline[]; members: Member[]; training: TrainingData; grants: Grant[]; newRequests: number; office: OfficeRow[]; checklists: PersonChecklist[] };
+type Loaded = { deadlines: Deadline[]; members: Member[]; training: TrainingData; grants: Grant[]; newRequests: number; office: OfficeRow[]; checklists: PersonChecklist[]; votes: Motion[] };
 
 export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; addDate: () => void }) {
   const admin = me.role === "admin";
@@ -26,7 +29,7 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
   const card = useRef<HTMLElement>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const data = useLoad<Loaded>(async () => {
-    const [deadlines, members, training, access, requests, office, checklists] = await Promise.all([
+    const [deadlines, members, training, access, requests, office, checklists, motions] = await Promise.all([
       api<{ deadlines: Deadline[] }>("/deadlines"),
       api<{ members: Member[] }>("/members"),
       api<TrainingData>("/training"),
@@ -34,16 +37,19 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
       admin ? api<{ counts: Record<string, number> }>("/requests?status=open") : null,
       admin ? api<{ rows: OfficeRow[] }>("/office") : null,
       admin ? api<{ people: PersonChecklist[] }>("/checklists") : null,
+      api<{ motions: Motion[] }>("/motions").catch(() => null),
     ]);
-    return { deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: requests?.counts.new ?? 0, office: office?.rows ?? [], checklists: checklists?.people ?? [] };
+    return { deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: requests?.counts.new ?? 0, office: office?.rows ?? [], checklists: checklists?.people ?? [], votes: waitingFor(motions?.motions ?? []) };
   }, me.role);
   const d = data.data;
   const today = easternToday();
 
   const upcoming = d?.deadlines.filter((x) => x.due_on >= today) ?? [];
   // A task assigned to you comes first, then your department's next date.
-  const mine = upcoming.find((x) => x.assignees?.some((p) => p.id === me.id)) ?? upcoming.find((x) => x.department === me.department);
-  const focus = upcoming.find((x) => x.id === picked) ?? (admin ? upcoming[0] : (mine ?? upcoming[0]));
+  // Holidays stay on the timeline but never take the spotlight.
+  const working = upcoming.filter((x) => x.kind !== "holiday");
+  const mine = working.find((x) => x.assignees?.some((p) => p.id === me.id)) ?? working.find((x) => x.department === me.department);
+  const focus = upcoming.find((x) => x.id === picked) ?? (admin ? working[0] : (mine ?? working[0])) ?? upcoming[0];
   const attention = admin && d
     ? needsAttention({ today, departments: DEPARTMENTS, members: d.members, openGrants: d.grants, training: d.training, deadlines: d.deadlines, newRequests: d.newRequests, office: d.office, checklists: d.checklists })
     : [];
@@ -81,7 +87,7 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
               <h2 className="mt-2 text-[1.65rem] font-semibold text-drexel-navy-dark!">{focus.title}</h2>
               <p className="mt-2">{[focus.department ?? "Whole board", focus.notes].filter(Boolean).join(". ")}</p>
               <div className="mt-auto flex flex-wrap gap-2 pt-5">
-                {(focus.can !== false || focus.can_status) && (
+                {(focus.can !== false || focus.can_status) && needsDoing(focus.kind) && (
                   <button type="button" disabled={act.busy} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-drexel-navy-dark px-4 font-semibold text-white hover:bg-drexel-blue disabled:opacity-60" onClick={() => act.run(() => api(`/deadlines/${focus.id}`, { method: "PATCH", body: { done: true } }), () => (setPicked(null), data.reload()))}>
                     <Icon name="check" />Mark done
                   </button>
@@ -98,6 +104,17 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
       {data.error && <div className="px-5 py-8 sm:px-8 lg:px-10"><Notice>{data.error}</Notice></div>}
       {d && (
         <div className="space-y-12 px-5 py-10 sm:px-8 lg:px-10 lg:py-12">
+          {d.votes.length > 0 && (
+            <section aria-labelledby="your-vote" className="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-drexel-gold/25 p-6">
+              <div className="min-w-0">
+                <h2 id="your-vote" className="text-[1.6rem] font-semibold text-drexel-navy">{d.votes.length === 1 ? "A vote is waiting for you" : `${d.votes.length} votes are waiting for you`}</h2>
+                <ul className="mt-2 space-y-1 text-slate-800">
+                  {d.votes.slice(0, 3).map((v) => <li key={v.id}><strong>{v.title}</strong>, closes in {timeLeft(v.closes_at)}</li>)}
+                </ul>
+              </div>
+              <Button className="gap-2" onClick={() => go("votes")}>Vote now<Icon name="arrow" className="size-4" /></Button>
+            </section>
+          )}
           {admin && (
             <section aria-labelledby="needs-you">
               <div className="flex flex-wrap items-baseline gap-x-4">

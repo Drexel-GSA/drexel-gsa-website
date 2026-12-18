@@ -185,6 +185,8 @@ function findLink(links: EditorialLink[] | null | undefined, pattern: RegExp) {
 const EBOARD_FORM_FALLBACK = "https://forms.cloud.microsoft/r/ZNE3FSTmmd";
 /** The co-sponsorship and feedback form needs the portal backend; switch it on with NEXT_PUBLIC_REQUESTS_ENABLED=true. */
 const REQUESTS_ENABLED = process.env.NEXT_PUBLIC_REQUESTS_ENABLED?.trim() === "true";
+/** The GSA's own apply page (/apply/) replaces the Microsoft Form once it's reachable without signing in. */
+const APPLY_ENABLED = process.env.NEXT_PUBLIC_APPLY_ENABLED?.trim() === "true";
 
 const actionIcons = [
   <path key="a" d="M7 3v3m10-3v3M4 9h16M5 5h14v15H5z" />,
@@ -195,7 +197,7 @@ const actionIcons = [
 
 function GetInvolved({ page, email, eboard }: { page: Page; email: string; eboard?: { open: boolean | null; url: string | null } | null }) {
   const eboardOpen = eboard?.open ?? true;
-  const eboardUrl = publicUrl(eboard?.url) ?? EBOARD_FORM_FALLBACK;
+  const eboardUrl = APPLY_ENABLED ? "/apply/" : (publicUrl(eboard?.url) ?? EBOARD_FORM_FALLBACK);
   const actions = [
     { title: "Attend events", text: "Socials, workshops, research showcases and trips all year.", href: "/events/", cta: "See upcoming events" },
     { title: "Join an organization", text: "Find a graduate student organization that fits your field or interests.", href: "/organizations/", cta: "Browse organizations" },
@@ -219,11 +221,11 @@ function GetInvolved({ page, email, eboard }: { page: Page; email: string; eboar
               <p className="mt-4 max-w-prose text-[1.0625rem] leading-relaxed text-slate-200">Help plan events, support graduate students and represent your peers.</p>
             </div>
             <div className="flex flex-col items-start gap-3 md:items-end">
-              <a href={eboardUrl} target="_blank" rel="noopener noreferrer"
+              <a href={eboardUrl} {...(APPLY_ENABLED ? {} : { target: "_blank", rel: "noopener noreferrer" })}
                 className="group inline-flex min-h-14 items-center gap-3 bg-drexel-gold px-8 text-lg font-bold text-drexel-navy shadow-lg transition duration-300 ease-out hover:bg-white motion-safe:hover:-translate-y-0.5">
-                Apply now <ArrowIcon className="size-5" /><span className="sr-only"> (opens in a new tab)</span>
+                Apply now <ArrowIcon className="size-5" />{!APPLY_ENABLED && <span className="sr-only"> (opens in a new tab)</span>}
               </a>
-              <span className="text-sm text-slate-300">Opens Microsoft Forms in a new tab</span>
+              <span className="text-sm text-slate-300">{APPLY_ENABLED ? "Takes about ten minutes" : "Opens Microsoft Forms in a new tab"}</span>
             </div>
           </div>
         </Reveal>
