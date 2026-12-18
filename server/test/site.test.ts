@@ -147,7 +147,7 @@ test("publishing: publishers only, needs a clean draft, one transaction", async 
   assert.equal(m[0].createOrReplace._id, "ev1abc");
   assert.deepEqual(m[1], { delete: { id: "drafts.ev1abc" } });
   const bad = fakeSanity({ "drafts.ev2abc": { ...draft, _id: "drafts.ev2abc", summary: undefined } });
-  await assert.rejects(publish(bad.c, db, member({ role: "admin" }), await loadPair(bad.c, "ev2abc"), null), /summary/);
+  await assert.rejects(publish(bad.c, db, member({ role: "admin" }), await loadPair(bad.c, "ev2abc"), null), /Summary/);
 });
 
 test("the default fetch is called unbound (Cloudflare throws Illegal invocation otherwise)", async () => {

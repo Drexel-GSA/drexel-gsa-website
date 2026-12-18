@@ -64,6 +64,16 @@ export async function sanityUploadImage(c: SanityConfig, bytes: ArrayBuffer, con
   return data.document._id;
 }
 
+/** Uploads a checked PDF; returns the file asset id. */
+export async function sanityUploadFile(c: SanityConfig, bytes: ArrayBuffer, filename: string) {
+  const url = `${base(c)}/assets/files/${c.dataset}?filename=${encodeURIComponent(filename)}`;
+  const data = await call<{ document: { _id: string } }>(c, url, { method: "POST", headers: { "content-type": "application/pdf" }, body: bytes });
+  return data.document._id;
+}
+
+export const isPdf = (b: Uint8Array) => String.fromCharCode(...b.slice(0, 5)) === "%PDF-";
+export const MAX_PDF_BYTES = 20 * 1024 * 1024;
+
 // ---- Who may do what -------------------------------------------------------------------------------
 
 export const PUBLISHER_DEPARTMENTS = ["Communications"];

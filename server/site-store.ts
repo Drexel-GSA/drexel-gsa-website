@@ -2,6 +2,7 @@
 import { audit } from "./guard.ts";
 import { HttpError } from "./http.ts";
 import { canEditOwned, canPublish, draftId, publishedId, type SanityConfig, sanityMutate, sanityQuery } from "./sanity.ts";
+import { requiredProblems, sectionOf, type TypeSpec } from "./content-types.ts";
 import { applyFields, eventProblems } from "./site.ts";
 import type { D1Database, Member } from "./types.ts";
 
@@ -70,19 +71,39 @@ export async function saveDraft(c: SanityConfig, pair: Pair, id: string, type: E
 }
 
 export function problems(doc: Doc): string[] {
-  if (doc._type === "event") return eventProblems(doc);
-  if (doc._type === "boardTerm") {
-    const members = (doc.members as { name?: string; role?: string }[] | undefined) ?? [];
-    return members.flatMap((m, i) => (!m.name || !m.role ? [`Board entry ${i + 1} needs a name and a position.`] : []));
-  }
-  return ["This kind of page can't be published from the portal."];
+  const section = sectionOf(doc);
+  if (!section) return ["This kind of page can't be published from the portal."];
+  const p = requiredProblems(section, doc);
+  if (doc._type === "event") p.push(...eventProblems(doc).filter((x) => !/name|summary/.test(x)));
+  return p;
 }
+
+/** Who may edit a section's documents. Events also follow department ownership. */
+export function mayEdit(member: Member, t: TypeSpec, owner: string | null) {
+  if (t.edit === "admins") return member.role === "admin";
+  if (t.edit === "publishers") return canPublish(member);
+  if (t.edit === "owner") return canEditOwned(member, owner);
+  return true;
+}
+
+export const mayPublish = (member: Member, t: TypeSpec) => (t.publish === "admins" ? member.role === "admin" : canPublish(member));
 
 /** Copies the draft over the live version and removes the draft, in one transaction. */
 export async function publish(c: SanityConfig, db: D1Database, member: Member, pair: Pair, rev: string | null) {
-  if (!canPublish(member)) throw new HttpError(403, "Only Communications and admins can publish. Ask for a review instead.");
   const draft = pair.draft;
   if (!draft) throw new HttpError(400, "There are no unpublished changes.");
+  const section = sectionOf(draft);
+  if (!section || !mayPublish(member, section)) {
+    throw new HttpError(403, section?.publish === "admins" ? "Only admins can publish this." : "Only Communications and admins can publish. Ask for a review instead.");
+  }
+  if (section.twoAdmins) {
+    // The constitution needs a second pair of eyes: whoever saved the last change can't also publish it.
+    const last = await db
+      .prepare("SELECT actor_email FROM audit_log WHERE action = 'save_draft' AND entity = ?1 AND detail LIKE ?2 ORDER BY id DESC LIMIT 1")
+      .bind(`site:${draft._type}`, `%"id":"${publishedId(draft._id)}"%`)
+      .first<{ actor_email: string }>();
+    if (last && last.actor_email === member.email) throw new HttpError(403, "A second admin has to publish changes to the constitution and bylaws. Ask another admin to review it.");
+  }
   if (rev !== null && draft._rev !== rev) throw new HttpError(409, "The draft changed since you opened it. Reload, check it, then publish.");
   const issues = problems(draft);
   if (issues.length) throw new HttpError(400, `Fix these first: ${issues.join(" ")}`);

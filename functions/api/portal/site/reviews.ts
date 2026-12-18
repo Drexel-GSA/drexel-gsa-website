@@ -9,7 +9,7 @@ import { int, str } from "../../../../server/validate.ts";
 
 export const onRequestGet = portal(async ({ env }) => {
   const { results } = await env.DB.prepare(
-    "SELECT r.id, r.doc_id, r.doc_type, r.title, r.note, r.requested_at, m.name AS requested_by FROM site_reviews r LEFT JOIN members m ON m.email = r.requested_by WHERE r.resolved_at IS NULL ORDER BY r.requested_at LIMIT 100",
+    "SELECT r.id, r.doc_id, r.doc_type AS section, r.title, r.note, r.requested_at, m.name AS requested_by FROM site_reviews r LEFT JOIN members m ON m.email = r.requested_by WHERE r.resolved_at IS NULL ORDER BY r.requested_at LIMIT 100",
   ).all();
   return json({ reviews: results });
 });
