@@ -133,14 +133,3 @@ body:has([data-ask-launcher]) .back-to-top { bottom: 5.5rem; }
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
-
-/* Campus map pins and popups */
-.cm-pin { display:grid; place-items:center; width:28px; height:28px; border-radius:50% 50% 50% 0; transform:rotate(-45deg); background:var(--pin); border:2px solid #fff; box-shadow:0 2px 6px rgb(0 0 0 / .35); color:#fff; font:700 11px/1 system-ui, sans-serif; }
-.cm-pin:empty::after { content:""; width:8px; height:8px; border-radius:50%; background:#fff; }
-.cm-pin b { transform:rotate(45deg); }
-.campus-map .leaflet-popup-content { margin:12px 14px; font:13px/1.45 system-ui, sans-serif; color:#1e293b; }
-.campus-map .cm-p + .cm-p, .campus-map .cm-e { margin-top:10px; padding-top:10px; border-top:1px solid #e2e8f0; }
-.campus-map .cm-a { color:#64748b; font-size:12px; }
-.campus-map .cm-h { font-weight:700; color:#c2410c; text-transform:uppercase; font-size:11px; letter-spacing:.04em; }
-.campus-map .cm-d { display:inline-block; margin-top:10px; font-weight:600; }
-.campus-map a { color:var(--color-drexel-blue); }

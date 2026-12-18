@@ -1,5 +1,6 @@
 import type { PortableTextBlock } from "@portabletext/react";
 import { cache } from "react";
+import { BUILT_AT } from "@/lib/build-time";
 import { getPublicSanityClient, imageProjection, type PublicImage } from "./sanity";
 
 export type EventStatus = "scheduled" | "rescheduled" | "postponed" | "canceled";
@@ -106,12 +107,23 @@ export function formatEasternDate(value?: string | null) {
   return Number.isFinite(timestamp) ? easternDateTime.format(timestamp) : null;
 }
 
-export const getPublishedEvents = cache(async (): Promise<Events> => {
+export const getPublishedEvents = cache(() => loadPublishedEvents("page"));
+
+/**
+ * The same events for static route handlers (such as /events.ics). A route handler in a static export
+ * may not make an uncached request, so this one is cached under a key unique to this build: a later
+ * build never reuses it, even when the build cache keeps old fetches.
+ */
+export const getPublishedEventsForRoute = cache(() => loadPublishedEvents("route"));
+
+async function loadPublishedEvents(caller: "page" | "route"): Promise<Events> {
   const client = getPublicSanityClient();
 
   if (!client) return { source: "sample", items: [sampleEvent], docs: [sampleEvent] };
 
-  const docs = await client.fetch<Event[]>(publishedEventsQuery, {}, { cache: "no-store" });
+  const docs = caller === "page"
+    ? await client.fetch<Event[]>(publishedEventsQuery, {}, { cache: "no-store" })
+    : await client.fetch<Event[]>(publishedEventsQuery, { build: BUILT_AT }, { cache: "force-cache" });
   const seenSlugs = new Set<string>();
 
   for (const event of docs) {
@@ -131,7 +143,7 @@ export const getPublishedEvents = cache(async (): Promise<Events> => {
   }
 
   return { source: "sanity", items: expandOccurrences(docs), docs };
-});
+}
 
 /** Eastern calendar day "YYYY-MM-DD" for an instant. */
 export function easternDay(value?: string | null) {
@@ -208,3 +220,4 @@ export function calendarStartMonth(items: Pick<Event, "startsAt" | "endsAt">[]) 
   const when = next?.startsAt ? new Date(next.startsAt) : new Date();
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(when).slice(0, 7);
 }
+

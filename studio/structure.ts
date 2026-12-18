@@ -28,7 +28,6 @@ export const structure: StructureResolver = (S) => {
     S.documentTypeListItem("resource").title("Resources"),
     S.documentTypeListItem("organization").title("Organizations"),
     S.documentTypeListItem("governingDocument").title("Constitution & bylaws"),
-    S.documentTypeListItem("place").title("Campus map places"),
     S.divider(),
     S.listItem().singleton("siteSettings"),
   ]);

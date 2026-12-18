@@ -1,0 +1,341 @@
+{
+  "groups": {
+    "gsa": {
+      "label": "Grad life",
+      "color": "#123b33"
+    },
+    "food": {
+      "label": "Free food",
+      "color": "#b9761a"
+    },
+    "print": {
+      "label": "Printing & study",
+      "color": "#2a7cb6"
+    },
+    "health": {
+      "label": "Health & safety",
+      "color": "#c8432a"
+    },
+    "career": {
+      "label": "Career",
+      "color": "#5b8a26"
+    },
+    "transit": {
+      "label": "Transit",
+      "color": "#3d4a46"
+    }
+  },
+  "places": [
+    {
+      "id": "main",
+      "name": "Main Building",
+      "short": "Main Building",
+      "addr": "3141 Chestnut St",
+      "lat": 39.95393,
+      "lon": -75.18692,
+      "services": [
+        {
+          "group": "gsa",
+          "icon": "sofa",
+          "what": "Graduate Student Lounge",
+          "where": "Room 010A",
+          "note": "Open 24/7 with your DragonCard",
+          "url": "https://drexel.edu/graduatecollege/resources/graduate-student-lounge/"
+        },
+        {
+          "group": "gsa",
+          "icon": "users",
+          "what": "GSA Office",
+          "where": "",
+          "note": "Graduate Student Association. Write to dsogsa@drexel.edu",
+          "url": "https://drexel.edu/graduatecollege/resources/graduate-student-association/"
+        },
+        {
+          "group": "gsa",
+          "icon": "graduation-cap",
+          "what": "Graduate College",
+          "where": "Suite 301",
+          "note": "Graduate policies, awards and support",
+          "url": "https://drexel.edu/graduatecollege/"
+        },
+        {
+          "group": "gsa",
+          "icon": "landmark",
+          "what": "Drexel Central",
+          "where": "Room 106",
+          "note": "Financial aid, billing, registration",
+          "url": "https://drexel.edu/drexelcentral/"
+        },
+        {
+          "group": "health",
+          "icon": "accessibility",
+          "what": "Disability Resources",
+          "where": "Room 228",
+          "note": "Accommodations",
+          "url": "https://drexel.edu/disability-resources/support-accommodations/student-family-resources/"
+        }
+      ]
+    },
+    {
+      "id": "rush",
+      "name": "Rush Building",
+      "short": "Rush",
+      "addr": "30 N. 33rd St",
+      "lat": 39.95687,
+      "lon": -75.18956,
+      "services": [
+        {
+          "group": "food",
+          "icon": "apple",
+          "what": "Mario's Market",
+          "where": "2nd floor",
+          "note": "Drexel's food pantry. Bring your DragonCard",
+          "url": "https://drexel.edu/studentlife/student-success/inclusive-communities/feed-a-dragon"
+        }
+      ]
+    },
+    {
+      "id": "bentley",
+      "name": "Bentley Hall",
+      "short": "Bentley Hall",
+      "addr": "3301 Arch St",
+      "lat": 39.95802,
+      "lon": -75.18965,
+      "services": [
+        {
+          "group": "food",
+          "icon": "apple",
+          "what": "Pennoni Pantry",
+          "where": "2nd floor",
+          "note": "Free nonperishables for all students",
+          "url": "https://drexel.edu/studentlife/student-success/inclusive-communities/feed-a-dragon"
+        }
+      ]
+    },
+    {
+      "id": "macalister",
+      "name": "MacAlister Hall",
+      "short": "MacAlister",
+      "addr": "3250 Chestnut St",
+      "lat": 39.95352,
+      "lon": -75.18938,
+      "services": [
+        {
+          "group": "print",
+          "icon": "printer",
+          "what": "Poster printing (IMS Graphics Lab)",
+          "where": "4th floor",
+          "note": "Large-format posters and mounting",
+          "url": "https://drexel.edu/it/services/catalog/graphics-lab/"
+        }
+      ]
+    },
+    {
+      "id": "urbn",
+      "name": "URBN Center",
+      "short": "URBN Center",
+      "addr": "3501 Market St",
+      "lat": 39.95647,
+      "lon": -75.19295,
+      "services": [
+        {
+          "group": "print",
+          "icon": "printer",
+          "what": "Westphal Print Center",
+          "where": "Room 140",
+          "note": "Large-format printing. Order 24 hours ahead",
+          "url": "https://drexel.edu/westphal/westphal-experience/technology/printing/"
+        }
+      ]
+    },
+    {
+      "id": "cci",
+      "name": "3675 Market St",
+      "short": "3675 Market",
+      "addr": "3675 Market St",
+      "lat": 39.95659,
+      "lon": -75.19494,
+      "services": [
+        {
+          "group": "print",
+          "icon": "printer",
+          "what": "CCI poster printing",
+          "where": "10th floor",
+          "note": "For College of Computing & Informatics users",
+          "url": "https://support.cci.drexel.edu/service-catalog/printing/poster-printing/"
+        }
+      ]
+    },
+    {
+      "id": "library",
+      "name": "W. W. Hagerty Library",
+      "short": "Library",
+      "addr": "3300 Market St",
+      "lat": 39.95524,
+      "lon": -75.19011,
+      "services": [
+        {
+          "group": "print",
+          "icon": "book-open",
+          "what": "Hagerty Library",
+          "where": "",
+          "note": "Group study rooms, printing, laptop loans",
+          "url": "https://library.drexel.edu/services/reserve-room"
+        }
+      ]
+    },
+    {
+      "id": "korman",
+      "name": "Korman Center",
+      "short": "Korman",
+      "addr": "15 S. 33rd St",
+      "lat": 39.95481,
+      "lon": -75.18878,
+      "services": [
+        {
+          "group": "print",
+          "icon": "pen-line",
+          "what": "Drexel Writing Center",
+          "where": "Room 100",
+          "note": "Writing help, plus CLASS coaching in Room 101",
+          "url": "https://drexel.edu/coas/academics/university-writing-program/drexel-writing-center/"
+        }
+      ]
+    },
+    {
+      "id": "creese",
+      "name": "Creese Student Center",
+      "short": "Creese",
+      "addr": "3210 Chestnut St",
+      "lat": 39.95353,
+      "lon": -75.18837,
+      "services": [
+        {
+          "group": "health",
+          "icon": "heart-handshake",
+          "what": "Counseling Center",
+          "where": "Suite 201",
+          "note": "Free, confidential counseling",
+          "url": "https://drexel.edu/counselingandhealth/counseling-center"
+        },
+        {
+          "group": "transit",
+          "icon": "bike",
+          "what": "Drexel bike share",
+          "where": "Info desk",
+          "note": "Free bikes for students",
+          "url": "https://drexel.edu/studentlife/campus-living/commuter-resources/transportation"
+        }
+      ]
+    },
+    {
+      "id": "health",
+      "name": "3401 Market St",
+      "short": "3401 Market",
+      "addr": "3401 Market St",
+      "lat": 39.95638,
+      "lon": -75.19189,
+      "services": [
+        {
+          "group": "health",
+          "icon": "heart-pulse",
+          "what": "Student Health Center",
+          "where": "Suite 105B",
+          "note": "Entrance on 34th St",
+          "url": "https://drexel.edu/counselingandhealth/student-health-center/"
+        }
+      ]
+    },
+    {
+      "id": "rec",
+      "name": "Recreation Center",
+      "short": "Rec Center",
+      "addr": "33rd & Market",
+      "lat": 39.95622,
+      "lon": -75.19049,
+      "services": [
+        {
+          "group": "health",
+          "icon": "dumbbell",
+          "what": "Recreation Center",
+          "where": "",
+          "note": "Fitness, classes and wellness",
+          "url": "https://drexel.edu/university-recreation/wellness"
+        }
+      ]
+    },
+    {
+      "id": "safety",
+      "name": "Public Safety",
+      "short": "Public Safety",
+      "addr": "3219 Arch St",
+      "lat": 39.95773,
+      "lon": -75.18828,
+      "services": [
+        {
+          "group": "health",
+          "icon": "shield",
+          "what": "Public Safety",
+          "where": "215-895-2222",
+          "note": "24/7 help and walking escorts",
+          "url": "https://drexel.edu/life-at-drexel/campus-safety"
+        }
+      ]
+    },
+    {
+      "id": "steinbright",
+      "name": "Steinbright Career Development Center",
+      "short": "Steinbright",
+      "addr": "3201 Arch St",
+      "lat": 39.95796,
+      "lon": -75.18808,
+      "services": [
+        {
+          "group": "career",
+          "icon": "briefcase",
+          "what": "Steinbright Career Development",
+          "where": "Suite 110",
+          "note": "Graduate career counseling",
+          "url": "https://drexel.edu/scdc/career-services/counseling/graduate-student-counseling"
+        }
+      ]
+    },
+    {
+      "id": "mfl34",
+      "name": "34th St Station",
+      "short": "34th St",
+      "addr": "Market-Frankford Line",
+      "lat": 39.95612,
+      "lon": -75.19135,
+      "services": [
+        {
+          "group": "transit",
+          "icon": "train-front",
+          "what": "34th St subway (MFL)",
+          "where": "Market St",
+          "note": "SEPTA Market-Frankford Line",
+          "url": "https://www.septa.org/"
+        }
+      ]
+    },
+    {
+      "id": "30th",
+      "name": "30th Street Station",
+      "short": "30th St Station",
+      "addr": "2955 Market St",
+      "lat": 39.95604,
+      "lon": -75.18202,
+      "services": [
+        {
+          "group": "transit",
+          "icon": "train-front",
+          "what": "30th Street Station",
+          "where": "",
+          "note": "Regional Rail, NJ Transit, Amtrak, MFL",
+          "url": "https://www.septa.org/"
+        }
+      ]
+    }
+  ]
+}
+

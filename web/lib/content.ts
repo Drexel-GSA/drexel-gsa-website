@@ -45,6 +45,7 @@ type SiteContent = {
     dragonLinkUrl: string | null;
     homeShortcuts: EditorialLink[] | null;
     socialLinks: EditorialLink[] | null;
+    eboardApplication: { open: boolean | null; url: string | null } | null;
     currentBoardTerm: { academicYear: string; members: BoardMember[] | null } | null;
     featuredAnnouncement: HomepagePost | null;
   } | null;
@@ -67,6 +68,7 @@ const emptyContent: SiteContent = {
 const publicContentQuery = `{
   "settings": *[_type == "siteSettings" && _id == "siteSettings"][0]{
     email, dragonLinkUrl, homeShortcuts[]{_key, label, url}, socialLinks[]{_key, label, url},
+    eboardApplication{open, url},
     currentBoardTerm->{academicYear, members[]{_key, name, role, department, bio, headshot${imageProjection}}},
     "featuredAnnouncement": select(
       featuredAnnouncement->kind == "announcement" && featuredAnnouncement->publishedOn <= $today =>
@@ -99,3 +101,4 @@ export const getSiteContent = cache(async (): Promise<SiteContent> => {
 
   return { ...data, resources: data.resources ?? [], organizations: data.organizations ?? [] };
 });
+

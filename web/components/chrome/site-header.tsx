@@ -72,7 +72,7 @@ export function SiteHeader({ dragonLink, socials: links = [] }: { dragonLink: st
     <div className="hidden bg-drexel-navy-dark text-sm text-slate-300 lg:block">
       <div className={`${container} flex h-10 items-center justify-end gap-6`}>
         <ul className="flex items-center gap-5">
-          <li><Link href="/map/" className="hover:text-drexel-gold">Campus map</Link></li>
+          <li><Link href="/campus-map/" className="hover:text-drexel-gold">Campus map</Link></li>
           <li><Link href="/governance/" className="hover:text-drexel-gold">Constitution &amp; bylaws</Link></li>
           <li><a href={dragonLink} className="hover:text-drexel-gold">DragonLink</a></li>
         </ul>
@@ -193,7 +193,7 @@ export function SiteHeader({ dragonLink, socials: links = [] }: { dragonLink: st
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4 text-sm motion-safe:animate-fade-up" style={{ animationDelay: "400ms" }}>
             <div className="flex gap-4">
-              <Link href="/map/" className="text-slate-200 underline underline-offset-4">Campus map</Link>
+              <Link href="/campus-map/" className="text-slate-200 underline underline-offset-4">Campus map</Link>
               <Link href="/governance/" className="text-slate-200 underline underline-offset-4">Constitution</Link>
             </div>
             {socials.length > 0 && (

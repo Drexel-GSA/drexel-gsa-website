@@ -1,0 +1,12 @@
+# Local development only: lets `wrangler d1 ...` find the migrations and the local database.
+# Deliberately NOT at the repo root: a root wrangler.toml would become the source of truth for the
+# Cloudflare Pages project and override the bindings and variables set in the dashboard.
+name = "drexel-gsa-local"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gsa-portal"
+database_id = "gsa-portal-local"
+migrations_dir = "migrations"
+

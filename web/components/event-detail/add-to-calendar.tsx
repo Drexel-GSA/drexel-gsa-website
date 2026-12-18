@@ -1,5 +1,7 @@
 "use client";
 
+import { calendar } from "@/lib/ics";
+
 type Props = {
   title: string;
   slug: string;
@@ -13,39 +15,23 @@ type Props = {
   className?: string;
 };
 
-const escapeText = (value: string) =>
-  value.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
-
-const toUtc = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-
-/** Fold long content lines at 75 octets-ish (RFC 5545). */
-const fold = (line: string) => line.match(/.{1,73}/gu)?.join("\r\n ") ?? line;
-
 export function AddToCalendar({ title, slug, startsAt, endsAt, location, description, url, variant = "dark", className = "" }: Props) {
   const download = () => {
     const start = Date.parse(startsAt);
     if (!Number.isFinite(start)) return;
     const parsedEnd = endsAt ? Date.parse(endsAt) : NaN;
-    const end = Number.isFinite(parsedEnd) && parsedEnd > start ? parsedEnd : start + 60 * 60 * 1000;
-    const lines = [
-      "BEGIN:VCALENDAR",
-      "VERSION:2.0",
-      "PRODID:-//Drexel GSA//Events//EN",
-      "CALSCALE:GREGORIAN",
-      "METHOD:PUBLISH",
-      "BEGIN:VEVENT",
-      `UID:${slug}@drexel-gsa`,
-      `DTSTAMP:${toUtc(Date.now())}`,
-      `DTSTART:${toUtc(start)}`,
-      `DTEND:${toUtc(end)}`,
-      `SUMMARY:${escapeText(title)}`,
-      location ? `LOCATION:${escapeText(location)}` : "",
-      description ? `DESCRIPTION:${escapeText(description)}` : "",
-      url ? `URL:${url}` : "",
-      "END:VEVENT",
-      "END:VCALENDAR",
-    ].filter(Boolean).map(fold);
-    const blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" });
+    const ics = calendar([
+      {
+        uid: `${slug}@drexel-gsa`,
+        start,
+        end: Number.isFinite(parsedEnd) ? parsedEnd : null,
+        title,
+        location,
+        description,
+        url,
+      },
+    ]);
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
     const href = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = href;
@@ -73,3 +59,4 @@ export function AddToCalendar({ title, slug, startsAt, endsAt, location, descrip
     </button>
   );
 }
+

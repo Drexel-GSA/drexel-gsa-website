@@ -1,0 +1,40 @@
+/* Board portal. Everything is scoped to [data-portal], so the public site keeps its own look. */
+[data-portal] {
+  --font-sans: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans);
+  color: #10243b;
+}
+[data-portal] :is(h1, h2, h3) {
+  font-family: var(--font-sans);
+  text-transform: none;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+[data-portal] :is(button, a, summary, select, input[type="checkbox"]) { cursor: pointer; }
+[data-portal] button:disabled { cursor: default; }
+[data-portal] :focus-visible { outline-offset: 2px; border-radius: 10px; }
+[data-portal] input[type="checkbox"] { accent-color: var(--color-drexel-blue); width: 1.15rem; height: 1.15rem; }
+/* The portal is an app: the public footer and back-to-top button stay on the public site. */
+body:has([data-portal]) > footer, body:has([data-portal]) .back-to-top { display: none; }
+body:has([data-portal]) { background: #fff; }
+
+[data-portal] dialog { margin: auto; padding: 0; border: 0; }
+[data-portal] dialog.portal-sheet { width: min(66rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); border-radius: 2rem; background: #fff; overscroll-behavior: contain; }
+@media (max-width: 639px) {
+  [data-portal] dialog.portal-sheet { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
+}
+[data-portal] dialog::backdrop { background: rgb(3 18 36 / 0.62); }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes portal-stem { from { transform: scaleY(0); } to { transform: none; } }
+  @keyframes portal-flag { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+  @keyframes portal-axis { from { transform: scaleX(0); } to { transform: none; } }
+  @keyframes portal-ring { from { stroke-dashoffset: var(--ring); } }
+  @keyframes portal-pop { from { opacity: 0; transform: translateY(-10px) scale(0.985); } to { opacity: 1; transform: none; } }
+  .portal-stem { transform-origin: bottom; animation: portal-stem 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) var(--wait) both; }
+  .portal-flag { animation: portal-flag 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--wait) + 0.18s) both; }
+  .portal-axis { transform-origin: left; animation: portal-axis 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .portal-ring { animation: portal-ring 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  [data-portal] dialog[open] { animation: portal-pop 0.18s ease-out; }
+}
+
