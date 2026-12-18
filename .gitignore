@@ -11,3 +11,6 @@ dist/
 .DS_Store
 gsa-import/
 gsa-import/
+
+# Raw past emails (Outlook .msg) used to build server/email-examples.ts; not published
+email-examples/

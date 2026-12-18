@@ -5,6 +5,7 @@
  */
 import { audit, clientKey, overLimit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson } from "../../../../server/http.ts";
+import { examplesText, pickExamples } from "../../../../server/email-examples.ts";
 import { DEFAULT_EMAIL_MODEL, EMAIL_SCHEMA, websiteContext, websiteEvents, MAX_INSTRUCTION, parseAiEmail, readEmail, systemPrompt } from "../../../../server/email-ai.ts";
 
 export const onRequestPost = portal(async ({ env, request, data }) => {
@@ -26,7 +27,7 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
     // The website being unreachable shouldn't stop the email; the AI just has less to go on.
   }
   const messages = [
-    { role: "system", content: systemPrompt() },
+    { role: "system", content: systemPrompt(new Date(), examplesText(pickExamples(instruction))) },
     { role: "user", content: `Current email:\n${JSON.stringify(email)}\n\nWEBSITE EVENTS (published on the GSA website):\n${site.text || "(none found)"}\n\nRequest:\n${instruction}` },
   ];
   const model = env.EMAIL_AI_MODEL?.trim() || DEFAULT_EMAIL_MODEL;

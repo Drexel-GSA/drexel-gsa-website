@@ -124,3 +124,18 @@ test("website events become context, and only their links and posters are allowe
   assert.equal(b[0].kind, "image");
   assert.deepEqual(b.slice(1).map((x) => (x.kind === "button" ? x.url : "")), ["https://dragonlink.drexel.edu/event/1", "https://drexelgsa.pages.dev/events/produce-pop-up/", ""]);
 });
+
+import { EXAMPLES, pickExamples } from "../email-examples.ts";
+
+test("past emails: one newsletter and one event email are picked, with no test notes or footer", () => {
+  assert.equal(EXAMPLES.length, 10);
+  for (const e of EXAMPLES) {
+    assert.match(e.text, /^Dear Graduate Students/);
+    assert.doesNotMatch(e.text, /ms5847|test email|signoff GRADS|Campus Resources/i);
+  }
+  const p = pickExamples("Hersheypark trip tickets, Produce Pop-Up, Halloween movie night");
+  assert.deepEqual(p.map((e) => e.template), ["newsletter", "event"]);
+  assert.equal(p[0].id, "0b84dc7f");
+  const prompt = systemPrompt(new Date(), "--- Past newsletter email");
+  assert.match(prompt, /never copy facts/);
+});

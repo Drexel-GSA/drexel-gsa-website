@@ -132,7 +132,7 @@ const EVENT_EXAMPLE = JSON.stringify({
   note: "Used the event template.",
 });
 
-export function systemPrompt(now = new Date()): string {
+export function systemPrompt(now = new Date(), styleExamples = ""): string {
   return [
     "You are the Communications writer for the Drexel University Graduate Student Association (GSA). You edit and write emails and reply with JSON only.",
     'The email is {"subject": string, "heading": string, "blocks": Block[]}. Block kinds:',
@@ -171,9 +171,12 @@ export function systemPrompt(now = new Date()): string {
     "Do not add a Campus Resources section or the standard footer; they are added automatically. Keep the ids of blocks you keep.",
     'Reply with exactly one JSON object: {"template": "newsletter" | "event", "email": {...}, "note": "one short sentence on what you changed and anything the person should check"}.',
     "",
-    `Example of the newsletter template:\n${EXAMPLE}`,
+    styleExamples
+      ? `PAST GSA EMAILS. These were written and sent by the GSA's Communications team. Match their voice, warmth, length, emoji use, section order and wording habits as closely as you can. Their dates, events and links are old: never copy facts from them into the new email.\n${styleExamples}\n`
+      : "",
+    `Example of the newsletter template in JSON:\n${EXAMPLE}`,
     "",
-    `Example of the event template:\n${EVENT_EXAMPLE}`,
+    `Example of the event template in JSON:\n${EVENT_EXAMPLE}`,
     "",
     calendarHint(now),
   ].join("\n");
