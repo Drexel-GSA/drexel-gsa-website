@@ -322,7 +322,7 @@ function Gallery({ f, value, onChange, ctx }: { f: FieldSpec; value: GalleryItem
   const [progress, setProgress] = useState("");
   const add = (files: FileList) =>
     act.run(async () => {
-      const list = [...files].slice(0, (f.maxItems ?? 80) - value.length);
+      const list = [...files].slice(0, (f.maxItems ?? 200) - value.length);
       const added: GalleryItem[] = [];
       for (const [i, file] of list.entries()) {
         setProgress(`Uploading ${i + 1} of ${list.length}…`);
