@@ -43,3 +43,35 @@ test("problems list catches missing pieces", () => {
   assert.ok(p.some((x) => x.includes("button needs a link")));
   assert.deepEqual(emailProblems({ subject: "s", heading: "h", blocks: [] }), []);
 });
+
+import { parseAiEmail } from "../email-ai.ts";
+
+test("AI replies are checked: no made-up links or pictures", () => {
+  const current: Email = { subject: "Old", heading: "H", blocks: [{ id: "keep", kind: "image", url: "https://cdn.sanity.io/a.jpg", alt: "p", width: 350 }] };
+  const reply = JSON.stringify({
+    email: {
+      subject: "Skate Night",
+      heading: "GSA Skate Night",
+      blocks: [
+        { id: "keep", kind: "image", url: "https://cdn.sanity.io/a.jpg", alt: "Poster", width: 350 },
+        { kind: "image", url: "https://evil.com/x.png", alt: "x", width: 300 },
+        { kind: "text", heading: "Hi", icon: "🎉", body: "See [tickets](https://fake.com) and [form](https://forms.gle/abc)" },
+        { kind: "button", label: "Buy", url: "https://fake.com/buy" },
+        { kind: "button", label: "Mail", url: "mailto:dsogsa@drexel.edu" },
+        { kind: "script", x: 1 },
+      ],
+    },
+    note: "Filled it in.",
+  });
+  const r = parseAiEmail(`Sure! ${reply}`, current, "Tickets form https://forms.gle/abc, questions to dsogsa@drexel.edu");
+  assert.ok(r);
+  assert.equal(r.email.subject, "Skate Night");
+  assert.equal(r.email.blocks.length, 4);
+  assert.equal(r.email.blocks[0].id, "keep");
+  const text = r.email.blocks[1];
+  assert.equal(text.kind === "text" && text.body, "See tickets and [form](https://forms.gle/abc)");
+  const [b1, b2] = r.email.blocks.slice(2);
+  assert.equal(b1.kind === "button" && b1.url, "");
+  assert.equal(b2.kind === "button" && b2.url, "mailto:dsogsa@drexel.edu");
+  assert.equal(parseAiEmail("no json here", current, "x"), null);
+});

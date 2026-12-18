@@ -93,6 +93,8 @@ export function Emails() {
             </div>
           </Panel>
 
+          <AskAi email={email} onChange={setEmail} />
+
           {email.blocks.map((b, i) => (
             <section key={b.id} className="rounded-3xl border border-slate-200 bg-white p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -213,4 +215,36 @@ function BlockEditor({ block: b, onChange, projectId, dataset }: { block: Block;
         </div>
       );
   }
+}
+
+function AskAi({ email, onChange }: { email: Email; onChange: (e: Email) => void }) {
+  const act = useAction();
+  const [text, setText] = useState("");
+  const [undo, setUndo] = useState<Email | null>(null);
+  const [note, setNote] = useState("");
+  const run = () =>
+    act.run(async () => {
+      const r = await api<{ email: Email; note: string }>("/emails/ai", { method: "POST", body: { email, instruction: text } });
+      setUndo(email);
+      onChange(r.email);
+      setNote(r.note || "Done.");
+      setText("");
+    });
+  return (
+    <section className="rounded-3xl border border-[#c9d8ea] bg-[#f1f6fc] p-5">
+      <h3 className="font-semibold text-drexel-navy">Ask AI to edit this email</h3>
+      <p className="mt-1 text-sm text-slate-600">
+        Paste the event details or say what to change, e.g. &ldquo;fill this in from the details below&rdquo; or &ldquo;make the intro shorter&rdquo;. It only uses what you give it and never invents links or pictures. Always read it before sending.
+      </p>
+      <textarea className={`${inputCls} mt-3 min-h-32`} maxLength={12000} value={text} disabled={act.busy} onChange={(e) => setText(e.target.value)} placeholder="Winter Skate Night, Fri Jan 15 2027, 7 PM at Blue Cross RiverRink. $10 students, $15 guests. Tickets: https://…" />
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button disabled={act.busy || !text.trim()} onClick={run}>{act.busy ? "Working…" : "Apply with AI"}</Button>
+        {undo && !act.busy && (
+          <Button variant="quiet" onClick={() => { onChange(undo); setUndo(null); setNote("Undone."); }}>Undo AI change</Button>
+        )}
+        {note && !act.busy && <span className="text-sm text-slate-700">{note}</span>}
+      </div>
+      {act.error && <div className="mt-3"><Notice>{act.error}</Notice></div>}
+    </section>
+  );
 }

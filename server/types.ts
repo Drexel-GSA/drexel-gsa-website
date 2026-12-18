@@ -19,6 +19,10 @@ export interface D1Database {
 }
 
 export interface Env {
+  /** Workers AI (binding "AI"): Ask GSA and the email builder's Ask AI. */
+  AI?: { run: (model: string, input: unknown) => Promise<unknown> };
+  /** Optional model for the email builder. */
+  EMAIL_AI_MODEL?: string;
   /** D1 database for the board portal (binding name "DB"). */
   DB?: D1Database;
   /** Cloudflare Access team domain, e.g. "drexelgsa.cloudflareaccess.com". */
