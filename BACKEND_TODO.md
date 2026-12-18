@@ -13,8 +13,7 @@ Updated as work happens. Newest decisions at the top of each section. No names, 
 - [ ] Confirm the January 6 board meeting on the calendar.
 - [ ] Set each department's calendar level (Manage → Calendar control). Today Executive can change all dates and every other department its own; anyone with no department can only look. Move each event to its real planning stage (they all start at Planning).
 - [ ] Send the links to the training videos. For SharePoint videos, the link from Share → Embed plays inside the lesson; a normal share link opens SharePoint in a new tab.
-- [ ] Read through the Board essentials drafts (Training → Build training → Try it), correct anything out of date, add a "note from your predecessor" or video where it helps, then publish each one. Facts to confirm first: the current purchase request deadline, the event form cutoff for each term, and where board members find the constitution.
-- [ ] Decide what to do with the title-only starter trainings now filed under Quick how-tos: "DragonLink event submission" and "Purchase requests and receipts" overlap the new essentials lessons (archive them, or turn them into short how-tos). "SORC credit card" and "Publishing on the GSA website" still need lessons.
+- [ ] Read through the published lessons (Training → Build training → Try it), correct anything out of date and republish, adding a "note from your predecessor" or video where it helps. Facts to confirm: the current purchase request deadline, the event form cutoff for each term, and where board members find the constitution.
 - [ ] Ask each outgoing officer for a "note from your predecessor" (or a 2-minute video) for their position's training.
 
 - [ ] Share the GSA Calendar page in Notion with the board only: calendar levels don't apply to edits made in Notion. (The link itself works: the 8 existing dates are in Notion.)
@@ -24,15 +23,26 @@ Updated as work happens. Newest decisions at the top of each section. No names, 
 The stable copy runs on a board member's computer and is reached through a Cloudflare Tunnel, behind Cloudflare Access (one-time email codes), in a personal Cloudflare account. It is online only while that computer runs the stable copy and the tunnel. The address is shared with the board directly, not kept here. The drexelgsa.pages.dev project belongs to another account, so the move to Cloudflare Pages waits for a GSA-owned account.
 
 - [ ] Onboarding rehearsal (the online copy was cleared on 2026-12-18: no roster, calendar, tasks or logs; backup in `.wrangler/state-backup-2026-12-18-before-clean-slate`): sign in as gsa@drexel.edu, Team → Import from Notion, make the President an admin.
-- [ ] The online copy's calendar is not linked to the Notion calendar (`NOTION_CALENDAR_SOURCE=` in `.stable/online.vars`), so Notion stays untouched. To link it again, remove that line and run `npm run stable:restart`: Notion's dates then come in as new entries, and their Portal IDs in Notion are rewritten.
+- [x] (2026-12-18) The online copy's calendar is linked to the Notion Board calendar again. Calendar → "Sync with Notion" brings changes in at once; it also syncs on its own when the calendar is opened (at most every two minutes).
 - [x] (2026-12-18) Let the board sign in: the Access policy "GSA portal: board roster" allows gsa@drexel.edu plus the Cloudflare email list "GSA portal roster" (the active roster, not all of @drexel.edu). Cloudflare only emails a sign-in code to addresses an Access policy allows, so only people on the roster get one.
 - [ ] Keep that list in step with the roster: by hand after each import or offboarding for now; automatically later if a narrowly scoped Cloudflare token is given to the portal.
 - [x] (2026-12-18) Brand the Cloudflare sign-in page: GSA name, seal (from the public site, since it must be public), navy background, help footer. Applies to every Access app on the account.
 - [ ] Switch on R2 in the dashboard if training uploads should work online.
 - [ ] Later, for real hosting: a GSA-owned Cloudflare account (under gsa@drexel.edu), then Cloudflare Pages with D1 as in BACKEND.md → One-time production setup. Only one copy of the portal may be linked to the Notion calendar.
 
+## Waiting on the board: documents
+
+- [ ] Move these links out of former members' personal OneDrives into the GSA SharePoint site, then update the Link in Notion's Docs database (the portal warns admins about personal links): Transition Guide, Interview Steps, Onboarding After an Interview, Preferred Vendors List, Student Life End-of-Year Report 2025–26.
+- [ ] The Operations Playbook (22 MB) is over Notion's 5 MB file limit: save it to the GSA SharePoint site and add it to Docs as a link (or export a compressed PDF).
+- [ ] Alumni Board decks (May and September 2026) and the E-Board acceptance documents are only in the old Notion workspace: add them to Docs.
+- [ ] Shared passwords (for example the Communications department document): to discuss with Drexel IT before choosing a password manager. Keep passwords out of Docs and the portal.
+
 ## To build
 
+- [ ] Voting, next: show an amendment's current wording next to the proposed wording; reminders to people who haven't voted; an agenda item on the calendar for votes held in a meeting; a Notion copy of results in a "Motions" database.
+- [ ] **For consideration: a Cloudflare Access exception for the apply page.** Today the whole site sits behind Cloudflare Access, so applicants can't reach /apply/. Going public would let /apply/ and /api/apply through without signing in (everything else stays behind Access). Points to weigh: the endpoint takes uploads from anyone, so it relies on Turnstile, the honeypot, the per-network limit (5 an hour) and the 5 MB PDF-only check; it should stay off until the Turnstile keys are set. Decision needed from the board before anyone changes Access.
+- [ ] Applications, once that's decided: set the Turnstile keys, build with NEXT_PUBLIC_APPLY_ENABLED=true so Get Involved points to /apply/ and the Microsoft Form retires, and add the apply link to DragonLink, the newsletter and an event QR code.
+- [ ] Documents, next: extract text from Word files when uploading (PDFs need it pasted for now); show a document's earlier editions; 
 - [ ] Training, step 2: upload videos in the portal (Cloudflare Stream, about $5 a month; check the price first). Only if SharePoint links aren't enough.
 - [ ] Training, step 3: live quiz mode for board meetings and retreats.
 - [ ] Training: an admin view of quiz attempts (which questions people get wrong).
@@ -52,7 +62,7 @@ Tasks, finances, co-sponsorship requests, monthly reports, Microsoft 365 integra
 Each training has a category, and can be due a number of days after someone joins. Categories are shown in this order:
 
 1. **Board essentials**: everyone, required in the first month. How the GSA works; board expectations and conduct; running a GSA event start to finish; GSA money basics; student privacy basics; getting around the portal. *(Drafts written 2026-12-17.)*
-   - [ ] Read through and publish (see "Waiting on the board").
+   - [x] Published 2026-12-18. Facts still to confirm are under "Waiting on the board".
 2. **Your department and role**: one track per department, using the constitution's duties as the outline.
    - [ ] Finance: budgets, purchase requests and transfers, Sponsored Organization tiers and allocation, mid-year reports, U-Store.
    - [ ] Student Life: vendors and quotes, the event form, calendar invites to the board, run sheets, alcohol rules.
@@ -81,6 +91,14 @@ Still to build for categories: a "needed before" trigger (before your first even
 - Phase 3: live quiz mode for board meetings and retreats.
 
 ## Done
+- [x] Votes (2026-12-18): motions for appointments, removals, advisors, amendments, budgets and anything else, each with the constitution's rule by default (majority of the board, simple majority with half the board voting, two-thirds, unanimous). Online with a deadline (48 hours by default), closing early once everyone has voted. Votes about people are secret ballots (count and turnout only); others are recorded and shown after closing. A removal's subject doesn't vote; ties go to the Advisory Board (§3.10). Links to § sections, a line for the minutes, and a Home card when a vote is waiting.
+- [x] Applications (2026-12-18): a public /apply/ page with the Appendix A questions, a Drexel email check and an optional PDF resume; an admin Applications page with the interview invitation to copy, the six-area rubric (strong basis at 12/18 with no 1 in reliability or time), notes, and "Propose the appointment", which opens the vote. A passed vote adds the person to the team. Answers, notes, scores and resumes are deleted 30 days after a decision.
+- 2026-12-18: Docs filled from the GSA Materials folder and the old FY26-27 databases: purchasing procedures, the board participation plan, mission and vision, the ten event templates and their index, the campaign and media checklists, the Student Organization Manual, the org design, the doctoral and master's handbooks, the GSA's handbook recommendations, and links (office hours, vendors, the leadership curriculum, InfoBoard, the application form, the Canva template, the survey, the transition and interview guides). Docs has a Link column for documents that live elsewhere; Notion tables read as one line per row; a sync keeps going past a page it can't read.
+- 2026-12-18: Documents page (menu → Documents), backed by the Docs database in Notion. Admins add a document (drag a file onto the page or use Add a document), edit its details, replace its file or remove it (to Notion's trash); every change goes to Notion. A document's text is split into numbered sections, written to the Notion page as headings, and read back on sync: everyone on the board can read it, search it, and copy a link or a citation for one section (for example #library/<document>/3.1). Ctrl K search finds constitution sections. The 2026–2027 Bylaws and Constitution is in, with its PDF and 62 sections. Files go to Notion, so they're limited to 5 MB each on Notion's free plan.
+- 2026-12-18: All 10 training modules published on the live copy: the five Board essentials, Student privacy basics, and the four how-tos. Published without "everyone takes it again", so earlier completions still count.
+- 2026-12-18: Federal holidays (Christmas 2026 through New Year's Day 2028, observed) in the Notion calendar, from OPM's list, as a new Holiday kind: never overdue, nothing to mark done, never the home page's spotlight.
+- 2026-12-18: Lessons written for the four empty how-to modules (SORC card, purchasing, DragonLink event forms, website publishing), from the Reference Binder and the editorial workflow. Drafts until an admin publishes them.
+- 2026-12-18: Winter and spring dates in the Notion calendar: Friday board meetings at 5 PM (Jan 8 to Mar 12), Winter Chill (Jan 15), produce pop-ups (Jan 22, Feb 19), ski trip (Feb 7, weather permitting), DEGS × DIG (May 5–6) with its three tasks linked to it. A "Sync with Notion" button on the Calendar page.
 - 2026-12-18: Manage → Invite to the team. A welcome email (Bcc list, subject, message and portal link, each with its own copy button) to send from the GSA mailbox, people grouped as not invited / invited but not signed in / signed in, "mark as invited" with undo, and a joining-checklist step that ticks itself. The portal records each person's first sign-in. Nothing is emailed by the portal.
 - 2026-12-18: Signing out returns to the portal's sign-in rather than the public home page. The public footer links to the board portal (NEXT_PUBLIC_PORTAL_URL, default /portal/).
 
