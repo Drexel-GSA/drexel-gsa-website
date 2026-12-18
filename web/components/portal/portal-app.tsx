@@ -22,11 +22,13 @@ import { SignIn, SignOut } from "./sign-in";
 import { Training } from "./training";
 import { Website } from "./website";
 import { Emails } from "./emails";
+import { Plans } from "./plans";
 import { Notice, Panel } from "./ui";
 
 const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "home", label: "Home" },
   { id: "calendar", label: "Calendar" },
+  { id: "plans", label: "Event plans" },
   { id: "resources", label: "Resources" },
   { id: "departments", label: "Departments" },
   { id: "team", label: "Team" },
@@ -194,6 +196,7 @@ export function PortalApp() {
             {current === "training" && <Training me={view} />}
             {current === "website" && <Website me={view} />}
             {current === "emails" && <Emails />}
+            {current === "plans" && <Plans me={view} />}
             {current === "requests" && <Requests me={view} />}
             {current === "reports" && <Reports me={view} />}
             {current === "manage" && <Manage go={go} me={view} />}
@@ -210,7 +213,7 @@ export function PortalApp() {
       <dialog ref={more} aria-label="More" onClick={(e) => (e.target === e.currentTarget || (e.target as Element).closest("a")) && e.currentTarget.close()} className="mb-0! w-full max-w-none! rounded-t-3xl bg-drexel-navy-dark text-white lg:hidden">
         <div className="p-5">
           <div className="flex justify-end"><button type="button" aria-label="Close" className="grid size-11 place-items-center rounded-full hover:bg-white/10" onClick={() => more.current?.close()}><Icon name="close" /></button></div>
-          {items(menu.filter((m) => ["departments", "training", "website", "emails", "manage"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
+          {items(menu.filter((m) => ["plans", "departments", "training", "website", "emails", "manage"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
           <div className="mt-4 border-t border-white/15 px-2 pt-5">{account}</div>
         </div>
       </dialog>
