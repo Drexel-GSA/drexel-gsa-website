@@ -30,7 +30,7 @@ export function Plans({ me }: { me: Me }) {
   return (
     <div className="space-y-6">
       <p className="max-w-3xl text-lg text-slate-700">
-        One plan per GSA event. Each step has an owner and a due date from the Org Design guide. Student Governance submits the DragonLink event form, Finance the SORC purchase request, and the running department does the rest.
+        One plan per GSA event. Each step has an owner and a due date from the Org Design guide. Student Life submits the DragonLink event form, Finance the SORC purchase request, and the running department does the rest.
       </p>
       <div className="flex flex-wrap gap-3">
         <Button onClick={() => setCreating(true)}>New event plan</Button>
@@ -124,7 +124,7 @@ function NewPlan({ me, members, onClose, onSaved }: { me: Me; members: Data["mem
         <Field label="Notes (optional, no personal data)"><textarea className={`${inputCls} min-h-24`} maxLength={2000} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
         {act.error && <Notice>{act.error}</Notice>}
         <Button disabled={act.busy || !f.title.trim() || !f.event_date} onClick={save}>Create plan</Button>
-        <p className="text-sm text-slate-600">Student Governance is told right away so the DragonLink event form is not missed{f.needs_purchase ? ", and Finance about the purchase request" : ""}.</p>
+        <p className="text-sm text-slate-600">Student Life is told right away so the DragonLink event form is not missed{f.needs_purchase ? ", and Finance about the purchase request" : ""}.</p>
       </div>
     </Sheet>
   );

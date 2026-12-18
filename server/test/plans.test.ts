@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { canTick, DEFAULT_SL_LEAD, readLead, schedule, STEPS, stepsFor, today, type Plan } from "../event-plans.ts";
 import type { Member } from "../types.ts";
 
-const plan: Plan = { id: 1, title: "Winter Chill", event_date: "2027-01-15", level: 1, department: "Student Life", lead_member_id: 7, needs_purchase: 1, status: "planning" };
+const plan: Plan = { id: 1, title: "Winter Chill", event_date: "2027-01-15", level: 1, department: "Academic Affairs", lead_member_id: 7, needs_purchase: 1, status: "planning" };
 const member = (over: Partial<Member>): Member => ({ id: 1, email: "a@drexel.edu", name: "A", role: "officer", department: null, title: null, active: 1, offboarded_at: null, created_at: "", updated_at: "", ...over });
 
 test("deadlines follow the Org Design guide", () => {
@@ -15,7 +15,7 @@ test("deadlines follow the Org Design guide", () => {
   assert.equal(due.comms, "2026-12-25");
   assert.equal(due.purchase_sorc, "2027-01-01");
   assert.equal(due.report, "2027-01-22");
-  assert.equal(s.find((x) => x.key === "event_form")!.owner, "Student Governance");
+  assert.equal(s.find((x) => x.key === "event_form")!.owner, "Student Life");
   assert.equal(s.find((x) => x.key === "proposal")!.late, true);
   assert.equal(s.find((x) => x.key === "event_form")!.soon, true);
   assert.ok(!s.some((x) => x.key === "approval"), "level 1 needs no President approval step");
@@ -35,8 +35,8 @@ test("done steps aren't late; who can tick what", () => {
   assert.equal(s.find((x) => x.key === "proposal")!.late, false);
   const form = STEPS.find((x) => x.key === "event_form")!;
   const proposal = STEPS.find((x) => x.key === "proposal")!;
-  assert.equal(canTick(member({ department: "Student Governance" }), plan, form), true);
-  assert.equal(canTick(member({ department: "Student Life" }), plan, form), false);
+  assert.equal(canTick(member({ department: "Student Life" }), plan, form), true);
+  assert.equal(canTick(member({ department: "Academic Affairs" }), plan, form), false);
   assert.equal(canTick(member({ id: 7, department: "Finance" }), plan, proposal), true);
   assert.equal(canTick(member({ id: 7, department: "Finance" }), plan, form), false);
   assert.equal(canTick(member({ role: "admin" }), plan, form), true);

@@ -1,6 +1,6 @@
 /**
  * POST /api/portal/plans/:id/steps : { step, state: "todo"|"done"|"na", link?, note? }
- * The step's owning department (e.g. Student Governance for the DragonLink form), the lead for the
+ * The step's owning department (e.g. Student Life for the DragonLink form), the lead for the
  * running department's steps, or an admin. Links must be https.
  */
 import { audit } from "../../../../../server/guard.ts";

@@ -52,7 +52,7 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
   const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${eventDate}T12:00:00Z`));
   await env.DB.batch([
     audit(env.DB, m.email, "create", "event_plan", id, { title, eventDate, level, department }),
-    notifyWhere(env.DB, "department = 'Student Governance'", [], m.email, { kind: "plan", title: `New event to submit in DragonLink: ${title}`, body: `${department} is planning ${title} on ${when} (level ${level}). The event form deadline is on the plan.`, section: "plans" }),
+    notifyWhere(env.DB, "department = 'Student Life'", [], m.email, { kind: "plan", title: `New event to submit in DragonLink: ${title}`, body: `${department} is planning ${title} on ${when} (level ${level}). The event form deadline is on the plan.`, section: "plans" }),
     ...(needsPurchase ? [notifyWhere(env.DB, "department = 'Finance'", [], m.email, { kind: "plan", title: `Purchase request coming: ${title}`, body: `${department} is planning ${title} on ${when}.`, section: "plans" })] : []),
     ...(leadId && leadId !== m.id ? [notifyWhere(env.DB, "id = ?1", [leadId], m.email, { kind: "plan", title: `You're leading ${title}`, body: `${m.name} added you as the lead.`, section: "plans" })] : []),
   ]);

@@ -1,7 +1,7 @@
 /**
  * Event planning steps and deadlines, from the GSA Organizational Design guide:
  * - Events are scoped at least one month before the Drexel Student Life (SL) timelines.
- * - The DragonLink event form is submitted (by Student Governance) at least two weeks before the SL timeline
+ * - The DragonLink event form is submitted (by Student Life: the VP of Student Life does the final DragonLink submission) at least two weeks before the SL timeline
  *   for level 1 events, one month before for higher levels.
  * - High-level events are approved by the President with the EVP before the event form.
  * - Purchase requests: at least two weeks before the event (internal PR to Finance, then the SORC PR in DragonLink).
@@ -24,7 +24,7 @@ export type StepDef = {
   key: string;
   title: string;
   help: string;
-  owner: "plan" | "Student Governance" | "Finance" | "Executive" | "Communications";
+  owner: "plan" | "Student Life" | "Finance" | "Executive" | "Communications";
   link?: boolean;
   levels?: Level[];
   purchase?: boolean;
@@ -36,7 +36,7 @@ const formDue = (e: number, level: Level, sl: number) => e - sl - (level === 1 ?
 export const STEPS: StepDef[] = [
   { key: "proposal", title: "Proposal agreed at the department meeting", help: "Scope, audience, budget and who does what. At least a month before Student Life's deadline.", owner: "plan", due: (e, l, sl) => e - sl - 30 },
   { key: "approval", title: "President and EVP approval", help: "Needed for high-level events before the event form goes in.", owner: "Executive", levels: [2, 3], due: (e, l, sl) => formDue(e, l, sl) - 3 },
-  { key: "event_form", title: "DragonLink event form submitted", help: "Student Governance submits it in DragonLink. Paste the form link.", owner: "Student Governance", link: true, due: formDue },
+  { key: "event_form", title: "DragonLink event form submitted", help: "Student Life submits it in DragonLink. Paste the form link.", owner: "Student Life", link: true, due: formDue },
   { key: "comms", title: "Flyer and posts requested from Communications", help: "Send the details, date, place and any RSVP link.", owner: "plan", due: (e, l) => e - (l === 1 ? 21 : 30) },
   { key: "volunteers", title: "Volunteers requested", help: "Roles and day-of tasks agreed at the department meeting.", owner: "plan", due: (e) => e - 21 },
   { key: "purchase_internal", title: "Internal purchase request sent to Finance", help: "Catering, supplies, vendors. No receipts or card details here.", owner: "plan", purchase: true, due: (e) => e - 21 },
