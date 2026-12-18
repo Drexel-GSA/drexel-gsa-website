@@ -20,3 +20,16 @@ test("availability, low stock and overdue", () => {
   assert.equal(isManager(m({ department: "Finance" })), false);
   assert.equal(isManager(m({ role: "admin" })), true);
 });
+
+import { clashes, easternToIso, parseItems } from "../inventory.ts";
+
+test("lounge times, clashes and requested items", () => {
+  assert.equal(easternToIso("2027-01-15T17:00"), "2027-01-15T22:00:00.000Z");
+  assert.equal(easternToIso("2027-07-15T17:00"), "2027-07-15T21:00:00.000Z");
+  assert.equal(easternToIso("15/01/2027"), null);
+  const busy = [{ starts_at: "2027-01-15T22:00:00Z", ends_at: "2027-01-16T00:00:00Z" }];
+  assert.equal(clashes("2027-01-15T23:00:00Z", "2027-01-16T01:00:00Z", busy).length, 1);
+  assert.equal(clashes("2027-01-16T00:00:00Z", "2027-01-16T01:00:00Z", busy).length, 0);
+  assert.deepEqual(parseItems([{ item_id: 3, qty: 2 }, { item_id: 3, qty: 1 }, { item_id: "x", qty: 1 }, { item_id: 4, qty: 0 }]), [{ item_id: 3, qty: 3 }]);
+  assert.deepEqual(parseItems("nope"), []);
+});

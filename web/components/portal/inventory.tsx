@@ -14,7 +14,8 @@ const plusDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T12:00:0
 
 export function Inventory({ me }: { me: Me }) {
   const { data, error, reload } = useLoad(() => api<Data>("/inventory"));
-  const [tab, setTab] = useState<"items" | "out">("items");
+  const [tab, setTab] = useState<"items" | "out" | "lounge" | "requests">("items");
+  const lounge = useLoad(() => api<LoungeData>("/lounge"));
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"all" | "equipment" | "supply">("all");
   const [adding, setAdding] = useState(false);
@@ -28,6 +29,7 @@ export function Inventory({ me }: { me: Me }) {
   const low = data.items.filter((i) => i.low);
   const shown = data.items.filter((i) => (kind === "all" || i.kind === kind) && (!q || `${i.name} ${i.category ?? ""} ${i.location ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   const current = data.items.find((i) => i.id === open) ?? null;
+  const newRequests = lounge.data?.requests.filter((r) => r.status === "new").length ?? 0;
 
   return (
     <div className="space-y-6">
@@ -42,6 +44,8 @@ export function Inventory({ me }: { me: Me }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button variant={tab === "items" ? "primary" : "quiet"} onClick={() => setTab("items")}>Items</Button>
         <Button variant={tab === "out" ? "primary" : "quiet"} onClick={() => setTab("out")}>Checked out ({open_.length})</Button>
+        <Button variant={tab === "lounge" ? "primary" : "quiet"} onClick={() => setTab("lounge")}>GSA Lounge</Button>
+        {data.manager && <Button variant={tab === "requests" ? "primary" : "quiet"} onClick={() => setTab("requests")}>Org requests{newRequests ? ` (${newRequests})` : ""}</Button>}
         {data.manager && <Button variant="quiet" className="ml-auto" onClick={() => setAdding(true)}>+ Add item</Button>}
       </div>
 
@@ -80,6 +84,8 @@ export function Inventory({ me }: { me: Me }) {
       )}
 
       {tab === "out" && <Loans me={me} data={data} reload={reload} />}
+      {tab === "lounge" && (lounge.data ? <Lounge me={me} data={lounge.data} plans={data.plans} reload={lounge.reload} /> : lounge.error ? <Notice>{lounge.error}</Notice> : <p className="text-slate-600">Loading…</p>)}
+      {tab === "requests" && lounge.data && <Requests data={lounge.data} items={data.items} reload={() => { lounge.reload(); reload(); }} />}
       {adding && <ItemForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />}
       {current && <ItemSheet me={me} item={current} data={data} onClose={() => setOpen(null)} onSaved={reload} />}
     </div>
@@ -218,5 +224,95 @@ function ItemForm({ item, onClose, onSaved, inline }: { item?: Item; onClose: ()
     <Sheet label="Add item" onClose={onClose}>
       <div className="space-y-5 p-6 sm:p-8"><h2 className="text-2xl font-semibold text-drexel-navy">Add item</h2>{form}</div>
     </Sheet>
+  );
+}
+
+type Booking = { id: number; title: string; starts_at: string; ends_at: string; org_request_id: number | null; plan_id: number | null; booked_by: string };
+type OrgRequest = { id: number; kind: "lounge" | "equipment"; org_name: string; contact_name: string; contact_email: string; starts_at: string; ends_at: string; attendance: number | null; items: { item_id: number; qty: number }[]; purpose: string; status: "new" | "approved" | "declined" | "canceled" | "returned"; decision_note: string | null; decided_by: string | null; created_at: string };
+type LoungeData = { manager: boolean; bookings: Booking[]; requests: OrgRequest[] };
+
+const at = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+const clock = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+
+function Lounge({ me, data, plans, reload }: { me: Me; data: LoungeData; plans: Data["plans"]; reload: () => void }) {
+  const act = useAction();
+  const [f, setF] = useState({ title: "", starts_at: "", ends_at: "", plan_id: "" });
+  return (
+    <div className="space-y-5">
+      <Panel title="Book the lounge for a GSA event">
+        <p className="mb-4 text-sm text-slate-600">Graduate Student Lounge, Main Building (3141 Chestnut St), Room 010A. Other orgs ask through the form on the website; their requests show under Org requests.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="What for"><input className={inputCls} maxLength={150} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Produce Pop-Up" /></Field>
+          <Field label="Event plan (optional)">
+            <select className={inputCls} value={f.plan_id} onChange={(e) => setF({ ...f, plan_id: e.target.value })}><option value="">None</option>{plans.map((p) => <option key={p.id} value={p.id}>{p.title} ({p.event_date})</option>)}</select>
+          </Field>
+          <Field label="Starts"><input type="datetime-local" className={inputCls} value={f.starts_at} onChange={(e) => setF({ ...f, starts_at: e.target.value })} /></Field>
+          <Field label="Ends"><input type="datetime-local" className={inputCls} value={f.ends_at} onChange={(e) => setF({ ...f, ends_at: e.target.value })} /></Field>
+        </div>
+        {act.error && <div className="mt-3"><Notice>{act.error}</Notice></div>}
+        <div className="mt-4"><Button disabled={act.busy || !f.title.trim() || !f.starts_at || !f.ends_at} onClick={() => act.run(() => api("/lounge", { method: "POST", body: { ...f, plan_id: f.plan_id ? Number(f.plan_id) : null } }), () => { setF({ title: "", starts_at: "", ends_at: "", plan_id: "" }); reload(); })}>Book</Button></div>
+      </Panel>
+      <Panel title="Lounge calendar">
+        {data.bookings.length === 0 ? <p className="text-slate-600">Nothing booked.</p> : (
+          <ul className="divide-y divide-slate-200">
+            {data.bookings.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="font-semibold text-drexel-navy">{b.title} {b.org_request_id ? <span className="ml-1 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-900">Other org</span> : <span className="ml-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-900">GSA</span>}</p>
+                  <p className="text-sm text-slate-600">{at(b.starts_at)} to {clock(b.ends_at)}</p>
+                </div>
+                {(b.booked_by === me.email || data.manager) && <Button variant="quiet" disabled={act.busy} onClick={() => act.run(() => api(`/lounge/${b.id}`, { method: "PATCH", body: { canceled: true } }), reload)}>Cancel</Button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function Requests({ data, items, reload }: { data: LoungeData; items: Item[]; reload: () => void }) {
+  const act = useAction();
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  const name = (id: number) => items.find((i) => i.id === id)?.name ?? "an item";
+  const decide = (r: OrgRequest, status: string) => act.run(() => api(`/org-requests/${r.id}`, { method: "PATCH", body: { status, note: notes[r.id] || null } }), reload);
+  if (!data.requests.length) return <p className="text-slate-600">No requests from other orgs yet. They come in through the form on the website&apos;s Get Involved page.</p>;
+  return (
+    <div className="space-y-4">
+      <p className="text-slate-700">Approving books the lounge or checks the equipment out under your name until the return date. The org isn&apos;t emailed automatically: reply to them from the address shown.</p>
+      {act.error && <Notice>{act.error}</Notice>}
+      {data.requests.map((r) => (
+        <div key={r.id} className={`rounded-3xl border p-5 ${r.status === "new" ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white"}`}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-sm text-slate-500">SR-{String(r.id).padStart(4, "0")} · {r.kind === "lounge" ? "GSA Lounge" : "Equipment"}</p>
+              <h3 className="text-xl font-semibold text-drexel-navy">{r.org_name}</h3>
+              <p className="text-slate-700">{at(r.starts_at)} to {at(r.ends_at)}{r.attendance ? ` · about ${r.attendance} people` : ""}</p>
+            </div>
+            <span className="rounded-full bg-white px-3 py-1 text-sm font-semibold capitalize">{r.status}</span>
+          </div>
+          {r.kind === "equipment" && <p className="mt-2"><strong>Items:</strong> {r.items.map((i) => `${i.qty} × ${name(i.item_id)}`).join(", ")}</p>}
+          <p className="mt-2 whitespace-pre-wrap text-slate-700">{r.purpose}</p>
+          <p className="mt-2 text-sm">Contact: {r.contact_name}, <a className="text-drexel-blue underline" href={`mailto:${r.contact_email}?subject=${encodeURIComponent(`GSA ${r.kind === "lounge" ? "Lounge" : "equipment"} request SR-${String(r.id).padStart(4, "0")}`)}`}>{r.contact_email}</a></p>
+          {r.decision_note && <p className="mt-2 text-sm text-slate-600">Note: {r.decision_note}</p>}
+          {(r.status === "new" || r.status === "approved") && (
+            <div className="mt-4 flex flex-wrap items-end gap-2">
+              <Field label="Note (optional, for the board)" className="min-w-64 flex-1"><input className={inputCls} maxLength={500} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} /></Field>
+              {r.status === "new" ? (
+                <>
+                  <Button disabled={act.busy} onClick={() => decide(r, "approved")}>Approve</Button>
+                  <Button variant="danger" disabled={act.busy} onClick={() => decide(r, "declined")}>Decline</Button>
+                </>
+              ) : (
+                <>
+                  {r.kind === "equipment" && <Button disabled={act.busy} onClick={() => decide(r, "returned")}>Items returned</Button>}
+                  <Button variant="quiet" disabled={act.busy} onClick={() => decide(r, "canceled")}>Cancel</Button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }

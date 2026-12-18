@@ -255,7 +255,7 @@ function GetInvolved({ page, email, eboard }: { page: Page; email: string; eboar
         <section id="request" aria-labelledby="request-title" className="mt-16 scroll-mt-28 md:mt-24">
           <Reveal>
             <p className={eyebrow}>Work with GSA</p>
-            <h2 id="request-title" className={h2}>Co-sponsor an event or share feedback</h2>
+            <h2 id="request-title" className={h2}>Co-sponsor an event, book the lounge, borrow equipment, or share feedback</h2>
           </Reveal>
           <div className="mt-8 max-w-4xl">
             <RequestForm email={email} />

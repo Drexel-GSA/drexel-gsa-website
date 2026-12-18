@@ -28,3 +28,39 @@ export async function openLoans(db: D1Database, memberId: number): Promise<{ nam
     .all<{ name: string; quantity: number; due_on: string }>();
   return r.results;
 }
+
+// ---- GSA Lounge and requests from other orgs ---------------------------------------------------------
+
+export const LOUNGE_MAX_HOURS = 12;
+export const ORG_LOAN_MAX_DAYS = 14;
+export const ORG_REQUEST_LEAD_DAYS = 3;
+
+/** "2027-01-15T17:00" as seen in Philadelphia -> ISO instant (handles daylight saving). */
+export function easternToIso(local: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
+  const guess = new Date(`${local}:00Z`);
+  if (Number.isNaN(guess.getTime())) return null;
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(guess)
+      .map((x) => [x.type, x.value]),
+  );
+  const seen = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  return new Date(guess.getTime() - (seen - guess.getTime())).toISOString();
+}
+
+/** Bookings that clash with [start, end). */
+export const clashes = <T extends { starts_at: string; ends_at: string }>(start: string, end: string, bookings: T[]): T[] =>
+  bookings.filter((b) => Date.parse(start) < Date.parse(b.ends_at) && Date.parse(b.starts_at) < Date.parse(end));
+
+export type OrgItem = { item_id: number; qty: number };
+export function parseItems(v: unknown): OrgItem[] {
+  if (!Array.isArray(v)) return [];
+  const out = new Map<number, number>();
+  for (const x of v.slice(0, 20)) {
+    const id = Number((x as OrgItem)?.item_id);
+    const qty = Number((x as OrgItem)?.qty);
+    if (Number.isInteger(id) && id > 0 && Number.isInteger(qty) && qty > 0 && qty <= 100) out.set(id, (out.get(id) ?? 0) + qty);
+  }
+  return [...out].map(([item_id, qty]) => ({ item_id, qty }));
+}

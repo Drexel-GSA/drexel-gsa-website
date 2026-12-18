@@ -9,7 +9,10 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
  */
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "";
 
-type Kind = "cosponsor" | "feedback";
+type Kind = "cosponsor" | "feedback" | "lounge" | "equipment";
+type Options = { items: { id: number; name: string; category: string | null; quantity: number }[]; busy: { starts_at: string; ends_at: string }[] };
+const SPACE = new Set<Kind>(["lounge", "equipment"]);
+const at = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 type State = { status: "idle" | "sending" | "sent" | "error"; message?: string; reference?: string | null };
 
 declare global {
@@ -81,6 +84,15 @@ export function RequestForm({ email }: { email: string }) {
     setChallenge((n) => n + 1);
   };
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  const [options, setOptions] = useState<Options | null>(null);
+  const [qty, setQty] = useState<Record<number, number>>({});
+  useEffect(() => {
+    if (!SPACE.has(kind) || options) return;
+    fetch("/api/space-requests/options")
+      .then((r) => (r.ok ? (r.json() as Promise<Options>) : { items: [], busy: [] }))
+      .then(setOptions)
+      .catch(() => setOptions({ items: [], busy: [] }));
+  }, [kind, options]);
   const headingId = useId();
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -90,13 +102,19 @@ export function RequestForm({ email }: { email: string }) {
       return;
     }
     const form = e.currentTarget;
-    const body = { ...Object.fromEntries(new FormData(form)), kind, turnstile_token: token };
+    const items = Object.entries(qty).filter(([, n]) => n > 0).map(([id, n]) => ({ item_id: Number(id), qty: n }));
+    if (kind === "equipment" && !items.length) {
+      setState({ status: "error", message: "Pick at least one item to borrow." });
+      return;
+    }
+    const body = { ...Object.fromEntries(new FormData(form)), kind, turnstile_token: token, ...(kind === "equipment" ? { items } : {}) };
     setState({ status: "sending" });
     try {
-      const res = await fetch("/api/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const res = await fetch(SPACE.has(kind) ? "/api/space-requests" : "/api/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const data = (await res.json().catch(() => ({}))) as { error?: string; reference?: string | null };
       if (!res.ok) throw new Error(data.error ?? `The form couldn't be sent (error ${res.status}).`);
       form.reset();
+      setQty({});
       newChallenge();
       setState({ status: "sent", reference: data.reference });
     } catch (err) {
@@ -108,9 +126,10 @@ export function RequestForm({ email }: { email: string }) {
   if (state.status === "sent") {
     return (
       <div role="status" className="border-l-4 border-drexel-gold bg-white p-6 shadow-sm">
-        <p className="text-xl font-semibold text-drexel-navy">Thank you. We received your {kind === "cosponsor" ? "request" : "feedback"}.</p>
+        <p className="text-xl font-semibold text-drexel-navy">Thank you. We received your {kind === "feedback" ? "feedback" : "request"}.</p>
         {state.reference && <p className="mt-2 text-slate-700">Your reference number is <strong>{state.reference}</strong>. Mention it if you email us.</p>}
         {kind === "cosponsor" && <p className="mt-2 text-slate-700">The GSA board reviews co-sponsorship requests and will reply by email.</p>}
+        {SPACE.has(kind) && <p className="mt-2 text-slate-700">The GSA Student Life team will confirm by email. It isn&apos;t booked until they do.</p>}
         <button type="button" onClick={() => setState({ status: "idle" })} className="mt-4 font-semibold text-drexel-blue underline">Send another</button>
       </div>
     );
@@ -136,6 +155,8 @@ export function RequestForm({ email }: { email: string }) {
       <h3 id={headingId} className="sr-only">Send a request to GSA</h3>
       <div role="tablist" aria-label="What would you like to send?" className="-mt-2 mb-6 flex flex-wrap gap-2 border-b border-slate-200">
         {tab("cosponsor", "Co-sponsor an event")}
+        {tab("lounge", "Book the GSA Lounge")}
+        {tab("equipment", "Borrow equipment")}
         {tab("feedback", "Share feedback")}
       </div>
 
@@ -155,6 +176,44 @@ export function RequestForm({ email }: { email: string }) {
           </Field>
           <Field label="About the event" hint="audience, plan, budget, how GSA can help" wide>
             <textarea name="details" required minLength={20} maxLength={4000} rows={5} className={input} />
+          </Field>
+        </div>
+      ) : SPACE.has(kind) ? (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <p className="text-slate-700 sm:col-span-2">
+            {kind === "lounge"
+              ? "For Drexel student organizations. The Graduate Student Lounge is in the Main Building (3141 Chestnut St), Room 010A, lower level. Ask at least 3 days ahead, for up to 12 hours."
+              : "For Drexel student organizations. Borrow GSA equipment for up to 14 days. Ask at least 3 days ahead; pick-up and return are arranged by email."}
+          </p>
+          <Field label="Organization"><input name="org_name" required maxLength={150} className={input} autoComplete="organization" /></Field>
+          <Field label="Your name"><input name="contact_name" required maxLength={100} className={input} autoComplete="name" /></Field>
+          <Field label="Your Drexel email"><input name="contact_email" type="email" required maxLength={254} className={input} autoComplete="email" /></Field>
+          <Field label={kind === "lounge" ? "Expected attendance" : "Number of people at your event"} hint="optional"><input name="attendance" type="number" min={1} max={500} className={input} /></Field>
+          <Field label={kind === "lounge" ? "Starts" : "Pick up"}><input name="starts_at" type="datetime-local" required min={`${today}T00:00`} className={input} /></Field>
+          <Field label={kind === "lounge" ? "Ends" : "Return"}><input name="ends_at" type="datetime-local" required min={`${today}T00:00`} className={input} /></Field>
+          {kind === "lounge" && options && options.busy.length > 0 && (
+            <div className="text-sm text-slate-700 sm:col-span-2">
+              <p className="font-semibold text-drexel-navy">Already booked</p>
+              <ul className="mt-1 grid gap-1 sm:grid-cols-2">{options.busy.slice(0, 12).map((b) => <li key={b.starts_at}>{at(b.starts_at)} to {at(b.ends_at)}</li>)}</ul>
+            </div>
+          )}
+          {kind === "equipment" && (
+            <fieldset className="sm:col-span-2">
+              <legend className="font-semibold text-drexel-navy">What would you like to borrow?</legend>
+              {!options ? <p className="mt-2 text-slate-600">Loading…</p> : options.items.length === 0 ? <p className="mt-2 text-slate-600">No equipment is listed yet. Email {email} instead.</p> : (
+                <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {options.items.map((i) => (
+                    <li key={i.id} className="flex items-center justify-between gap-3 border border-slate-200 px-3 py-2">
+                      <span>{i.name}{i.category ? <span className="text-slate-500"> · {i.category}</span> : null}</span>
+                      <input type="number" min={0} max={i.quantity} aria-label={`How many ${i.name}`} value={qty[i.id] ?? 0} onChange={(e) => setQty({ ...qty, [i.id]: Math.max(0, Math.min(i.quantity, Number(e.target.value) || 0)) })} className="w-20 border border-slate-300 px-2 py-1.5" />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </fieldset>
+          )}
+          <Field label={kind === "lounge" ? "What's the event?" : "What's it for?"} wide>
+            <textarea name="purpose" required minLength={10} maxLength={2000} rows={4} className={input} />
           </Field>
         </div>
       ) : (
@@ -187,7 +246,7 @@ export function RequestForm({ email }: { email: string }) {
           disabled={state.status === "sending"}
           className="inline-flex min-h-12 items-center bg-drexel-navy px-7 font-display text-lg font-bold tracking-wide text-white uppercase hover:bg-drexel-blue disabled:opacity-60"
         >
-          {state.status === "sending" ? "Sending…" : kind === "cosponsor" ? "Send request" : "Send feedback"}
+          {state.status === "sending" ? "Sending…" : kind === "feedback" ? "Send feedback" : "Send request"}
         </button>
         <span className="text-sm text-slate-600">Only the GSA board sees what you send.</span>
       </div>
