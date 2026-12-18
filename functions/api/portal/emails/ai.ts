@@ -5,7 +5,7 @@
  */
 import { audit, clientKey, overLimit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson } from "../../../../server/http.ts";
-import { DEFAULT_EMAIL_MODEL, EMAIL_SCHEMA, MAX_INSTRUCTION, parseAiEmail, readEmail, systemPrompt } from "../../../../server/email-ai.ts";
+import { DEFAULT_EMAIL_MODEL, EMAIL_SCHEMA, websiteContext, websiteEvents, MAX_INSTRUCTION, parseAiEmail, readEmail, systemPrompt } from "../../../../server/email-ai.ts";
 
 export const onRequestPost = portal(async ({ env, request, data }) => {
   if (!env.AI) throw new HttpError(503, "AI isn't switched on for the portal yet (Workers AI binding \"AI\").");
@@ -18,9 +18,16 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
   const instruction = typeof body.instruction === "string" ? body.instruction.trim().slice(0, MAX_INSTRUCTION) : "";
   if (!instruction) throw new HttpError(400, "Tell the AI what to change, or paste the details.");
 
+  // The GSA's published website events, so the AI can fill in details the notes left out.
+  let site = { text: "", links: [] as string[], images: [] as string[] };
+  try {
+    site = websiteContext(await websiteEvents(env));
+  } catch {
+    // The website being unreachable shouldn't stop the email; the AI just has less to go on.
+  }
   const messages = [
     { role: "system", content: systemPrompt() },
-    { role: "user", content: `Current email:\n${JSON.stringify(email)}\n\nRequest:\n${instruction}` },
+    { role: "user", content: `Current email:\n${JSON.stringify(email)}\n\nWEBSITE EVENTS (published on the GSA website):\n${site.text || "(none found)"}\n\nRequest:\n${instruction}` },
   ];
   const model = env.EMAIL_AI_MODEL?.trim() || DEFAULT_EMAIL_MODEL;
   const ai = env.AI;
@@ -31,7 +38,7 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
   for (const extra of attempts) {
     try {
       const out = (await ai.run(model, { messages, max_tokens: 6000, temperature: 0.4, ...extra })) as { response?: unknown };
-      result = parseAiEmail(out?.response, email, instruction);
+      result = parseAiEmail(out?.response, email, instruction, site);
       if (result) break;
     } catch {
       busy++;

@@ -5,6 +5,79 @@
  * or in what the person typed (so it can't invent a ticket link or an image).
  */
 import type { Block, Email, Row } from "../web/lib/email.ts";
+import { publicQuery } from "./sanity.ts";
+import type { Env } from "./types.ts";
+
+export const SITE = "https://drexelgsa.pages.dev";
+
+/** A published website event, trimmed to what an email needs. */
+export type SiteEvent = {
+  title: string;
+  slug: string | null;
+  summary: string | null;
+  about: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  venue: string | null;
+  cost: unknown;
+  eligibility: unknown;
+  registrationUrl: string | null;
+  status: string | null;
+  image: string | null;
+  dates: { startsAt: string | null; endsAt: string | null; venue: string | null; registrationUrl: string | null }[] | null;
+};
+
+/** Published events from 2 weeks ago to 5 months ahead (public data only). */
+export async function websiteEvents(env: Env, now = new Date()): Promise<SiteEvent[]> {
+  const start = new Date(now.getTime() - 14 * 86_400_000).toISOString();
+  const end = new Date(now.getTime() + 150 * 86_400_000).toISOString();
+  return publicQuery<SiteEvent[]>(
+    env,
+    `*[_type == "event" && defined(slug.current) && ((startsAt >= $start && startsAt <= $end) || count(dates[startsAt >= $start && startsAt <= $end]) > 0)] | order(startsAt asc)[0...40]{
+      title, "slug": slug.current, summary, "about": pt::text(body), startsAt, endsAt, venue, cost, eligibility, registrationUrl, status,
+      "image": image.asset->url, "dates": dates[]{startsAt, endsAt, venue, registrationUrl}
+    }`,
+    { start, end },
+  );
+}
+
+const when = (iso: string | null) =>
+  iso ? new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "";
+
+/** The website events as short text for the model, plus the links and pictures it may use. */
+export function websiteContext(events: SiteEvent[]): { text: string; links: string[]; images: string[] } {
+  const links: string[] = [];
+  const images: string[] = [];
+  const text = events
+    .map((e) => {
+      const page = e.slug ? `${SITE}/events/${e.slug}/` : "";
+      if (page) links.push(page);
+      if (e.registrationUrl) links.push(e.registrationUrl);
+      const img = e.image ? `${e.image}?w=700&fm=jpg` : "";
+      if (img) images.push(img);
+      const extra = (e.dates ?? []).map((d) => `${when(d.startsAt)}${d.endsAt ? ` to ${when(d.endsAt)}` : ""}${d.venue ? ` at ${d.venue}` : ""}`).join("; ");
+      for (const d of e.dates ?? []) if (d.registrationUrl) links.push(d.registrationUrl);
+      const about = (e.about ?? "").replace(/\s+/g, " ").slice(0, 700);
+      return [
+        `- ${e.title}${e.status && e.status !== "scheduled" ? ` (${e.status})` : ""}`,
+        e.startsAt ? `  When: ${when(e.startsAt)}${e.endsAt ? ` to ${when(e.endsAt)}` : ""}` : "",
+        extra ? `  Dates: ${extra}` : "",
+        e.venue ? `  Where: ${e.venue}` : "",
+        e.cost ? `  Cost: ${typeof e.cost === "string" ? e.cost : JSON.stringify(e.cost)}` : "",
+        e.eligibility ? `  Who: ${typeof e.eligibility === "string" ? e.eligibility : JSON.stringify(e.eligibility)}` : "",
+        e.summary ? `  Summary: ${e.summary}` : "",
+        about ? `  About: ${about}` : "",
+        page ? `  Event page: ${page}` : "",
+        e.registrationUrl ? `  RSVP/tickets: ${e.registrationUrl}` : "",
+        img ? `  Poster image: ${img}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    })
+    .join("\n");
+  return { text, links, images };
+}
+
 
 export const MAX_INSTRUCTION = 12_000;
 export const DEFAULT_EMAIL_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -83,10 +156,18 @@ export function systemPrompt(now = new Date()): string {
     '2. A title block "GSA Events This Month" (or a fitting title, e.g. "Coming Up").',
     "3. For EACH event, in order of date: a text block with heading \"<n>. <Event name>\" and a body that REWRITES the description in your own words, 2–4 short sentences, friendly and specific (never paste the notes word for word); then a details block with Date (weekday, month day, year), Time (\"5:00 – 7:00 PM\"), Location if known; then, if there are highlights, a text block with them as bullets and a short closing line; then a button if a link was given; then a divider. Events with only a name and date still get their own numbered section: write one inviting sentence that only restates what is known (no made-up details) and put \"Details coming soon\" for unknown Time or Location.",
     '4. A closing text block: one friendly sentence, plus "Questions? Email [dsogsa@drexel.edu](mailto:dsogsa@drexel.edu)." unless another contact was given.',
+    "",
+    "FILLING GAPS (think like a Comms writer who knows the GSA):",
+    "- You also get WEBSITE EVENTS: the GSA's published events. For every event in the notes, look for the same event there (match by name and date, allowing small differences). Use its time, place, cost, who can come, description, event page and RSVP link to fill whatever the notes left out. Website facts are official; if the notes and the website disagree on a date, time or place, use the notes and say so in \"note\".",
+    "- If the website has a poster image for the event, add an image block with that exact URL (width 350, alt \"<Event name> poster\") right after the event's heading block.",
+    "- If there is an RSVP/tickets link, add a button \"RSVP\" or \"🎟 Get Your Tickets\". If there is only the event page, add a button \"Learn more\" linking to it.",
+    "- Every event gets a real description of 2–4 sentences. If neither the notes nor the website describe it, write one from what the event clearly is (e.g. a literature review workshop: who it helps and what they will take away; a produce pop-up: free fresh fruit and vegetables for grad students). Keep it general and inviting: no specific times, places, prices, speakers, food items, or numbers that were not given.",
+    "- If the person only gives a month (\"make the January newsletter\") and no events, use the website events in that month.",
+    "- Facts still missing after checking the website: write \"Details coming soon\" for that row, and list them in \"note\" so the person can add them.",
     "Writing rules: short sentences, plain words, no long dashes (use commas), fix spelling and capitalization (e.g. Polaroid, Chick-fil-A, January). Make the wording fit the date of the event: Drexel runs on quarters, and finals are only in the last two weeks of a term (mid-March, mid-June, late August to early September, early to mid-December). For an event outside those weeks, drop every mention of finals, exams, or the term ending, even if the notes say it, and say so in \"note\". A January event is the start of winter term. Use every fact given and nothing else: never invent times, prices, places, speakers, food or links.",
     "",
     "For other requests (\"make the intro shorter\", \"add a button\"), change only what was asked and keep the rest.",
-    "Links must be https:// or mailto: and come from the current email, the request, or dsogsa@drexel.edu / gsa@drexel.edu.",
+    "Links must be https:// or mailto: and come from the current email, the request, the website events, or dsogsa@drexel.edu / gsa@drexel.edu. Image URLs only from the current email or the website events.",
     "Do not add a Campus Resources section or the standard footer; they are added automatically. Keep the ids of blocks you keep.",
     'Reply with exactly one JSON object: {"template": "newsletter" | "event", "email": {...}, "note": "one short sentence on what you changed and anything the person should check"}.',
     "",
@@ -143,7 +224,7 @@ export function fixWeekdays(text: string): string {
 
 /** Pulls the JSON object out of the model's reply and makes it a safe Email. Returns null if unusable. */
 export type AiResult = { email: Email; note: string; template: "newsletter" | "event" | null };
-export function parseAiEmail(reply: unknown, current: Email, instruction: string): AiResult | null {
+export function parseAiEmail(reply: unknown, current: Email, instruction: string, site: { links: string[]; images: string[] } = { links: [], images: [] }): AiResult | null {
   let obj: unknown = reply;
   if (typeof reply === "string") {
     const a = reply.indexOf("{");
@@ -155,7 +236,7 @@ export function parseAiEmail(reply: unknown, current: Email, instruction: string
       return null;
     }
   }
-  if (typeof obj === "string") return parseAiEmail(obj, current, instruction);
+  if (typeof obj === "string") return parseAiEmail(obj, current, instruction, site);
   if (!obj || typeof obj !== "object") return null;
   const root = obj as Record<string, unknown>;
   let e = (root.email && typeof root.email === "object" ? root.email : root) as Record<string, unknown>;
@@ -169,7 +250,8 @@ export function parseAiEmail(reply: unknown, current: Email, instruction: string
   if (!Array.isArray(e.blocks)) return null;
 
   const known = knownLinks(current, instruction);
-  const images = new Set(current.blocks.flatMap((b) => (b.kind === "image" && b.url ? [b.url] : [])));
+  for (const l of site.links) known.add(l);
+  const images = new Set([...current.blocks.flatMap((b) => (b.kind === "image" && b.url ? [b.url] : [])), ...site.images]);
   const ids = new Set(current.blocks.map((b) => b.id));
   let n = 0;
   const id = (v: unknown) => (typeof v === "string" && ids.has(v) ? v : `ai${Date.now().toString(36)}${(n++).toString(36)}`);

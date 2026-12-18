@@ -104,3 +104,23 @@ test("weekdays are corrected in code", () => {
   const b = r?.email.blocks[0];
   assert.equal(b?.kind === "details" && b.rows[0].value, "Thursday, January 21, 2027");
 });
+
+import { websiteContext } from "../email-ai.ts";
+
+test("website events become context, and only their links and posters are allowed", () => {
+  const ctx = websiteContext([{ title: "Produce Pop-Up", slug: "produce-pop-up", summary: "Free fresh produce", about: null, startsAt: "2027-01-22T17:00:00Z", endsAt: null, venue: "Main Building", cost: null, eligibility: null, registrationUrl: "https://dragonlink.drexel.edu/event/1", status: "scheduled", image: "https://cdn.sanity.io/images/x/production/a-1x1.jpg", dates: null }]);
+  assert.match(ctx.text, /Friday, January 22, 2027/);
+  assert.match(ctx.text, /Where: Main Building/);
+  const r = parseAiEmail(
+    { template: "newsletter", email: { subject: "s", heading: "h", blocks: [
+      { kind: "image", url: "https://cdn.sanity.io/images/x/production/a-1x1.jpg?w=700&fm=jpg", alt: "p", width: 350 },
+      { kind: "button", label: "RSVP", url: "https://dragonlink.drexel.edu/event/1" },
+      { kind: "button", label: "More", url: "https://drexelgsa.pages.dev/events/produce-pop-up/" },
+      { kind: "button", label: "Fake", url: "https://dragonlink.drexel.edu/event/999" },
+    ] } },
+    { subject: "", heading: "", blocks: [] }, "", ctx);
+  const b = r!.email.blocks;
+  assert.equal(b.length, 4);
+  assert.equal(b[0].kind, "image");
+  assert.deepEqual(b.slice(1).map((x) => (x.kind === "button" ? x.url : "")), ["https://dragonlink.drexel.edu/event/1", "https://drexelgsa.pages.dev/events/produce-pop-up/", ""]);
+});
