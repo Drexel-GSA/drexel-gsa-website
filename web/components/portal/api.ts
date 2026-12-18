@@ -110,6 +110,11 @@ export type Module = {
   sort?: number;
   departments?: string | null;
   due_on?: string | null;
+  /** Due this many days after a person joins (takes the place of due_on for them). */
+  due_days?: number | null;
+  /** When it is due for the signed-in member. */
+  my_due?: string | null;
+  category?: string | null;
   minutes?: number | null;
   version?: number;
   /** False while only admins can see it. */

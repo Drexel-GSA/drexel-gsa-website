@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileIds, forDepartment, forLearner, grade, readBlocks, sniffTraining, toSteps, videoEmbed, type Block } from "../../web/components/portal/training-rules.ts";
+import { CATEGORIES, fileIds, forDepartment, isCategory, personalDue, forLearner, grade, readBlocks, sniffTraining, toSteps, videoEmbed, type Block } from "../../web/components/portal/training-rules.ts";
 
 const quiz = (id: string, correct: number[]): Block => ({ id, type: "quiz", question: "Q?", choices: ["a", "b", "c"], correct, why: "Because." });
 
@@ -69,4 +69,14 @@ test("a lesson becomes steps: headings start one, activities stand alone", () =>
   const steps = toSteps([b("h1", "heading"), b("t1", "text"), b("c1", "callout"), b("h2", "heading"), b("q1", "quiz"), b("t2", "text"), b("s1", "sort"), b("q2", "quiz")]);
   assert.deepEqual(steps.map((s) => s.blocks.map((x) => x.id)), [["h1", "t1", "c1"], ["h2", "q1"], ["t2", "s1"], ["q2"]]);
   assert.deepEqual(toSteps([]), []);
+});
+
+test("categories, and training due a number of days after someone joins", () => {
+  assert.equal(CATEGORIES[0].key, "essentials");
+  assert.ok(isCategory("howto") && !isCategory("nonsense") && !isCategory(null));
+  assert.equal(personalDue(null, 30, "2026-12-17T15:00:00Z"), "2027-01-16");
+  assert.equal(personalDue("2027-03-01", 30, "2027-02-20T09:00:00Z"), "2027-03-22", "days after joining win over a fixed date");
+  assert.equal(personalDue("2027-03-01", null, "2026-12-17T15:00:00Z"), "2027-03-01");
+  assert.equal(personalDue(null, null, "2026-12-17T15:00:00Z"), null);
+  assert.equal(personalDue("2027-03-01", 30, null), "2027-03-01");
 });

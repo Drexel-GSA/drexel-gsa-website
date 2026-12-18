@@ -232,6 +232,32 @@ export function grade(blocks: Block[], answers: Record<string, unknown>, passSco
   return { results, score, passed: score >= passScore };
 }
 
+/** Kinds of training, in the order the Training page shows them. Training with no category shows last. */
+export const CATEGORIES = [
+  { key: "essentials", label: "Board essentials", blurb: "For everyone on the board, in your first month." },
+  { key: "department", label: "Your department and role", blurb: "How your position does its work." },
+  { key: "safety", label: "Before your first event", blurb: "Emergencies, weather and keeping people safe." },
+  { key: "teamwork", label: "Working together", blurb: "Leadership, teamwork and running good meetings." },
+  { key: "transition", label: "Handing over", blurb: "For incoming and outgoing officers." },
+  { key: "howto", label: "Quick how-tos", blurb: "Two-minute answers: printing, the lounge, keys and more." },
+  { key: "admin", label: "Building training", blurb: "For admins who make and assign training." },
+] as const;
+export type Category = (typeof CATEGORIES)[number]["key"];
+export const isCategory = (v: unknown): v is Category => CATEGORIES.some((c) => c.key === v);
+
+/**
+ * When a training is due for one person. "Within N days of joining" counts from when they were added to the portal,
+ * and takes the place of a fixed date when both are set, so people who join late aren't overdue on day one.
+ */
+export function personalDue(dueOn: string | null | undefined, dueDays: number | null | undefined, joined: string | null | undefined): string | null {
+  if (dueDays && joined && /^\d{4}-\d{2}-\d{2}/.test(joined)) {
+    const d = new Date(`${joined.slice(0, 10)}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + dueDays);
+    return d.toISOString().slice(0, 10);
+  }
+  return dueOn ?? null;
+}
+
 /** Whether a training is for someone in this department. No departments means everyone. */
 export const forDepartment = (departments: string | null, department: string | null) =>
   !departments || departments.split(",").some((d) => d.trim().toLowerCase() === (department ?? "").toLowerCase());

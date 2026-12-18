@@ -242,7 +242,7 @@ function Intro({ lesson, steps, questions, saved, onStartOver }: { lesson: Lesso
         {m.minutes ? <li className="rounded-full bg-[#eef3f9] px-4 py-2 text-drexel-navy">About {m.minutes} min</li> : null}
         {steps ? <li className="rounded-full bg-[#eef3f9] px-4 py-2 text-drexel-navy">{steps} steps</li> : null}
         {questions ? <li className="rounded-full bg-drexel-gold/30 px-4 py-2 text-drexel-navy">{questions} quiz {questions === 1 ? "question" : "questions"}</li> : null}
-        {m.due_on ? <li className="rounded-full bg-[#eef3f9] px-4 py-2 text-drexel-navy">Due {day(m.due_on)}</li> : null}
+        {(m.my_due ?? m.due_on) ? <li className="rounded-full bg-[#eef3f9] px-4 py-2 text-drexel-navy">Due {day(m.my_due ?? m.due_on)}</li> : null}
       </ul>
       {saved && (
         <div className="mt-6 flex flex-wrap items-center gap-4 rounded-3xl bg-drexel-gold/20 p-5">

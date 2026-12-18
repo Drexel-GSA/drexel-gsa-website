@@ -7,7 +7,7 @@ import { Ring } from "./look";
 import { Cover } from "./training-art";
 import { Builder } from "./training-builder";
 import { Player } from "./training-player";
-import { forDepartment } from "./training-rules";
+import { CATEGORIES, forDepartment } from "./training-rules";
 import { Button, Field, inputCls, Notice, Panel, td, th, useAction, useLoad } from "./ui";
 
 type Data = TrainingData & { completed: { module_id: number; completed_at: string }[] };
@@ -35,9 +35,25 @@ export function Training({ me }: { me: Me }) {
           </p>
         )}
         {!t.data && !t.error && <p role="status" className="text-slate-600">Loading training…</p>}
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {mine.map((m) => <Card key={m.id} m={m} doneAt={done.get(m.id)} onOpen={() => setOpen({ kind: "play", slug: m.slug })} />)}
-        </ul>
+        <div className="space-y-9">
+          {groups(mine).map((g) => {
+            const finished = g.items.filter((m) => done.has(m.id)).length;
+            return (
+              <section key={g.key} aria-labelledby={`cat-${g.key}`}>
+                <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <div>
+                    <h3 id={`cat-${g.key}`} className="text-xl font-semibold text-drexel-navy">{g.label}</h3>
+                    {g.blurb && <p className="text-slate-600">{g.blurb}</p>}
+                  </div>
+                  {groups(mine).length > 1 && <p className="text-sm font-semibold text-slate-600">{finished} of {g.items.length} done</p>}
+                </div>
+                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {g.items.map((m) => <Card key={m.id} m={m} doneAt={done.get(m.id)} onOpen={() => setOpen({ kind: "play", slug: m.slug })} />)}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
         {others.length > 0 && (
           <details className="mt-6">
             <summary className="cursor-pointer font-semibold text-drexel-navy">Training for other departments ({others.length})</summary>
@@ -57,8 +73,17 @@ export function Training({ me }: { me: Me }) {
   );
 }
 
+/** Training sorted into its categories, in the order the board meets them. Uncategorised training comes last. */
+function groups(list: Module[]) {
+  const known = CATEGORIES.map((c) => ({ key: c.key as string, label: c.label as string, blurb: c.blurb as string | null, items: list.filter((m) => m.category === c.key) }));
+  const rest = list.filter((m) => !CATEGORIES.some((c) => c.key === m.category));
+  const all = [...known, { key: "other", label: known.some((g) => g.items.length) ? "Other training" : "Training", blurb: null, items: rest }];
+  return all.filter((g) => g.items.length);
+}
+
 function Card({ m, doneAt, onOpen }: { m: Module; doneAt?: string; onOpen: () => void }) {
-  const overdue = !doneAt && m.due_on && m.due_on < easternToday();
+  const due = m.my_due ?? m.due_on;
+  const overdue = !doneAt && due && due < easternToday();
   return (
     <li className={`group flex flex-col overflow-hidden rounded-3xl ring-1 transition hover:-translate-y-0.5 hover:shadow-md ${doneAt ? "bg-emerald-50/60 ring-emerald-200" : "bg-white ring-slate-200"}`}>
       <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden="true" className="relative block">
@@ -76,8 +101,8 @@ function Card({ m, doneAt, onOpen }: { m: Module; doneAt?: string; onOpen: () =>
       <div className="mt-auto pt-4">
         {doneAt ? (
           <p className="flex items-center gap-1.5 font-semibold text-emerald-800"><Icon name="check" className="size-4" />Done {when(doneAt)}</p>
-        ) : m.due_on ? (
-          <p className={overdue ? "font-semibold text-red-800" : "text-slate-600"}>{overdue ? "Was due" : "Due"} {day(m.due_on)}</p>
+        ) : due ? (
+          <p className={overdue ? "font-semibold text-red-800" : "text-slate-600"}>{overdue ? "Was due" : "Due"} {day(due)}</p>
         ) : null}
         {!m.lesson && !m.url && <p className="text-sm text-slate-600">No lesson added yet.</p>}
         <Button variant={doneAt ? "quiet" : "primary"} className="mt-3" onClick={onOpen}>{doneAt ? "Go through again" : m.lesson ? "Start" : "Open"}</Button>
@@ -111,7 +136,8 @@ function BoardProgress({ data }: { data: Data }) {
 function Build({ data, onBuild, onPreview, reload }: { data: Data; onBuild: (slug: string) => void; onPreview: (slug: string, draft?: boolean) => void; reload: () => void }) {
   const act = useAction();
   const [adding, setAdding] = useState(false);
-  const all = [...data.modules].sort((a, b) => Number(a.published !== false) - Number(b.published !== false) || (a.sort ?? 0) - (b.sort ?? 0));
+  const rank = (m: Module) => { const i = CATEGORIES.findIndex((c) => c.key === m.category); return i < 0 ? CATEGORIES.length : i; };
+  const all = [...data.modules].sort((a, b) => Number(a.published !== false) - Number(b.published !== false) || rank(a) - rank(b) || (a.sort ?? 0) - (b.sort ?? 0));
   return (
     <Panel title="Build training" actions={!adding ? <Button variant="quiet" className="gap-2" onClick={() => setAdding(true)}><Icon name="plus" />New training</Button> : undefined}>
       <p className="-mt-1 mb-5 max-w-prose text-slate-700">
@@ -140,6 +166,7 @@ function Build({ data, onBuild, onPreview, reload }: { data: Data; onBuild: (slu
               <p className="font-semibold text-drexel-navy">{m.title}</p>
               <p className="text-sm text-slate-600">
                 {m.published === false ? <span className="font-semibold text-amber-800">Draft</span> : m.unpublished_changes ? <span className="font-semibold text-amber-800">Published, with unpublished changes</span> : "Published"}
+                {m.category ? ` · ${CATEGORIES.find((c) => c.key === m.category)?.label ?? m.category}` : ""}
                 {m.departments ? ` · ${m.departments.split(",").join(", ")}` : " · Whole board"}
                 {m.required ? " · Required" : ""}
                 {m.quiz ? ` · ${m.quiz} quiz ${m.quiz === 1 ? "question" : "questions"}` : ""}

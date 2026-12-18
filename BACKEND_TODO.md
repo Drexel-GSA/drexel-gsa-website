@@ -12,7 +12,8 @@ Updated as work happens. Newest decisions at the top of each section. No names, 
 - [ ] Close the former Student Life chair's remaining access.
 - [ ] Confirm the January 6 board meeting on the calendar.
 - [ ] Send the links to the training videos. For SharePoint videos, the link from Share → Embed plays inside the lesson; a normal share link opens SharePoint in a new tab.
-- [ ] Turn the five starter trainings (SORC card, purchasing, DragonLink events, website publishing, privacy) into real lessons. Today they are titles only. Copy "Getting around the board portal" for a worked example, then publish or archive it.
+- [ ] Read through the Board essentials drafts (Training → Build training → Try it), correct anything out of date, add a "note from your predecessor" or video where it helps, then publish each one. Facts to confirm first: the current purchase request deadline, the event form cutoff for each term, and where board members find the constitution.
+- [ ] Decide what to do with the title-only starter trainings now filed under Quick how-tos: "DragonLink event submission" and "Purchase requests and receipts" overlap the new essentials lessons (archive them, or turn them into short how-tos). "SORC credit card" and "Publishing on the GSA website" still need lessons.
 - [ ] Ask each outgoing officer for a "note from your predecessor" (or a 2-minute video) for their position's training.
 
 ## Before the portal goes back online
@@ -34,6 +35,33 @@ Updated as work happens. Newest decisions at the top of each section. No names, 
 
 Tasks, finances, co-sponsorship requests, monthly reports, Microsoft 365 integration.
 
+## Training categories (agreed 2026-12-17)
+
+Each training has a category, and can be due a number of days after someone joins. Categories are shown in this order:
+
+1. **Board essentials**: everyone, required in the first month. How the GSA works; board expectations and conduct; running a GSA event start to finish; GSA money basics; student privacy basics; getting around the portal. *(Drafts written 2026-12-17.)*
+   - [ ] Read through and publish (see "Waiting on the board").
+2. **Your department and role**: one track per department, using the constitution's duties as the outline.
+   - [ ] Finance: budgets, purchase requests and transfers, Sponsored Organization tiers and allocation, mid-year reports, U-Store.
+   - [ ] Student Life: vendors and quotes, the event form, calendar invites to the board, run sheets, alcohol rules.
+   - [ ] Student Governance: sub-org recognition and re-recognition, DragonLink help, space improvement grants and TGIF, Senate.
+   - [ ] Communications: listserv and newsletter timing with the Office of Graduate Studies, social accounts, branding, "what GSA does for you" messaging.
+   - [ ] Academic Affairs: ScholarShare, DEGS/DIG, reviewing travel and health subsidy awards.
+   - [ ] President and EVP: inventory, agendas, event staffing, stakeholder meetings, GSA-wide email.
+3. **Before your first event (safety)**: required before staffing an event.
+   - [ ] Emergencies at an event (medical, security, weather), who to call, cancelling or moving for weather, risk on trips. Link to Drexel Public Safety and official university pages, with a yearly review date; don't write our own safety procedures.
+   - [ ] First aid: point to real certification (Drexel, the Red Cross) and record who holds it. The portal is not first aid training.
+4. **Working together**: teamwork, initiative, feedback, running a meeting (decisions, owners, deadlines), inclusive planning.
+   - [ ] Record completion of existing sessions instead of rebuilding them: SORC leadership sessions, QPR suicide prevention, Counseling Center sessions. Needs a "link-out" lesson that only records completion.
+5. **Handing over** (transition): the constitution's transition package and the spring overlap.
+   - [ ] Outgoing: writing the handoff note and the "note from your predecessor". Incoming: your first 30 days and the access you need. Pairs with the joining and leaving checklists.
+6. **Quick how-tos**: two-minute reference cards, not required.
+   - [ ] Printing in the GSA office and through SORC printing services; booking the lounge; office keys and access; ordering catering; where shared files live.
+7. **Building training**: admins only.
+   - [ ] Making a lesson, publishing and "everyone takes it again", assigning by department, tracking completion, keeping training current.
+
+Still to build for categories: a "needed before" trigger (before your first event, before your first purchase), and filtering the board matrix by category.
+
 ## Training module plan (draft, 2026-12-17)
 
 - Phase 1 (built 2026-12-17): block-based lessons and quizzes stored in D1; files (PDF, slides, images) in R2; videos as links to Drexel SharePoint/Stream or YouTube (unlisted). Builder with draft/publish, preview of the draft, copy a training, assign by department (not yet by position), due dates. Passing a module ticks the existing training record, so checklists and Home keep working.
@@ -42,6 +70,7 @@ Tasks, finances, co-sponsorship requests, monthly reports, Microsoft 365 integra
 
 ## Done
 
+- 2026-12-17: Training categories, and "due within N days of joining" (counted from when the person was added to the portal). The Training page groups each person's training by category, with Board essentials first. Board essentials lessons written as drafts: How the GSA works; Board expectations and conduct; Running a GSA event, start to finish; GSA money basics; a lesson for Student privacy basics. Nothing is published until an admin reads them.
 - 2026-12-17: Birthdays removed from the portal (form, Team list, Notion import, database column, and the empty DOB column in the Notion roster). Personal details are labelled optional in the profile, the person page and the worked example. Training remembers where you are (Resume / Start over), on any device for real training and in the browser for Try it.
 - 2026-12-17: Training made interactive: lessons play one step at a time with a progress bar; instant quiz feedback with retries; celebration screen; drawn cover art (or an uploaded cover); new blocks: clickable picture, step by step, sorting game, tip/warning boxes; 3D flip flashcards.
 - 2026-12-17: Training builder: lessons made of blocks (heading, text, video link, picture, file, quiz, scenario, flashcards, "go do this", note from a predecessor); drafts, preview, publish with an optional "everyone takes it again"; copy and archive; training for some departments only; due dates; quizzes marked on the server; files in local R2; board progress ring; a seal on Team faces for people who finished their required training.

@@ -2,7 +2,7 @@ import { audit } from "../../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../../server/http.ts";
 import { moduleBySlug, parse, readSettings, visible, VALID_COMPLETIONS } from "../../../../../server/training.ts";
 import { bool, date, int, str } from "../../../../../server/validate.ts";
-import { forLearner, readBlocks } from "../../../../../web/components/portal/training-rules.ts";
+import { forLearner, personalDue, readBlocks } from "../../../../../web/components/portal/training-rules.ts";
 
 const slugOf = (p: Record<string, string | string[]>) => String(p.slug ?? "");
 
@@ -36,6 +36,9 @@ export const onRequestGet = portal(async ({ env, data, params, request }) => {
     required: m.required,
     departments: m.departments,
     due_on: m.due_on,
+    due_days: m.due_days,
+    my_due: personalDue(m.due_on, m.due_days, data.member.created_at),
+    category: m.category,
     minutes: m.minutes,
     pass_score: m.pass_score,
     sort: m.sort,

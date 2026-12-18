@@ -1,4 +1,4 @@
-import { forDepartment, readBlocks, type Block } from "../web/components/portal/training-rules.ts";
+import { forDepartment, isCategory, readBlocks, type Block } from "../web/components/portal/training-rules.ts";
 import { HttpError } from "./http.ts";
 import type { D1Database } from "./types.ts";
 
@@ -22,6 +22,8 @@ export type ModuleRow = {
   published_at: string | null;
   updated_at: string | null;
   cover: number | null;
+  category: string | null;
+  due_days: number | null;
 };
 
 /** Completions that still count: made on or after the version from which everyone had to take it again. */
@@ -81,6 +83,12 @@ export function readSettings(body: Record<string, unknown>, has: (k: string) => 
   if (has("required")) out.required = v.bool(body, "required") ? 1 : 0;
   if (has("departments")) out.departments = v.str(body, "departments", { max: 300 });
   if (has("due_on")) out.due_on = v.date(body, "due_on");
+  if (has("due_days")) out.due_days = v.int(body, "due_days", { min: 1, max: 365 });
+  if (has("category")) {
+    const c = body.category ?? null;
+    if (c !== null && c !== "" && !isCategory(c)) throw new HttpError(400, "That isn't one of the training categories.");
+    out.category = c || null;
+  }
   if (has("minutes")) out.minutes = v.int(body, "minutes", { min: 1, max: 600 });
   if (has("pass_score")) out.pass_score = v.int(body, "pass_score", { min: 0, max: 100 }) ?? 80;
   if (has("cover")) out.cover = v.int(body, "cover", { min: 1, max: 1e9 });

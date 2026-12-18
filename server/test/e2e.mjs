@@ -284,7 +284,8 @@ await step("training builder: drafts stay hidden, quizzes are marked on the serv
     { id: "q1", type: "quiz", question: "Two plus two?", choices: ["3", "4"], correct: [1], why: "Arithmetic." },
   ];
   assert.equal((await call(`/api/portal/training/${slug}`, { method: "PATCH", body: { draft: [{ id: "x", type: "script" }] } })).status, 400);
-  assert.equal((await call(`/api/portal/training/${slug}`, { method: "PATCH", body: { draft, departments: null, pass_score: 100 } })).status, 200);
+  assert.equal((await call(`/api/portal/training/${slug}`, { method: "PATCH", body: { category: "nonsense" } })).status, 400);
+  assert.equal((await call(`/api/portal/training/${slug}`, { method: "PATCH", body: { draft, departments: null, pass_score: 100, category: "essentials", due_days: 30 } })).status, 200);
   assert.equal((await call(`/api/portal/training/${slug}`, { as: peer, method: "PATCH", body: { title: "x" } })).status, 403);
   assert.equal((await call(`/api/portal/training/${slug}`, { as: peer })).status, 404, "drafts are hidden from the board");
   assert.ok(!(await call("/api/portal/training", { as: peer })).data.modules.some((m) => m.slug === slug));
@@ -293,6 +294,10 @@ await step("training builder: drafts stay hidden, quizzes are marked on the serv
 
   const seen = (await call(`/api/portal/training/${slug}`, { as: peer })).data;
   assert.equal(seen.blocks.length, 2);
+  assert.equal(seen.module.category, "essentials");
+  assert.match(seen.module.my_due, /^\d{4}-\d{2}-\d{2}$/, "due 30 days after this person joined");
+  const listed = (await call("/api/portal/training", { as: peer })).data.modules;
+  for (const s of ["how-the-gsa-works", "board-expectations", "running-a-gsa-event", "gsa-money-basics"]) assert.ok(!listed.some((m) => m.slug === s), `${s} stays a draft`);
   assert.ok(!JSON.stringify(seen.blocks).includes("Arithmetic") && !("correct" in seen.blocks[1]), "no answers before checking");
   assert.equal((await call(`/api/portal/training/${slug}/complete`, { as: peer, method: "POST" })).status, 409, "a quiz must be passed");
   const quick = (await call(`/api/portal/training/${slug}/check`, { as: peer, method: "POST", body: { id: "q1", answer: [1] } })).data;

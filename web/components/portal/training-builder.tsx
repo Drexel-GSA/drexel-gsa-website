@@ -5,7 +5,7 @@ import { api, ApiError, DEPARTMENTS, type Module } from "./api";
 import { Icon } from "./icons";
 import { Player } from "./training-player";
 import { Cover } from "./training-art";
-import { BLOCKS, blank, LIMITS, readBlocks, TONES, videoEmbed, type Block, type BlockType, type Tone } from "./training-rules";
+import { BLOCKS, blank, CATEGORIES, LIMITS, readBlocks, TONES, videoEmbed, type Block, type BlockType, type Tone } from "./training-rules";
 import { Button, Field, inputCls, Notice, Sheet, useAction, useLoad } from "./ui";
 
 type FileInfo = { id: number; name: string; type: string; size: number };
@@ -65,6 +65,8 @@ function Form({ data, filesOn, onSaved, onClose }: { data: Edit; filesOn: boolea
       minutes: v("minutes") ? Number(v("minutes")) : null,
       pass_score: Number(v("pass_score") ?? 80),
       due_on: v("due_on"),
+      due_days: v("due_days") ? Number(v("due_days")) : null,
+      category: v("category"),
       required: f.get("required") === "on",
       departments: f.getAll("departments").join(",") || null,
       cover,
@@ -110,7 +112,14 @@ function Form({ data, filesOn, onSaved, onClose }: { data: Edit; filesOn: boolea
         <Field label="Title"><input name="title" required maxLength={150} defaultValue={m.title} className={inputCls} /></Field>
         <Field label="About how many minutes"><input name="minutes" type="number" min={1} max={600} defaultValue={m.minutes ?? ""} className={inputCls} /></Field>
         <Field label="One-line description" className="sm:col-span-2"><input name="description" maxLength={500} defaultValue={m.description ?? ""} className={inputCls} /></Field>
-        <Field label="Due date (optional)"><input name="due_on" type="date" defaultValue={m.due_on ?? ""} className={inputCls} /></Field>
+        <Field label="Category">
+          <select name="category" defaultValue={m.category ?? ""} className={inputCls}>
+            <option value="">No category</option>
+            {CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Due within this many days of joining (optional)"><input name="due_days" type="number" min={1} max={365} placeholder="For example: 30" defaultValue={m.due_days ?? ""} className={inputCls} /></Field>
+        <Field label="Or a due date for everyone (optional)"><input name="due_on" type="date" defaultValue={m.due_on ?? ""} className={inputCls} /></Field>
         <Field label="Score to pass the quiz (%)"><input name="pass_score" type="number" min={0} max={100} defaultValue={m.pass_score} className={inputCls} /></Field>
         <Field label="Outside link (optional, for training that lives elsewhere)" className="sm:col-span-2"><input name="url" type="url" placeholder="https://" defaultValue={m.url ?? ""} className={inputCls} /></Field>
         <fieldset className="sm:col-span-2">

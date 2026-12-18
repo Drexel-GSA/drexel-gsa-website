@@ -2,7 +2,7 @@ import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
 import { parse, readSettings, RESERVED, slugify, VALID_COMPLETIONS, type ModuleRow } from "../../../../server/training.ts";
 import { bool, date, int, str } from "../../../../server/validate.ts";
-import { forDepartment, quizzes } from "../../../../web/components/portal/training-rules.ts";
+import { forDepartment, personalDue, quizzes } from "../../../../web/components/portal/training-rules.ts";
 
 /**
  * GET /api/portal/training : published training (admins also see drafts) and the signed-in member's completions.
@@ -25,6 +25,9 @@ export const onRequestGet = portal(async ({ env, data }) => {
       sort: m.sort,
       departments: m.departments,
       due_on: m.due_on,
+      due_days: m.due_days,
+      my_due: personalDue(m.due_on, m.due_days, data.member.created_at),
+      category: m.category,
       minutes: m.minutes,
       version: m.version,
       cover: m.cover,
