@@ -72,6 +72,8 @@ export type Member = {
   offboarded_at: string | null;
   created_at: string;
   updated_at: string;
+  invited_at?: string | null;
+  first_seen_at?: string | null;
 };
 
 export type Identity = { email: string; via: "access" | "password" | "dev" };

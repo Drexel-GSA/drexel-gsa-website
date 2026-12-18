@@ -149,7 +149,7 @@ export function Checklists({ me }: { me: Me }) {
   );
 }
 
-const AUTOS = ["", "profile", "training", "office", "system:DragonLink", "system:Microsoft Teams", "system:SharePoint / OneDrive", "system:Shared mailbox (dsogsa@drexel.edu)", "system:Notion", "system:SORC credit card"];
+const AUTOS = ["", "invited", "profile", "training", "office", "system:DragonLink", "system:Microsoft Teams", "system:SharePoint / OneDrive", "system:Shared mailbox (dsogsa@drexel.edu)", "system:Notion", "system:SORC credit card"];
 
 /** Admins change the steps. Removing one keeps past ticks in the record. */
 function Steps({ kind, steps, onChange }: { kind: ChecklistKind; steps: Step[]; onChange: () => void }) {

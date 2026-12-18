@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canChange, clock, dayEntries, levelFor, matches, NO_FILTERS, overlaps, range, sortEntries, timeText, type Entry } from "../../web/components/portal/calendar-rules.ts";
-import { readEntry } from "../calendar.ts";
+import { assignedTo, canChange, clock, initials, taskCount, dayEntries, levelFor, matches, NO_FILTERS, overlaps, range, sortEntries, timeText, type Entry } from "../../web/components/portal/calendar-rules.ts";
+import { readAssignees, readEntry, settleDone } from "../calendar.ts";
 
 const e = (over: Partial<Entry>): Entry => ({
   id: 1, title: "Winter Grad Chill", kind: "event", category: "events", due_on: "2026-12-04", end_on: null, start_time: "17:00", end_time: "19:30",
-  location: "GSA lounge", stage: "approved", department: "Student Life", owner_email: "sl@drexel.edu", notes: null, done_at: null, created_by: "sl@drexel.edu", ...over,
+  location: "GSA lounge", stage: "approved", status: null, event_id: null, department: "Student Life", owner_email: "sl@drexel.edu", notes: null, done_at: null, created_by: "sl@drexel.edu", ...over,
 });
 
 test("calendar levels: admins change everything, a person's level beats their department's", () => {
@@ -84,4 +84,64 @@ test("entries are checked before saving", () => {
   assert.throws(() => readEntry({ title: "x", category: "other", kind: "party", due_on: "2027-01-30" }, null));
   const changed = readEntry({ location: "LeBow" }, { ...ok, location: null });
   assert.deepEqual([changed.title, changed.location, changed.end_on], ["Ski trip", "LeBow", "2027-01-31"], "a change keeps the other fields");
+});
+
+test("tasks: a status instead of a stage, an event to belong to, and people", () => {
+  const t = readEntry({ title: "Book the DJ", kind: "task", category: "events", due_on: "2026-12-01", event_id: 4, stage: "approved" }, null);
+  assert.equal(t.status, "todo", "a new task starts at To do");
+  assert.equal(t.stage, null, "tasks have no planning stage");
+  assert.equal(t.event_id, 4);
+  const d = readEntry({ title: "Budget due", kind: "deadline", category: "finance", due_on: "2026-12-01", event_id: 4, status: "doing" }, null);
+  assert.equal(d.status, null);
+  assert.equal(d.event_id, null, "only tasks belong to an event");
+  assert.throws(() => readEntry({ status: "maybe" }, t), /Status/);
+  // Turning a task into an event drops its status and gives it a stage.
+  const ev = readEntry({ kind: "event" }, t);
+  assert.equal(ev.status, null);
+  assert.equal(ev.stage, "planning");
+
+  assert.deepEqual(readAssignees({ assignees: [3, 3, 5] }), [3, 5]);
+  assert.deepEqual(readAssignees({ assignees: null }), []);
+  assert.equal(readAssignees({}), undefined);
+  assert.throws(() => readAssignees({ assignees: ["x"] }), /board members/);
+  assert.throws(() => readAssignees({ assignees: 3 }), /board members/);
+});
+
+test("tasks: done and the Done status go together", () => {
+  const t = readEntry({ title: "Book the DJ", kind: "task", category: "events", due_on: "2026-12-01" }, null);
+  const a = { ...t, status: "done" as const };
+  assert.equal(settleDone(a, t, { done: null, stage: false, status: true }), true);
+  const b = { ...t, status: "done" as const };
+  assert.equal(settleDone(b, b, { done: false, stage: false, status: false }), false);
+  assert.equal(b.status, "todo", "reopening a done task puts it back to To do");
+  const c = { ...t };
+  assert.equal(settleDone(c, t, { done: true, stage: false, status: false }), true);
+  assert.equal(c.status, "done");
+  const d = { ...t, status: "doing" as const };
+  assert.equal(settleDone(d, { ...t, status: "done" }, { done: null, stage: false, status: true }), false, "moving out of Done reopens it");
+  const ev = readEntry({ title: "Chill", kind: "event", category: "events", due_on: "2026-12-01" }, null);
+  assert.equal(settleDone(ev, null, { done: true, stage: false, status: false }), true);
+  assert.equal(ev.stage, "done");
+});
+
+test("tasks: search, Only mine, and an event's progress", () => {
+  const people = [{ id: 7, name: "Alex Rivera", email: "ar1@drexel.edu" }];
+  const task = e({ id: 9, kind: "task", stage: null, status: "doing", event_id: 1, title: "Book the DJ", assignees: people, owner_email: null, created_by: "x@drexel.edu" });
+  assert.ok(assignedTo(task, { id: 7 }));
+  assert.ok(assignedTo(task, { email: "AR1@drexel.edu" }));
+  assert.ok(!assignedTo(task, { id: 8, email: "other@drexel.edu" }));
+  assert.ok(matches(task, { ...NO_FILTERS, q: "alex dj" }), "search finds who a task is assigned to");
+  assert.ok(matches(task, { ...NO_FILTERS, q: "progress" }), "and its status");
+  assert.ok(matches(task, { ...NO_FILTERS, mine: "ar1@drexel.edu" }), "Only mine includes tasks assigned to me");
+  assert.ok(!matches(task, { ...NO_FILTERS, mine: "someone@drexel.edu" }));
+  assert.ok(!matches(task, { ...NO_FILTERS, mine: "x@drexel.edu" }), "a task you added but gave to someone else isn't yours");
+  assert.ok(matches(task, { ...NO_FILTERS, statuses: ["doing"] }));
+  assert.ok(!matches(task, { ...NO_FILTERS, statuses: ["todo"] }));
+  assert.ok(!matches({ ...task, status: "done" }, NO_FILTERS), "done tasks are hidden unless asked for");
+  const list = [e({ id: 1 }), task, { ...task, id: 10, status: "done" as const }, { ...task, id: 11, event_id: 2 }];
+  const n = taskCount(list, 1);
+  assert.equal(n.total, 2);
+  assert.equal(n.done, 1);
+  assert.deepEqual(sortEntries([{ ...task, id: 12, status: "done" }, { ...task, id: 13, status: "todo" }], "status").map((x) => x.id), [13, 12]);
+  assert.equal(initials("Alex  Rivera"), "AR");
 });

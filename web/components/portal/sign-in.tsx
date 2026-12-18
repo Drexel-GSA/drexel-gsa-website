@@ -67,7 +67,12 @@ export function SignOut({ via }: { via: string }) {
   if (via === "password") {
     return <button type="button" className={cls} onClick={() => session("DELETE").then(() => window.location.reload(), () => window.alert("Couldn't sign out. Please try again."))}>Sign out</button>;
   }
-  // Cloudflare Access ends the session at this path; it must be a full page load.
-  // eslint-disable-next-line @next/next/no-html-link-for-pages
-  return <a className={cls} href="/cdn-cgi/access/logout">Sign out</a>;
+  // Cloudflare Access ends the session at this path; it must be a full page load. returnTo brings people back to the
+  // portal (its sign-in page) rather than the public home page, so signing in again lands in the portal.
+  const out = () => {
+    const back = encodeURIComponent(`${window.location.origin}/portal/`);
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- leaving the app for Cloudflare's sign-out, not an internal page
+    window.location.assign(`/cdn-cgi/access/logout?returnTo=${back}`);
+  };
+  return <button type="button" className={cls} onClick={out}>Sign out</button>;
 }

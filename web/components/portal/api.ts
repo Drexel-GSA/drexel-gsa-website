@@ -10,14 +10,45 @@ export class ApiError extends Error {
   }
 }
 
+/** How long to wait between tries while the portal can't be reached: about 20 seconds in all. */
+const RETRY_MS = [500, 1000, 2000, 3000, 4000, 5000, 5000];
+let reconnecting = 0;
+/** Tells the page whether any request is waiting for the portal to come back ("portal:connection"). */
+function waiting(delta: 1 | -1) {
+  reconnecting = Math.max(0, reconnecting + delta);
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("portal:connection", { detail: { reconnecting: reconnecting > 0 } }));
+}
+
+/**
+ * Calls the portal API. If the portal can't be reached for a moment (it's restarting, or the network dropped), it tries
+ * again for about 20 seconds before giving up. A request that never arrived is safe to send again; a "busy" answer is
+ * only retried for reads, so a save is never made twice.
+ */
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await fetch(`/api/portal${path}`, {
-    method: init.method ?? "GET",
-    headers: init.body !== undefined ? { "content-type": "application/json" } : undefined,
-    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-    credentials: "same-origin",
-    cache: "no-store",
-  });
+  const method = init.method ?? "GET";
+  let res: Response | null = null;
+  let held = false;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      res = await fetch(`/api/portal${path}`, {
+        method,
+        headers: init.body !== undefined ? { "content-type": "application/json" } : undefined,
+        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+        credentials: "same-origin",
+        cache: "no-store",
+      }).catch(() => null);
+      const retry = !res || (method === "GET" && [502, 503, 504].includes(res.status));
+      if (!retry || attempt >= RETRY_MS.length) break;
+      if (!held) {
+        held = true;
+        waiting(1);
+      }
+      await new Promise((r) => setTimeout(r, RETRY_MS[attempt]));
+    }
+  } finally {
+    if (held) waiting(-1);
+  }
+  if (!res) throw new ApiError(0, "The portal can't be reached. Check your connection, then try again.");
   const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `Request failed (${res.status}).`);
   return data as T;
@@ -138,8 +169,13 @@ export type Deadline = {
   done_at: string | null;
   done_by: string | null;
   created_by: string;
-  kind?: "event" | "deadline" | "meeting";
+  kind?: "event" | "task" | "deadline" | "meeting";
   stage?: string | null;
+  /** Tasks only. */
+  status?: "todo" | "doing" | "done" | null;
+  assignees?: { id: number; name: string; email: string }[];
+  /** Whether the signed-in member may change a task's status (they're assigned to it). */
+  can_status?: boolean;
   start_time?: string | null;
   location?: string | null;
   /** Whether the signed-in member's calendar level lets them change it. */

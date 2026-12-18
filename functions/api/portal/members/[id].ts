@@ -1,6 +1,6 @@
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, idParam, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
-import { activeAdminCount } from "../../../../server/members.ts";
+import { activeAdminCount, isPermanentAdmin, PERMANENT_ADMIN_MESSAGE } from "../../../../server/members.ts";
 import type { Member } from "../../../../server/types.ts";
 import { bool, oneOf, str } from "../../../../server/validate.ts";
 
@@ -20,6 +20,7 @@ export const onRequestPatch = portal(async (ctx) => {
     title: "title" in body ? str(body, "title", { max: 100 }) : current.title,
     active: bool(body, "active") ?? Boolean(current.active),
   };
+  if (isPermanentAdmin(current.email) && (next.role !== "admin" || !next.active)) throw new HttpError(409, PERMANENT_ADMIN_MESSAGE);
   const losesAdmin = current.role === "admin" && current.active && (next.role !== "admin" || !next.active);
   if (losesAdmin && (await activeAdminCount(env.DB)) <= 1) {
     throw new HttpError(409, "The portal needs at least one active admin. Make someone else an admin first.");

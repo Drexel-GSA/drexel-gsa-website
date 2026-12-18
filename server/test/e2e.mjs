@@ -214,6 +214,55 @@ await step("calendar: levels decide who changes what; events have times and stag
   assert.equal((await call(`/api/portal/deadlines/${deadlineId}`, { as: officer, method: "DELETE" })).status, 200, "back to own department");
 });
 
+await step("calendar: tasks are assigned to people, belong to events, and their people can move them along", async () => {
+  const dept = `Tasks ${run}`;
+  const helper = `helper-${run}@drexel.edu`;
+  const h = await call("/api/portal/members", { method: "POST", body: { email: helper, name: "Helper Person", department: "Somewhere Else" } });
+  const helperId = h.data.member?.id;
+  assert.ok(helperId, JSON.stringify(h.data));
+  const ev = await call("/api/portal/deadlines", { method: "POST", body: { title: `Spring formal ${run}`, kind: "event", category: "events", due_on: future, department: dept } });
+  const eventId = ev.data.deadline.id;
+  const dl = await call("/api/portal/deadlines", { method: "POST", body: { title: `Budget ${run}`, category: "finance", due_on: future, department: dept } });
+  // A task: a status instead of a stage, people, and the event it's for.
+  assert.equal((await call("/api/portal/deadlines", { method: "POST", body: { title: "x", kind: "task", category: "events", due_on: future, assignees: [999999] } })).status, 400, "only board members");
+  assert.equal((await call("/api/portal/deadlines", { method: "POST", body: { title: "x", kind: "task", category: "events", due_on: future, event_id: dl.data.deadline.id } })).status, 400, "only events have tasks");
+  const t = await call("/api/portal/deadlines", { method: "POST", body: { title: `Book the DJ ${run}`, kind: "task", category: "events", due_on: future, department: dept, event_id: eventId, assignees: [helperId, officerId], stage: "approved" } });
+  assert.equal(t.status, 201, JSON.stringify(t.data));
+  const taskId = t.data.deadline.id;
+  assert.deepEqual([t.data.deadline.kind, t.data.deadline.status, t.data.deadline.stage, t.data.deadline.event_id], ["task", "todo", null, eventId]);
+  assert.deepEqual(t.data.deadline.assignees.map((p) => p.id).sort(), [helperId, officerId].sort());
+  const seen = (await call("/api/portal/deadlines?all=1", { as: helper })).data;
+  const mine = seen.deadlines.find((x) => x.id === taskId);
+  assert.equal(mine.can, false, "not their department");
+  assert.equal(mine.can_status, true, "but it's their task");
+  assert.ok(seen.people.some((p) => p.id === helperId), "people to assign come with the calendar");
+  // The person assigned can move it along, but not change anything else.
+  assert.equal((await call(`/api/portal/deadlines/${taskId}`, { as: helper, method: "PATCH", body: { title: "Mine now" } })).status, 403);
+  assert.equal((await call(`/api/portal/deadlines/${taskId}`, { as: helper, method: "PATCH", body: { status: "doing", assignees: [helperId] } })).status, 403, "status only");
+  assert.equal((await call(`/api/portal/deadlines/${taskId}`, { as: helper, method: "PATCH", body: { status: "doing" } })).data.deadline.status, "doing");
+  const done = await call(`/api/portal/deadlines/${taskId}`, { as: helper, method: "PATCH", body: { status: "done" } });
+  assert.ok(done.data.deadline.done_at, "Done status marks it done");
+  const reopened = await call(`/api/portal/deadlines/${taskId}`, { as: helper, method: "PATCH", body: { done: false } });
+  assert.deepEqual([reopened.data.deadline.status, reopened.data.deadline.done_at], ["todo", null]);
+  // Someone not assigned and outside the department can't.
+  const outsider = `outsider-${run}@drexel.edu`;
+  await call("/api/portal/members", { method: "POST", body: { email: outsider, name: "Outsider", department: "Somewhere Else" } });
+  assert.equal((await call(`/api/portal/deadlines/${taskId}`, { as: outsider, method: "PATCH", body: { status: "done" } })).status, 403);
+  // Changing who's on it; removing someone takes away their say.
+  assert.deepEqual((await call(`/api/portal/deadlines/${taskId}`, { method: "PATCH", body: { assignees: [officerId] } })).data.deadline.assignees.map((p) => p.id), [officerId]);
+  assert.equal((await call(`/api/portal/deadlines/${taskId}`, { as: helper, method: "PATCH", body: { status: "doing" } })).status, 403);
+  // Deleting the event keeps its task, unlinked.
+  assert.equal((await call(`/api/portal/deadlines/${eventId}`, { method: "DELETE" })).status, 200);
+  const left = (await call("/api/portal/deadlines?all=1")).data.deadlines.find((x) => x.id === taskId);
+  assert.equal(left.event_id, null);
+  // A task that becomes a deadline loses its people and status.
+  const changed = await call(`/api/portal/deadlines/${taskId}`, { method: "PATCH", body: { kind: "deadline" } });
+  assert.equal(changed.data.deadline.status, null);
+  assert.ok(!changed.data.deadline.assignees, "not a task any more");
+  assert.equal((await call(`/api/portal/deadlines/${taskId}`, { method: "DELETE" })).status, 200);
+  await call(`/api/portal/deadlines/${dl.data.deadline.id}`, { method: "DELETE" });
+});
+
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array(500).fill(7)]);
 const put = (id, kind, body, as) => fetch(`${BASE}/api/portal/members/${id}/files/${kind}`, { method: "PUT", body, headers: { "x-dev-email": as, "content-type": "application/octet-stream", "x-file-name": "r%C3%A9sum%C3%A9.pdf" } });
 const get = (id, kind, as) => fetch(`${BASE}/api/portal/members/${id}/files/${kind}`, { headers: { "x-dev-email": as } });
@@ -451,6 +500,56 @@ await step("the last admin can't be demoted or offboarded", async () => {
   if (admins.length !== 1) return; // only meaningful with a single admin
   const r = await call(`/api/portal/members/${admins[0].id}`, { method: "PATCH", body: { role: "officer" } });
   assert.equal(r.status, 409);
+});
+
+await step("gsa@drexel.edu is a permanent admin: let in on first sign-in, never demoted or offboarded", async () => {
+  const me = await call("/api/portal/me", { as: "gsa@drexel.edu" });
+  assert.equal(me.status, 200, JSON.stringify(me.data));
+  assert.equal(me.data.member.role, "admin");
+  const id = me.data.member.id;
+  for (const body of [{ role: "officer" }, { active: false }]) assert.equal((await call(`/api/portal/members/${id}`, { method: "PATCH", body })).status, 409, JSON.stringify(body));
+  assert.equal((await call(`/api/portal/members/${id}/offboard`, { method: "POST" })).status, 409);
+  assert.equal((await call(`/api/portal/members/${id}`, { method: "PATCH", body: { title: "GSA account" } })).status, 200, "other details can change");
+  // Another admin can still be demoted by the GSA account (the permanent one is always there).
+  const extra = (await call("/api/portal/members", { method: "POST", body: { email: `extra-admin-${run}@drexel.edu`, name: "Extra Admin", role: "admin" } })).data.member.id;
+  assert.equal((await call(`/api/portal/members/${extra}`, { as: "gsa@drexel.edu", method: "PATCH", body: { role: "officer" } })).status, 200);
+});
+
+await step("invite to the team: admins mark who was sent the welcome email, first sign-in is noticed, the checklist ticks itself", async () => {
+  const email = `invitee-${run}@drexel.edu`;
+  const id = (await call("/api/portal/members", { method: "POST", body: { email, name: "Invitee Person", department: "Student Life" } })).data.member.id;
+  const find = async () => (await call("/api/portal/members/invites")).data.people.find((p) => p.id === id);
+  let p = await find();
+  assert.equal(p.invited_at, null);
+  assert.equal(p.first_seen_at, null);
+  const welcomeStep = async () => (await call(`/api/portal/checklists?member_id=${id}`)).data.people[0].items.find((i) => i.auto === "invited");
+  assert.equal((await welcomeStep()).state, "open");
+  // Only admins see or mark invites.
+  const nosy = `nosy-${run}@drexel.edu`;
+  await call("/api/portal/members", { method: "POST", body: { email: nosy, name: "Nosy Officer" } });
+  assert.equal((await call("/api/portal/members/invites", { as: nosy })).status, 403);
+  assert.equal((await call("/api/portal/members/invites", { as: nosy, method: "POST", body: { ids: [id], invited: true } })).status, 403);
+  for (const body of [{ ids: [], invited: true }, { ids: ["x"], invited: true }, { ids: [id] }]) assert.equal((await call("/api/portal/members/invites", { method: "POST", body })).status, 400, JSON.stringify(body));
+  const marked = await call("/api/portal/members/invites", { method: "POST", body: { ids: [id, id], invited: true } });
+  assert.equal(marked.status, 200, JSON.stringify(marked.data));
+  assert.equal(marked.data.changed, 1);
+  p = await find();
+  assert.ok(p.invited_at);
+  const item = await welcomeStep();
+  assert.equal(item.state, "done");
+  assert.equal(item.how, "auto");
+  // Their first sign-in is recorded once and kept.
+  assert.equal((await call("/api/portal/me", { as: email })).status, 200);
+  const first = (await find()).first_seen_at;
+  assert.ok(first);
+  await call("/api/portal/me", { as: email });
+  assert.equal((await find()).first_seen_at, first);
+  // Undo takes the mark back.
+  assert.equal((await call("/api/portal/members/invites", { method: "POST", body: { ids: [id], invited: false } })).status, 200);
+  assert.equal((await find()).invited_at, null);
+  assert.equal((await welcomeStep()).state, "open");
+  const actions = (await call("/api/portal/audit")).data.entries.filter((e) => e.entity === "member" && e.entity_id === id).map((e) => e.action);
+  assert.ok(actions.includes("invite") && actions.includes("uninvite"), actions.join());
 });
 
 await step("audit log records the changes", async () => {

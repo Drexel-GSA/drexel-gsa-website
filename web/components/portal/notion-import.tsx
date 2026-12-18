@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api, shrinkPhoto, upload } from "./api";
+import { Icon } from "./icons";
 import { LABELS } from "./profile-fields";
 import { Button, Notice, Sheet, useLoad } from "./ui";
 
@@ -107,7 +108,8 @@ export function NotionImport({ onChange, onClose }: { onChange: () => void; onCl
             )}
             <div className="sticky bottom-0 -mx-5 mt-4 -mb-5 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white px-5 py-4 sm:-mx-8 sm:-mb-8 sm:px-8">
               {chosen.length > 0 && <Button disabled={running} onClick={() => void run()}>{running ? `Importing, ${chosen.length} to go` : `Import ${chosen.length} ${chosen.length === 1 ? "person" : "people"}`}</Button>}
-              <Button variant={chosen.length ? "quiet" : "primary"} onClick={onClose} disabled={running}>{finished ? "See the team" : "Close"}</Button>
+              {finished > 0 && !running && <a href="#invite" onClick={onClose} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-drexel-navy px-5 text-[0.95rem] font-semibold text-white hover:bg-drexel-blue">Invite them to the portal<Icon name="arrow" className="size-4" /></a>}
+              <Button variant={chosen.length || finished ? "quiet" : "primary"} onClick={onClose} disabled={running}>{finished ? "See the team" : "Close"}</Button>
             </div>
           </>
         )}

@@ -9,6 +9,7 @@ import { Calendar } from "./calendar";
 import { CalendarControl } from "./calendar-control";
 import { Departments } from "./departments";
 import { Home } from "./home";
+import { Invite } from "./invite";
 import type { Section } from "./home-data";
 import { Icon, type IconName } from "./icons";
 import { Avatar } from "./look";
@@ -34,7 +35,7 @@ const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "manage", label: "Manage", admin: true },
 ];
 /** Requests and reports are left out of the menu for now but still work. Old addresses keep working too. */
-const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "office", "checklists", "advisors", "send", "requests", "reports", "calendar-control"]);
+const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "office", "checklists", "advisors", "send", "invite", "requests", "reports", "calendar-control"]);
 const OLD: Record<string, Section> = { overview: "home", deadlines: "calendar", people: "team", audit: "manage" };
 const PREVIEW_DEPARTMENT = "Student Life";
 
@@ -103,7 +104,7 @@ export function PortalApp() {
   const view: Me = preview ? { ...me, role: "officer", department: PREVIEW_DEPARTMENT, title: "Chair" } : me;
   const admin = view.role === "admin";
   const menu = MENU.filter((m) => !m.admin || admin);
-  const current = ["manage", "office", "checklists", "advisors", "send", "calendar-control"].includes(tab) && !admin ? "home" : tab;
+  const current = ["manage", "office", "checklists", "advisors", "send", "invite", "calendar-control"].includes(tab) && !admin ? "home" : tab;
   const go = (id: Section) => {
     setTab(id);
     if (id !== tab) history.pushState(null, "", `#${id}`); // a new history entry, so Back returns to the section before
@@ -114,7 +115,7 @@ export function PortalApp() {
     go("calendar");
     setTimeout(() => window.dispatchEvent(new Event("portal:add-date")), 60);
   };
-  const title = MENU.find((m) => m.id === current)?.label ?? ({ office: "Office access", checklists: "Joining and leaving", advisors: "Advisors", send: "Send to an advisor", requests: "Requests", "calendar-control": "Calendar control" }[current as string] ?? "Monthly reports");
+  const title = MENU.find((m) => m.id === current)?.label ?? ({ office: "Office access", checklists: "Joining and leaving", advisors: "Advisors", send: "Send to an advisor", invite: "Invite to the team", requests: "Requests", "calendar-control": "Calendar control" }[current as string] ?? "Monthly reports");
   const items = (list: typeof menu, cls: (on: boolean) => string) =>
     list.map((m) => (
       <a
@@ -150,6 +151,7 @@ export function PortalApp() {
 
   return (
     <div data-portal className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+      <Reconnecting />
       <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto bg-drexel-navy-dark p-4 text-white lg:flex">
         <p className="flex items-center gap-3 px-2 py-2 text-lg leading-tight font-semibold">
           <Image src="/gsa-seal.png" alt="" width={44} height={44} unoptimized priority />
@@ -192,6 +194,7 @@ export function PortalApp() {
             {current === "checklists" && admin && <Checklists me={view} />}
             {current === "advisors" && admin && <Advisors />}
             {current === "send" && admin && <SendToAdvisor me={view} />}
+            {current === "invite" && admin && <Invite me={view} />}
             {current === "calendar-control" && admin && <CalendarControl />}
           </div>
         )}
@@ -218,6 +221,7 @@ export function PortalApp() {
 function Manage({ go }: { go: (s: Section) => void }) {
   const items: { id: Section; title: string; text: string }[] = [
     { id: "team", title: "Members and access", text: "Add people, set permissions, and end access when someone leaves." },
+    { id: "invite", title: "Invite to the team", text: "A welcome email with the portal link, ready to copy and send from the GSA account. Shows who hasn't been invited or signed in yet." },
     { id: "checklists", title: "Joining and leaving", text: "Checklists for new and departing members: access, handover, training and the website." },
     { id: "send", title: "Send to an advisor", text: "An Excel roster with the people who need something at the top, and an email to the advisor who can arrange it." },
     { id: "advisors", title: "Advisors", text: "Who advises the GSA, how to reach them, and what each one can arrange." },
@@ -240,5 +244,20 @@ function Manage({ go }: { go: (s: Section) => void }) {
       </Panel>
       <Audit />
     </div>
+  );
+}
+
+/** A quiet note while the portal is briefly out of reach; requests carry on by themselves when it's back. */
+function Reconnecting() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const seen = (e: Event) => setOn((e as CustomEvent<{ reconnecting: boolean }>).detail.reconnecting);
+    window.addEventListener("portal:connection", seen);
+    return () => window.removeEventListener("portal:connection", seen);
+  }, []);
+  return (
+    <p role="status" aria-live="polite" className={`pointer-events-none fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-full bg-drexel-navy-dark px-5 py-2.5 font-semibold text-white shadow-lg transition-opacity ${on ? "opacity-100" : "opacity-0"}`}>
+      {on ? "Reconnecting to the portal…" : ""}
+    </p>
   );
 }

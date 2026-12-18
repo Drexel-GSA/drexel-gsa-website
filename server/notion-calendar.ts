@@ -4,10 +4,14 @@
  * and NOTION_CALENDAR_SOURCE (the database's data source id).
  *
  * Portal changes go to Notion as they happen. Notion changes come back when the calendar is opened (at most every
- * couple of minutes) or when an admin syncs. If a date changed on both sides since the last sync, the newest change wins.
+ * couple of minutes) or when an admin syncs. If a date changed on both sides since the last sync, each side's changed
+ * details are kept, and where both changed the same detail, Notion's wins.
+ *
+ * Tasks: "Assigned to" holds names, separated by commas, matched to board members by name or email. "For event" links
+ * a task to its event's page.
  */
-import { CATEGORIES, KINDS, STAGES, type Entry } from "../web/components/portal/calendar-rules.ts";
-import { readEntry } from "./calendar.ts";
+import { CATEGORIES, KINDS, STAGES, TASK_STATUSES, type Entry } from "../web/components/portal/calendar-rules.ts";
+import { assigneesFor, readEntry, setAssignees, settleDone } from "./calendar.ts";
 import { audit } from "./guard.ts";
 import { HttpError } from "./http.ts";
 import type { D1Database, Env } from "./types.ts";
@@ -26,6 +30,7 @@ type Prop =
   | { type: "number"; number: number | null }
   | { type: "checkbox"; checkbox: boolean }
   | { type: "date"; date: { start: string; end: string | null; time_zone?: string | null } | null }
+  | { type: "relation"; relation: { id: string }[] }
   | { type: string };
 export type CalendarPage = { id: string; last_edited_time: string; in_trash?: boolean; archived?: boolean; properties: Record<string, Prop> };
 export type Row = Entry & { updated_at: string | null; notion_page_id: string | null; notion_hash: string | null; notion_synced_at: string | null };
@@ -63,7 +68,10 @@ const rich = (s: string | null) => ({ rich_text: s ? [{ type: "text", text: { co
 /** When a date ends late with no end time, Notion still needs a time; 23:59 stands for "no end time". */
 const LATE = "23:59";
 
-export function toProps(e: Entry) {
+/** What a task carries besides its own fields: its people's names and its event's Notion page. */
+export type Extras = { assigned: string | null; eventPage: string | null };
+
+export function toProps(e: Entry, extras: Extras = { assigned: null, eventPage: null }) {
   let date: { start: string; end: string | null; time_zone?: string } = { start: e.due_on, end: e.end_on };
   if (e.start_time) {
     const end = e.end_time ? `${e.end_on ?? e.due_on}T${e.end_time}:00` : e.end_on ? `${e.end_on}T${LATE}:00` : null;
@@ -74,12 +82,15 @@ export function toProps(e: Entry) {
     When: { date },
     Kind: { select: { name: label(KINDS, e.kind)! } },
     Stage: { select: e.stage ? { name: label(STAGES, e.stage)! } : null },
+    Status: { select: e.status ? { name: label(TASK_STATUSES, e.status)! } : null },
+    "Assigned to": rich(e.kind === "task" ? extras.assigned : null),
+    "For event": { relation: e.kind === "task" && extras.eventPage ? [{ id: extras.eventPage }] : [] },
     Department: { select: { name: e.department ?? WHOLE } },
     Category: { select: { name: label(CATS, e.category)! } },
     Location: rich(e.location),
     Owner: { email: e.owner_email },
     Notes: rich(e.notes),
-    Done: { checkbox: Boolean(e.done_at) || e.stage === "done" },
+    Done: { checkbox: Boolean(e.done_at) || e.stage === "done" || e.status === "done" },
     "Portal ID": { number: e.id },
   };
 }
@@ -109,13 +120,18 @@ export function fromPage(page: CalendarPage): Parsed {
   const start = when ? local(when.start, when.time_zone) : null;
   const end = when?.end ? local(when.end, when.time_zone) : null;
   const stage = keyOf(STAGES, text(p.Stage));
-  const kind = keyOf(KINDS, text(p.Kind)) ?? (stage ? "event" : "deadline");
+  const status = keyOf(TASK_STATUSES, text(p.Status));
+  const kind = keyOf(KINDS, text(p.Kind)) ?? (stage ? "event" : status ? "task" : "deadline");
+  const relation = (p["For event"] as { relation?: { id: string }[] } | undefined)?.relation ?? [];
   const department = text(p.Department);
   const body = {
     title: (text(p.Name) ?? "").slice(0, 200),
     kind,
     category: keyOf(CATS, text(p.Category)) ?? (kind === "event" ? "events" : "other"),
     stage,
+    status,
+    assigned: kind === "task" ? (text(p["Assigned to"])?.slice(0, 1000) ?? null) : null,
+    event_page: kind === "task" && relation[0] ? relation[0].id.replace(/-/g, "") : null,
     department: !department || department.toLowerCase() === WHOLE.toLowerCase() ? null : department,
     due_on: start?.day ?? null,
     end_on: end && end.day !== start?.day ? end.day : null,
@@ -125,10 +141,55 @@ export function fromPage(page: CalendarPage): Parsed {
     owner_email: text(p.Owner),
     notes: text(p.Notes)?.slice(0, 2000) ?? null,
   };
-  const done = (p.Done as { checkbox?: boolean })?.checkbox === true || stage === "done";
+  const done = (p.Done as { checkbox?: boolean })?.checkbox === true || stage === "done" || status === "done";
   const n = (p["Portal ID"] as { number?: number | null })?.number;
   return { body, done, portalId: typeof n === "number" && Number.isInteger(n) && n > 0 ? n : null, hash: JSON.stringify([body, done]) };
 }
+
+// ---- tasks: people and events ----
+
+/** The names and event page a task sends to Notion. */
+export async function extrasFor(db: D1Database, row: Pick<Entry, "id" | "kind" | "event_id">): Promise<Extras> {
+  if (row.kind !== "task") return { assigned: null, eventPage: null };
+  const [people, event] = await Promise.all([
+    assigneesFor(db, row.id),
+    row.event_id ? db.prepare("SELECT notion_page_id FROM deadlines WHERE id = ?1").bind(row.event_id).first<{ notion_page_id: string | null }>() : null,
+  ]);
+  const names = (people.get(row.id) ?? []).map((p) => p.name);
+  return { assigned: names.length ? names.join(", ") : null, eventPage: event?.notion_page_id ?? null };
+}
+
+/** Board members named in "Assigned to": a full name, an email, or a first name only one person has. */
+export async function matchPeople(db: D1Database, assigned: string | null): Promise<{ ids: number[]; unknown: string[] }> {
+  const names = (assigned ?? "").split(/[,;\n]+/).map((n) => n.trim()).filter(Boolean);
+  if (!names.length) return { ids: [], unknown: [] };
+  const members = (await db.prepare("SELECT id, name, email FROM members WHERE active = 1").all<{ id: number; name: string; email: string }>()).results;
+  const low = (x: string) => x.trim().toLowerCase();
+  const ids: number[] = [];
+  const unknown: string[] = [];
+  for (const n of names) {
+    const exact = members.filter((m) => low(m.name) === low(n) || low(m.email) === low(n));
+    const first = members.filter((m) => low(m.name.split(/\s+/)[0] ?? "") === low(n));
+    const hit = exact.length === 1 ? exact[0] : !exact.length && first.length === 1 ? first[0] : null;
+    if (hit) ids.push(hit.id);
+    else unknown.push(n);
+  }
+  return { ids: [...new Set(ids)], unknown };
+}
+
+/** The portal event a "For event" page is, if it is one. */
+async function eventFor(db: D1Database, page: string | null): Promise<number | null> {
+  if (!page) return null;
+  const row = await db.prepare("SELECT id FROM deadlines WHERE kind = 'event' AND replace(notion_page_id, '-', '') = ?1").bind(page.replace(/-/g, "")).first<{ id: number }>();
+  return row?.id ?? null;
+}
+
+/** Turns Notion's "For event" page into a portal event id in a body, where it's there. */
+async function resolveEvent(db: D1Database, body: Record<string, unknown>) {
+  if ("event_page" in body) body.event_id = await eventFor(db, body.event_page as string | null);
+}
+
+const unknownNote = (title: string, unknown: string[]) => `"${title}": ${unknown.map((n) => `"${n}"`).join(", ")} ${unknown.length === 1 ? "isn't" : "aren't"} on the board, so ${unknown.length === 1 ? "was" : "were"} left off the task.`;
 
 // ---- pushing one portal change ----
 
@@ -149,11 +210,17 @@ export async function pushEntry(env: Env, db: D1Database, id: number, touched: s
       if (parsed.hash !== row.notion_hash) row = (await applyNotion(db, row, parsed, new Set(touched))) ?? row;
     }
   }
-  const properties = toProps(row);
+  const properties = toProps(row, await extrasFor(db, row));
+  const isNew = !row.notion_page_id;
   const page = row.notion_page_id
     ? await call<CalendarPage>(env, "PATCH", `pages/${row.notion_page_id}`, { properties }, fetcher)
     : await call<CalendarPage>(env, "POST", "pages", { parent: { type: "data_source_id", data_source_id: calendarSetup(env)!.source }, properties }, fetcher);
   await db.prepare("UPDATE deadlines SET notion_page_id = ?1, notion_hash = ?2, notion_synced_at = ?3 WHERE id = ?4").bind(page.id, fromPage(page).hash, now(), id).run();
+  // A new event page: its tasks can now link to it.
+  if (isNew && row.kind === "event") {
+    const tasks = (await db.prepare("SELECT id FROM deadlines WHERE event_id = ?1 AND notion_page_id IS NOT NULL LIMIT 20").bind(id).all<{ id: number }>()).results;
+    for (const t of tasks) await pushEntry(env, db, t.id, [], fetcher);
+  }
 }
 
 /** The details Notion changed since it last matched the portal (all of them if it never did). */
@@ -170,23 +237,38 @@ export function changedInNotion(previousHash: string | null, parsed: Parsed): { 
 }
 
 /** Brings Notion's changed details into the portal, except any in `skip`. Returns the updated row. */
-async function applyNotion(db: D1Database, row: Row, parsed: Parsed, skip: Set<string>): Promise<Row | null> {
+async function applyNotion(db: D1Database, row: Row, parsed: Parsed, skip: Set<string>, problems: string[] = []): Promise<Row | null> {
   const changed = changedInNotion(row.notion_hash, parsed);
+  if (skip.has("assignees")) skip.add("assigned");
+  if (skip.has("event_id")) skip.add("event_page");
   for (const k of skip) delete changed.body[k];
-  if (skip.has("done") || skip.has("stage")) changed.done = null;
+  if (skip.has("done") || skip.has("stage") || skip.has("status")) changed.done = null;
+  // Nothing really changed (for example, Notion gained an empty column): just remember how the page looks now.
+  if (!Object.keys(changed.body).length && changed.done === null) {
+    await db.prepare("UPDATE deadlines SET notion_hash = ?1 WHERE id = ?2").bind(parsed.hash, row.id).run();
+    return { ...row, notion_hash: parsed.hash };
+  }
+  await resolveEvent(db, changed.body);
   const v = readEntry(changed.body, row);
-  let done = changed.done;
-  if (done === null && "stage" in changed.body && v.kind === "event") done = v.stage === "done" ? true : row.stage === "done" ? false : null;
-  if (done !== null && v.kind === "event") v.stage = done ? "done" : v.stage === "done" ? "approved" : v.stage;
+  const done = settleDone(v, row, { done: changed.done, stage: "stage" in changed.body, status: "status" in changed.body });
+  let people: number[] | null = null;
+  if (v.kind === "task" && "assigned" in changed.body) {
+    const m = await matchPeople(db, changed.body.assigned as string | null);
+    people = m.ids;
+    if (m.unknown.length) problems.push(unknownNote(v.title, m.unknown));
+  } else if (v.kind !== "task" && row.kind === "task") people = [];
   const t = now();
   const updated = await db
     .prepare(
-      `UPDATE deadlines SET ${COLS.map((c, i) => `${c} = ?${i + 1}`).join(", ")}, updated_by = ?13, updated_at = ?14, notion_synced_at = ?14, notion_hash = ?15, ` +
-        "done_at = CASE WHEN ?16 IS NULL THEN done_at WHEN ?16 = 1 THEN COALESCE(done_at, ?14) ELSE NULL END, done_by = CASE WHEN ?16 IS NULL THEN done_by WHEN ?16 = 1 THEN COALESCE(done_by, ?13) ELSE NULL END WHERE id = ?17 RETURNING *",
+      `UPDATE deadlines SET ${COLS.map((c, i) => `${c} = ?${i + 1}`).join(", ")}, updated_by = ?${N + 1}, updated_at = ?${N + 2}, notion_synced_at = ?${N + 2}, notion_hash = ?${N + 3}, ` +
+        `done_at = CASE WHEN ?${N + 4} IS NULL THEN done_at WHEN ?${N + 4} = 1 THEN COALESCE(done_at, ?${N + 2}) ELSE NULL END, done_by = CASE WHEN ?${N + 4} IS NULL THEN done_by WHEN ?${N + 4} = 1 THEN COALESCE(done_by, ?${N + 1}) ELSE NULL END WHERE id = ?${N + 5} RETURNING *`,
     )
     .bind(...COLS.map((c) => v[c]), ACTOR, t, parsed.hash, done === null ? null : done ? 1 : 0, row.id)
     .first<Row>();
-  await audit(db, ACTOR, "update", "deadline", row.id, { title: v.title, from: "notion", fields: Object.keys(changed.body).concat(changed.done === null ? [] : ["done"]) }).run();
+  if (people) await db.batch(setAssignees(db, row.id, people));
+  if (row.kind === "event" && v.kind !== "event") await db.prepare("UPDATE deadlines SET event_id = NULL WHERE event_id = ?1").bind(row.id).run();
+  const fields = Object.keys(changed.body).filter((k) => k !== "event_page" && k !== "assigned").concat(people ? ["assignees"] : [], changed.done === null ? [] : ["done"]);
+  await audit(db, ACTOR, "update", "deadline", row.id, { title: v.title, from: "notion", fields }).run();
   return updated;
 }
 
@@ -232,7 +314,18 @@ async function listPages(env: Env, fetcher: typeof fetch) {
   return pages.filter((p) => !p.in_trash && !p.archived);
 }
 
-const COLS = ["title", "kind", "category", "due_on", "end_on", "start_time", "end_time", "location", "stage", "department", "owner_email", "notes"] as const;
+const COLS = ["title", "kind", "category", "due_on", "end_on", "start_time", "end_time", "location", "stage", "status", "event_id", "department", "owner_email", "notes"] as const;
+const N = COLS.length;
+
+const sameTitle = (a: unknown, b: unknown) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+
+/** Whether this database deleted the date with this id. Only then may its Notion page be trashed. */
+const deletedHere = async (db: D1Database, id: number) =>
+  Boolean(await db.prepare("SELECT 1 FROM audit_log WHERE entity = 'deadline' AND entity_id = ?1 AND action = 'delete' LIMIT 1").bind(id).first());
+
+/** A task whose event is in Notion, but whose page doesn't link to it yet (it was saved before the event reached Notion). */
+const missingLink = (row: Row, parsed: Parsed, byId: Map<number, Row>) =>
+  row.kind === "task" && row.event_id !== null && !parsed.body.event_page && Boolean(byId.get(row.event_id)?.notion_page_id);
 
 export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fetch = fetch): Promise<SyncResult> {
   const out: SyncResult = { from_notion: 0, to_notion: 0, added: 0, deleted: 0, conflicts: 0, problems: [], at: now() };
@@ -249,22 +342,33 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
     let row = byPage.get(page.id.replace(/-/g, ""));
     if (!row && parsed.portalId) {
       const linked = byId.get(parsed.portalId);
-      if (linked && !linked.notion_page_id) row = linked;
-      else if (!linked) {
+      // Its page id wasn't saved last time: link it again, but only if it is the same date (another database's
+      // Portal IDs can point at unrelated dates here).
+      if (linked && !linked.notion_page_id && sameTitle(linked.title, parsed.body.title)) row = linked;
+      else if (!linked && (await deletedHere(db, parsed.portalId))) {
         // Deleted in the portal while Notion was out of reach.
         if (budget-- > 0) await trashPage(env, page.id, fetcher);
         out.deleted++;
         continue;
       }
+      // Otherwise it's new to this database (say, a new database linked to an existing calendar): it's added below.
     }
     if (!row) {
       // Added in Notion.
       try {
-        const v = readEntry(parsed.body, null);
+        const body = { ...parsed.body };
+        await resolveEvent(db, body);
+        const v = readEntry(body, null);
+        settleDone(v, null, { done: parsed.done || null, stage: false, status: false });
         const created = await db
-          .prepare(`INSERT INTO deadlines (${COLS.join(", ")}, created_by, updated_by, updated_at, notion_page_id, done_at, done_by) VALUES (${COLS.map((_, i) => `?${i + 1}`).join(", ")}, ?13, ?13, ?14, ?15, ?16, ?17) RETURNING *`)
+          .prepare(`INSERT INTO deadlines (${COLS.join(", ")}, created_by, updated_by, updated_at, notion_page_id, done_at, done_by) VALUES (${COLS.map((_, i) => `?${i + 1}`).join(", ")}, ?${N + 1}, ?${N + 1}, ?${N + 2}, ?${N + 3}, ?${N + 4}, ?${N + 5}) RETURNING *`)
           .bind(...COLS.map((c) => v[c]), ACTOR, now(), page.id, parsed.done ? now() : null, parsed.done ? ACTOR : null)
           .first<Row>();
+        if (v.kind === "task") {
+          const m = await matchPeople(db, parsed.body.assigned as string | null);
+          if (m.ids.length) await db.batch(setAssignees(db, created!.id, m.ids));
+          if (m.unknown.length) out.problems.push(unknownNote(v.title, m.unknown));
+        }
         await audit(db, ACTOR, "create", "deadline", created!.id, { title: v.title, from: "notion" }).run();
         if (budget-- > 0) await pushEntry(env, db, created!.id, [], fetcher); // writes the Portal ID back
         out.added++;
@@ -274,14 +378,19 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
       continue;
     }
     seen.add(row.id);
-    const notionChanged = parsed.hash !== row.notion_hash;
+    const diff = parsed.hash === row.notion_hash ? null : changedInNotion(row.notion_hash, parsed);
+    const notionChanged = Boolean(diff && (Object.keys(diff.body).length || diff.done !== null));
+    if (diff && !notionChanged) {
+      // Only how the page is read changed (say, the portal now reads a new column that's still empty): remember it, quietly.
+      await db.prepare("UPDATE deadlines SET notion_hash = ?1 WHERE id = ?2").bind(parsed.hash, row.id).run();
+    }
     const portalChanged = !row.notion_synced_at || (row.updated_at ?? "") > row.notion_synced_at;
     if (notionChanged) {
       if (portalChanged) out.conflicts++;
       try {
         // Notion's changed details come in. If the portal also changed since the last sync, its other details stay,
         // and the merged date goes back to Notion.
-        const merged = await applyNotion(db, row, parsed, new Set());
+        const merged = await applyNotion(db, row, parsed, new Set(), out.problems);
         out.from_notion++;
         if (portalChanged && merged && budget-- > 0) {
           await db.prepare("UPDATE deadlines SET notion_synced_at = NULL WHERE id = ?1").bind(row.id).run();
@@ -291,7 +400,7 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
       } catch (e) {
         out.problems.push(`"${name(parsed)}" wasn't updated from Notion: ${(e as Error).message}`);
       }
-    } else if (portalChanged && budget-- > 0) {
+    } else if ((portalChanged || missingLink(row, parsed, byId)) && budget-- > 0) {
       await pushEntry(env, db, row.id, [], fetcher);
       out.to_notion++;
     }
@@ -316,7 +425,11 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
     budget--;
     const page = await call<CalendarPage>(env, "GET", `pages/${row.notion_page_id}`, null, fetcher).catch((e: unknown) => (e instanceof HttpError && e.status === 404 ? null : Promise.reject(e)));
     if (page && (page.in_trash || page.archived)) {
-      await db.batch([db.prepare("DELETE FROM deadlines WHERE id = ?1").bind(row.id), audit(db, ACTOR, "delete", "deadline", row.id, { title: row.title, due_on: row.due_on, from: "notion" })]);
+      await db.batch([
+        db.prepare("DELETE FROM task_assignees WHERE entry_id = ?1").bind(row.id),
+        db.prepare("UPDATE deadlines SET event_id = NULL WHERE event_id = ?1").bind(row.id),
+        db.prepare("DELETE FROM deadlines WHERE id = ?1").bind(row.id),
+        audit(db, ACTOR, "delete", "deadline", row.id, { title: row.title, due_on: row.due_on, from: "notion" })]);
       out.deleted++;
     } else if (!page) {
       // Gone for good in Notion: unlink, and it goes back on the next sync.

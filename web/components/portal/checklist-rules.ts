@@ -18,11 +18,13 @@ export type Facts = {
   office: { active: boolean; toTakeBack: boolean };
   /** Systems with access still recorded as open in the Access register. */
   systems: string[];
+  /** Marked as sent the welcome email (Manage → Invite to the team). */
+  invited?: boolean;
 };
 export type Mark = { step_id: number; state: "done" | "skipped"; marked_at: string; marked_by: string };
 export type Item = Step & { state: "done" | "skipped" | "open"; how: "auto" | "marked" | null; marked_by: string | null; marked_at: string | null };
 
-export const AUTO_LABEL: Record<string, string> = { profile: "Profile complete", training: "Required training", office: "Office access" };
+export const AUTO_LABEL: Record<string, string> = { profile: "Profile complete", training: "Required training", office: "Office access", invited: "Welcome email sent" };
 export const autoLabel = (auto: string) => AUTO_LABEL[auto] ?? (auto.startsWith("system:") ? `Access register: ${auto.slice(7)}` : auto);
 
 /** Does this step apply to someone in this department? Blank means everyone. */
@@ -34,6 +36,7 @@ export function autoDone(auto: string | null, kind: ChecklistKind, f: Facts): bo
   if (!auto) return false;
   if (auto === "profile") return f.profileDone;
   if (auto === "training") return f.trainingDone;
+  if (auto === "invited") return kind === "joining" && Boolean(f.invited);
   if (auto === "office") return kind === "joining" ? f.office.active : !f.office.toTakeBack;
   if (auto.startsWith("system:")) {
     const has = f.systems.some((s) => s.toLowerCase() === auto.slice(7).toLowerCase());

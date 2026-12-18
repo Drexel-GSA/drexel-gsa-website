@@ -7,6 +7,9 @@ import { iconFor, SocialGlyph, type IconKind } from "./social-icons";
 
 type Link_ = { _key?: string | null; label?: string | null; url?: string | null };
 
+/** Where the board portal lives. Same site by default; set NEXT_PUBLIC_PORTAL_URL when the portal is hosted elsewhere. */
+const PORTAL_URL = process.env.NEXT_PUBLIC_PORTAL_URL?.trim() || "/portal/";
+
 const linkClass = "inline-flex min-h-11 items-center underline decoration-white/40 underline-offset-4 hover:text-drexel-gold hover:decoration-drexel-gold";
 
 function Icon({ kind }: { kind: IconKind }) {
@@ -59,6 +62,8 @@ export function SiteFooter({
             ))}
             <li><Link className={linkClass} href="/campus-map/">Campus map</Link></li>
             <li><Link className={linkClass} href="/contact/">Contact</Link></li>
+            {/* A full page load: the portal sits behind its own sign-in. */}
+            <li><a className={linkClass} href={PORTAL_URL}>Board portal</a></li>
           </ul>
         </nav>
         <section aria-labelledby="footer-connect">

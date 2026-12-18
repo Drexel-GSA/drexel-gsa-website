@@ -1,10 +1,10 @@
 import { audit } from "../../../../server/guard.ts";
-import { levelOf, readEntry } from "../../../../server/calendar.ts";
+import { assigneesFor, checkAssignees, checkEvent, levelOf, readAssignees, readEntry, setAssignees, settleDone } from "../../../../server/calendar.ts";
 import { HttpError, idParam, json, portal, readJson } from "../../../../server/http.ts";
-import type { D1Database, Member } from "../../../../server/types.ts";
+import type { D1Database } from "../../../../server/types.ts";
 import { bool } from "../../../../server/validate.ts";
 import { later, pushEntry, trashPage } from "../../../../server/notion-calendar.ts";
-import { canChange, type Entry } from "../../../../web/components/portal/calendar-rules.ts";
+import { ASSIGNEE_FIELDS, canChange, type Entry } from "../../../../web/components/portal/calendar-rules.ts";
 
 async function load(db: D1Database, id: number) {
   const row = await db.prepare("SELECT * FROM deadlines WHERE id = ?1").bind(id).first<Entry>();
@@ -12,25 +12,30 @@ async function load(db: D1Database, id: number) {
   return row;
 }
 
-async function mayChange(db: D1Database, member: Member, ...departments: (string | null)[]) {
-  const level = await levelOf(db, member);
-  if (!departments.every((d) => canChange(level, member.department, d))) {
-    throw new HttpError(403, level === "view" ? "You can see the calendar but not change it." : "You can change your own department's dates. Ask an admin about this one.");
-  }
-}
+const NO_RIGHTS = { view: "You can see the calendar but not change it.", own: "You can change your own department's dates. Ask an admin about this one." };
 
-/** PATCH /api/portal/deadlines/:id : change any of its fields, or { done }. Moving it to another department needs rights to both. */
+/**
+ * PATCH /api/portal/deadlines/:id : change any of its fields, or { done }. Moving it to another department needs rights to both.
+ * Someone a task is assigned to may change its status (or mark it done) even if their calendar level doesn't cover it.
+ */
 export const onRequestPatch = portal(async (ctx) => {
   const { env, request, data } = ctx;
   const id = idParam(ctx);
   const current = await load(env.DB, id);
   const body = await readJson(request);
   const next = readEntry(body, current);
-  await mayChange(env.DB, data.member, current.department, next.department);
-  let done = bool(body, "done");
-  // Done and the "Done" stage go together for events.
-  if (done === null && "stage" in body && next.kind === "event") done = next.stage === "done" ? true : current.stage === "done" ? false : null;
-  if (done !== null && next.kind === "event") next.stage = done ? "done" : next.stage === "done" ? "approved" : next.stage;
+  const assignees = next.kind === "task" ? readAssignees(body) : current.kind === "task" ? [] : undefined;
+  const level = await levelOf(env.DB, data.member);
+  const full = canChange(level, data.member.department, current.department) && canChange(level, data.member.department, next.department);
+  if (!full) {
+    const mine = current.kind === "task" && ((await assigneesFor(env.DB, id)).get(id) ?? []).some((p) => p.id === data.member.id);
+    const keys = Object.keys(body);
+    const onlyStatus = keys.length > 0 && keys.every((k) => (ASSIGNEE_FIELDS as readonly string[]).includes(k));
+    if (!(mine && onlyStatus)) throw new HttpError(403, mine ? "You can change this task's status. Ask someone who manages the calendar to change the rest." : NO_RIGHTS[level === "view" ? "view" : "own"]);
+  }
+  if (next.event_id === id) throw new HttpError(400, "A task can't belong to itself.");
+  await Promise.all([assignees ? checkAssignees(env.DB, assignees) : null, "event_id" in body ? checkEvent(env.DB, next.event_id) : null]);
+  const done = settleDone(next, current, { done: bool(body, "done"), stage: "stage" in body, status: "status" in body });
   const cols = Object.keys(next) as (keyof typeof next)[];
   const n = cols.length;
   const [updated] = await env.DB.batch([
@@ -40,19 +45,27 @@ export const onRequestPatch = portal(async (ctx) => {
         `done_by = CASE WHEN ?${n + 2} IS NULL THEN done_by WHEN ?${n + 2} = 1 THEN COALESCE(done_by, ?${n + 1}) ELSE NULL END ` +
         `WHERE id = ?${n + 3} RETURNING *`,
     ).bind(...cols.map((c) => next[c]), data.member.email, done === null ? null : done ? 1 : 0, id),
-    audit(env.DB, data.member.email, done === true ? "complete" : done === false ? "reopen" : "update", "deadline", id, next),
+    audit(env.DB, data.member.email, done === true ? "complete" : done === false ? "reopen" : "update", "deadline", id, { ...next, ...(assignees ? { assignees } : {}) }),
+    ...(assignees ? setAssignees(env.DB, id, assignees) : []),
+    // An entry that stops being an event lets go of its tasks.
+    ...(current.kind === "event" && next.kind !== "event" ? [env.DB.prepare("UPDATE deadlines SET event_id = NULL WHERE event_id = ?1").bind(id)] : []),
   ]);
   await later(ctx, env.DB, () => pushEntry(env, env.DB, id, Object.keys(body)));
-  return json({ deadline: { ...(updated.results[0] as Entry), can: true } });
+  const row = updated.results[0] as Entry;
+  const people = row.kind === "task" ? ((await assigneesFor(env.DB, id)).get(id) ?? []) : undefined;
+  return json({ deadline: { ...row, ...(people ? { assignees: people } : {}), can: full, can_status: true } });
 });
 
-/** DELETE /api/portal/deadlines/:id : anyone whose calendar level covers its department. */
+/** DELETE /api/portal/deadlines/:id : anyone whose calendar level covers its department. An event's tasks stay, unlinked. */
 export const onRequestDelete = portal(async (ctx) => {
   const { env, data } = ctx;
   const id = idParam(ctx);
   const current = await load(env.DB, id);
-  await mayChange(env.DB, data.member, current.department);
+  const level = await levelOf(env.DB, data.member);
+  if (!canChange(level, data.member.department, current.department)) throw new HttpError(403, NO_RIGHTS[level === "view" ? "view" : "own"]);
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM task_assignees WHERE entry_id = ?1").bind(id),
+    env.DB.prepare("UPDATE deadlines SET event_id = NULL WHERE event_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM deadlines WHERE id = ?1").bind(id),
     audit(env.DB, data.member.email, "delete", "deadline", id, { title: current.title, due_on: current.due_on }),
   ]);

@@ -12,6 +12,7 @@
  * x-dev-email header) is used as the signed-in email. This path is unreachable on a public hostname.
  */
 import { sessionEmail } from "./session.ts";
+import { isPermanentAdmin, PERMANENT_ADMIN } from "./members.ts";
 import type { D1Database, Env, Identity, Member } from "./types.ts";
 
 type Jwk = JsonWebKey & { kid?: string };
@@ -122,11 +123,13 @@ export async function identify(request: Request, env: Env, fetcher?: Fetcher): P
   return null;
 }
 
+/** Who may sign in as an admin before they are on the roster: the GSA's permanent account, plus BOOTSTRAP_ADMINS. */
 export function bootstrapAdmins(env: Env): string[] {
-  return (env.BOOTSTRAP_ADMINS ?? "")
+  const listed = (env.BOOTSTRAP_ADMINS ?? "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter((s) => s.includes("@"));
+  return [...new Set([PERMANENT_ADMIN, ...listed])];
 }
 
 /**
@@ -135,9 +138,22 @@ export function bootstrapAdmins(env: Env): string[] {
  */
 export async function resolveMember(db: D1Database, env: Env, email: string): Promise<Member | null> {
   const row = await db.prepare("SELECT * FROM members WHERE email = ?1").bind(email).first<Member>();
-  if (row) return row.active ? row : null;
+  if (row && isPermanentAdmin(email) && !(row.active && row.role === "admin")) {
+    // The GSA account always stays an active admin, even if its row was changed in the database directly.
+    const [fixed] = await db.batch([
+      db.prepare("UPDATE members SET role = 'admin', active = 1, offboarded_at = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1 RETURNING *").bind(row.id),
+      db.prepare("INSERT INTO audit_log (actor_email, action, entity, entity_id, detail) VALUES (?1, 'restore_permanent_admin', 'member', ?2, ?3)").bind(email, row.id, JSON.stringify({ was: { role: row.role, active: Boolean(row.active) } })),
+    ]);
+    return (fixed.results[0] as Member | undefined) ?? null;
+  }
+  if (row) {
+    if (!row.active) return null;
+    // Their first sign-in, kept so the invite page can show who hasn't come in yet. Written once.
+    if (!row.first_seen_at) await db.prepare("UPDATE members SET first_seen_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1 AND first_seen_at IS NULL").bind(row.id).run();
+    return row;
+  }
   if (!bootstrapAdmins(env).includes(email)) return null;
-  const name = email.split("@")[0];
+  const name = isPermanentAdmin(email) ? "GSA" : email.split("@")[0];
   const [created] = await db.batch([
     db.prepare("INSERT INTO members (email, name, role) VALUES (?1, ?2, 'admin') RETURNING *").bind(email, name),
     db

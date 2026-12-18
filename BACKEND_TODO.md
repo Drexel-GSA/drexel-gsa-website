@@ -19,12 +19,17 @@ Updated as work happens. Newest decisions at the top of each section. No names, 
 
 - [ ] Share the GSA Calendar page in Notion with the board only: calendar levels don't apply to edits made in Notion. (The link itself works: the 8 existing dates are in Notion.)
 
-## Before the portal goes back online
+## Online on a temporary host (since 2026-12-18)
 
-- [ ] Individual sign-in for each board member (Cloudflare Access with Drexel emails). The shared test password stays off.
-- [ ] Remove the stray DNS record left from the first tunnel setup.
-- [ ] Add `NOTION_CALENDAR_SOURCE` (the Board calendar's data source id) to the Pages project's settings, next to the Notion key.
-- [ ] Switch on R2 in the GSA Cloudflare account: a bucket for training files, bound to the Pages project as `TRAINING`. Without it, lessons still work but pictures and file uploads are hidden.
+The stable copy runs on a board member's computer and is reached through a Cloudflare Tunnel, behind Cloudflare Access (one-time email codes), in a personal Cloudflare account. It is online only while that computer runs the stable copy and the tunnel. The address is shared with the board directly, not kept here. The drexelgsa.pages.dev project belongs to another account, so the move to Cloudflare Pages waits for a GSA-owned account.
+
+- [ ] Onboarding rehearsal (the online copy was cleared on 2026-12-18: no roster, calendar, tasks or logs; backup in `.wrangler/state-backup-2026-12-18-before-clean-slate`): sign in as gsa@drexel.edu, Team → Import from Notion, make the President an admin.
+- [ ] The online copy's calendar is not linked to the Notion calendar (`NOTION_CALENDAR_SOURCE=` in `.stable/online.vars`), so Notion stays untouched. To link it again, remove that line and run `npm run stable:restart`: Notion's dates then come in as new entries, and their Portal IDs in Notion are rewritten.
+- [x] (2026-12-18) Let the board sign in: the Access policy "GSA portal: board roster" allows gsa@drexel.edu plus the Cloudflare email list "GSA portal roster" (the active roster, not all of @drexel.edu). Cloudflare only emails a sign-in code to addresses an Access policy allows, so only people on the roster get one.
+- [ ] Keep that list in step with the roster: by hand after each import or offboarding for now; automatically later if a narrowly scoped Cloudflare token is given to the portal.
+- [x] (2026-12-18) Brand the Cloudflare sign-in page: GSA name, seal (from the public site, since it must be public), navy background, help footer. Applies to every Access app on the account.
+- [ ] Switch on R2 in the dashboard if training uploads should work online.
+- [ ] Later, for real hosting: a GSA-owned Cloudflare account (under gsa@drexel.edu), then Cloudflare Pages with D1 as in BACKEND.md → One-time production setup. Only one copy of the portal may be linked to the Notion calendar.
 
 ## To build
 
@@ -32,6 +37,9 @@ Updated as work happens. Newest decisions at the top of each section. No names, 
 - [ ] Training, step 3: live quiz mode for board meetings and retreats.
 - [ ] Training: an admin view of quiz attempts (which questions people get wrong).
 - [ ] Training: drag-and-drop for the sorting game on desktop (tap-to-place works everywhere today).
+- [ ] Break the planned events into tasks and assign them (Calendar → an event → Add a task for this event). In Notion, "Assigned to" takes board members' names separated by commas; names that don't match someone on the board are reported after a sync and left off.
+- [ ] Optional: add a "Tasks by status" board view to the Board calendar in Notion (filter Kind = Task, group by Status).
+- [ ] Tasks, later: reminders to the people assigned (email or the Home page) as a due date nears, and tasks that repeat.
 - [ ] Calendar, next: repeating dates (weekly board meetings), export to Outlook/Google (an .ics feed), a printable month, and drag to move a date.
 - [ ] Merge `main` into `backend-dev` (teammate's gallery, `/map/`, `/governance/`) and pick one campus map.
 
@@ -73,7 +81,14 @@ Still to build for categories: a "needed before" trigger (before your first even
 - Phase 3: live quiz mode for board meetings and retreats.
 
 ## Done
+- 2026-12-18: Manage → Invite to the team. A welcome email (Bcc list, subject, message and portal link, each with its own copy button) to send from the GSA mailbox, people grouped as not invited / invited but not signed in / signed in, "mark as invited" with undo, and a joining-checklist step that ticks itself. The portal records each person's first sign-in. Nothing is emailed by the portal.
+- 2026-12-18: Signing out returns to the portal's sign-in rather than the public home page. The public footer links to the board portal (NEXT_PUBLIC_PORTAL_URL, default /portal/).
 
+- 2026-12-18: gsa@drexel.edu is the permanent admin: let in on its first sign-in with no setting, and can't be demoted, deactivated or offboarded (a changed database row is put right on its next sign-in).
+- 2026-12-18: Portal online on a temporary host behind Cloudflare Access; old test addresses removed.
+- 2026-12-18: Stable local copy while code changes: people use http://localhost:8788 (a snapshot); work happens on the workbench at 8790 (a copy of the data, Notion off); `npm run stable:promote` runs every check and the end-to-end run, backs up the data, applies database changes, switches, and goes back by itself if the new snapshot doesn't answer. The portal now says "Reconnecting…" and retries for about 20 seconds instead of showing an error when the server is briefly out of reach. Local servers run without wrangler's one-key shortcuts.
+- 2026-12-18: Notion calendar safety: a page is trashed only if this database deleted that date; a date with an unknown Portal ID is brought in as new. So a new (online) database can be linked to the existing calendar without losing its dates.
+- 2026-12-17: Tasks on the calendar, separate from events: each has a status (To do, In progress, Done), a due date, one or more people, and optionally the event it's for. A Tasks view shows them in three columns with "Just mine"; events show their tasks and how many are done; the calendar marks tasks with a box and initials. The people a task is assigned to can change its status even when their calendar level doesn't cover it; nothing else. Home shows your next assigned task first. The Notion calendar gained Task, Status, "Assigned to" (names) and "For event" (with a Tasks list on each event).
 - 2026-12-17: Two-way link between the portal calendar and the Board calendar database in Notion (GSA Calendar page, with Calendar and "Events by stage" views). Portal changes go to Notion at once; Notion changes come in when the calendar is opened (at most every two minutes) or with Sync now. Edits to different details in both places are merged; the same detail changed in both places goes to the newest change. Dates trashed in Notion are removed from the portal and the other way round. Every change from Notion is in the activity log as "notion-sync".
 - 2026-12-17: Calendar: Day, Week, 4 weeks, 3 months, Year and List views; search; filters by department, kind, stage and category, "only mine", and done/cancelled; sorting in the list. Entries can be events, deadlines or meetings, with times, several days and a place; events have a planning stage (Idea, Planning, Form submitted, Approved, Done, Cancelled) with a count of events at each stage. Calendar control in Manage: a level per department (view only, own department, all dates) and per person.
 - 2026-12-17: Training categories, and "due within N days of joining" (counted from when the person was added to the portal). The Training page groups each person's training by category, with Board essentials first. Board essentials lessons written as drafts: How the GSA works; Board expectations and conduct; Running a GSA event, start to finish; GSA money basics; a lesson for Student privacy basics. Nothing is published until an admin reads them.

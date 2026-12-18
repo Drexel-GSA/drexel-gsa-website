@@ -1,7 +1,8 @@
-/** The board calendar: kinds of entry, planning stages, who may change what, and the date ranges each view shows. Shared by the browser and the server. */
+/** The board calendar: kinds of entry, planning stages, tasks, who may change what, and the date ranges each view shows. Shared by the browser and the server. */
 
 export const KINDS = [
   { key: "event", label: "Event" },
+  { key: "task", label: "Task" },
   { key: "deadline", label: "Deadline" },
   { key: "meeting", label: "Meeting" },
 ] as const;
@@ -17,6 +18,17 @@ export const STAGES = [
   { key: "cancelled", label: "Cancelled" },
 ] as const;
 export type Stage = (typeof STAGES)[number]["key"];
+
+/** Where a task is. Only tasks have a status. */
+export const TASK_STATUSES = [
+  { key: "todo", label: "To do" },
+  { key: "doing", label: "In progress" },
+  { key: "done", label: "Done" },
+] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number]["key"];
+
+/** Someone a task is assigned to. */
+export type Person = { id: number; name: string; email: string };
 
 export const CATEGORIES = ["finance", "events", "governance", "comms", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -41,6 +53,12 @@ export type Entry = {
   end_time: string | null;
   location: string | null;
   stage: Stage | null;
+  /** Tasks only. */
+  status: TaskStatus | null;
+  /** Tasks only: the event the task is for. */
+  event_id: number | null;
+  /** Tasks only: who is doing it. */
+  assignees?: Person[];
   department: string | null;
   owner_email: string | null;
   notes: string | null;
@@ -48,6 +66,8 @@ export type Entry = {
   created_by: string;
   /** Whether the signed-in member may change it. */
   can?: boolean;
+  /** Whether the signed-in member may change its status (they're assigned to it). */
+  can_status?: boolean;
 };
 
 const same = (a: string | null | undefined, b: string | null | undefined) => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
@@ -72,6 +92,13 @@ export function levelFor(
 /** Whether someone at this level may change a date for this department (null = the whole board). */
 export const canChange = (level: Level, myDepartment: string | null, department: string | null) =>
   level === "all" || (level === "own" && same(myDepartment, department));
+
+/** Whether this person is one of the people a task is assigned to. */
+export const assignedTo = (e: Pick<Entry, "assignees">, who: { id?: number; email?: string | null }) =>
+  Boolean(e.assignees?.some((p) => (who.id !== undefined && p.id === who.id) || same(p.email, who.email)));
+
+/** What someone who is assigned a task, but can't otherwise change it, may still change. */
+export const ASSIGNEE_FIELDS = ["status", "done"] as const;
 
 // ---- dates (YYYY-MM-DD strings, read as calendar days with no time zone) ----
 
@@ -98,6 +125,7 @@ export const VIEWS = [
   { key: "quarter", label: "3 months" },
   { key: "year", label: "Year" },
   { key: "list", label: "List" },
+  { key: "tasks", label: "Tasks" },
 ] as const;
 export type View = (typeof VIEWS)[number]["key"];
 
@@ -123,6 +151,7 @@ export function range(view: View, anchor: string): { from: string; to: string; s
       return { from, to: `${anchor.slice(0, 4)}-12-31`, step: (d, dir) => `${Number(d.slice(0, 4)) + dir}-01-01` };
     }
     case "list":
+    case "tasks":
       return { from: "0000-01-01", to: "9999-12-31", step: (d) => d };
   }
 }
@@ -131,7 +160,22 @@ export function range(view: View, anchor: string): { from: string; to: string; s
 export const lastDay = (e: Pick<Entry, "due_on" | "end_on">) => (e.end_on && e.end_on > e.due_on ? e.end_on : e.due_on);
 export const onDay = (e: Pick<Entry, "due_on" | "end_on">, d: string) => e.due_on <= d && d <= lastDay(e);
 export const overlaps = (e: Pick<Entry, "due_on" | "end_on">, from: string, to: string) => e.due_on <= to && lastDay(e) >= from;
-export const finished = (e: Pick<Entry, "done_at" | "stage">) => Boolean(e.done_at) || e.stage === "done" || e.stage === "cancelled";
+export const finished = (e: Pick<Entry, "done_at" | "stage"> & { status?: TaskStatus | null }) => Boolean(e.done_at) || e.stage === "done" || e.stage === "cancelled" || e.status === "done";
+
+/** How many of an event's tasks are done. */
+export function taskCount(list: Entry[], eventId: number) {
+  const tasks = list.filter((t) => t.kind === "task" && t.event_id === eventId);
+  return { done: tasks.filter((t) => finished(t)).length, total: tasks.length, tasks };
+}
+
+/** "KC" from a name. */
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
 
 /** "6:30 PM" from "18:30". */
 export const clock = (t: string | null) => {
@@ -148,13 +192,14 @@ export type Filters = {
   departments: string[];
   kinds: Kind[];
   stages: Stage[];
+  statuses: TaskStatus[];
   categories: Category[];
   /** Show done, past and cancelled entries too. */
   showDone: boolean;
-  /** Only entries I own or added. */
+  /** Only entries I own, added, or am assigned to. */
   mine: string | null;
 };
-export const NO_FILTERS: Filters = { q: "", departments: [], kinds: [], stages: [], categories: [], showDone: false, mine: null };
+export const NO_FILTERS: Filters = { q: "", departments: [], kinds: [], stages: [], statuses: [], categories: [], showDone: false, mine: null };
 export const WHOLE_BOARD = "Whole board";
 
 /** Every word of the search must appear somewhere in the entry. */
@@ -163,12 +208,16 @@ export function matches(e: Entry, f: Filters): boolean {
   if (f.departments.length && !f.departments.some((d) => (d === WHOLE_BOARD ? !e.department : same(d, e.department)))) return false;
   if (f.kinds.length && !f.kinds.includes(e.kind)) return false;
   if (f.stages.length && !(e.stage && f.stages.includes(e.stage))) return false;
+  if (f.statuses?.length && !(e.status && f.statuses.includes(e.status))) return false;
   if (f.categories.length && !f.categories.includes(e.category)) return false;
-  if (f.mine && !same(e.owner_email, f.mine) && !same(e.created_by, f.mine)) return false;
+  // Mine: a task assigned to me (or that I'm the point person for); any other date I own or added.
+  if (f.mine && !(e.kind === "task" ? assignedTo(e, { email: f.mine }) || same(e.owner_email, f.mine) : same(e.owner_email, f.mine) || same(e.created_by, f.mine))) return false;
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const stage = STAGES.find((s) => s.key === e.stage)?.label ?? "";
-  const hay = [e.title, e.notes, e.location, e.owner_email, e.department ?? WHOLE_BOARD, e.kind, e.category, stage].join(" ").toLowerCase();
+  const status = TASK_STATUSES.find((s) => s.key === e.status)?.label ?? "";
+  const people = (e.assignees ?? []).map((p) => `${p.name} ${p.email}`).join(" ");
+  const hay = [e.title, e.notes, e.location, e.owner_email, e.department ?? WHOLE_BOARD, e.kind, e.category, stage, status, people].join(" ").toLowerCase();
   return words.every((w) => hay.includes(w));
 }
 
@@ -178,10 +227,12 @@ export const SORTS = [
   { key: "title", label: "Title A to Z" },
   { key: "department", label: "Department" },
   { key: "stage", label: "Planning stage" },
+  { key: "status", label: "Task status" },
 ] as const;
 export type Sort = (typeof SORTS)[number]["key"];
 
 const stageRank = (s: Stage | null) => (s ? STAGES.findIndex((x) => x.key === s) : STAGES.length);
+const statusRank = (s: TaskStatus | null) => (s ? TASK_STATUSES.findIndex((x) => x.key === s) : TASK_STATUSES.length);
 const byDate = (a: Entry, b: Entry) => a.due_on.localeCompare(b.due_on) || (a.start_time ?? "").localeCompare(b.start_time ?? "") || a.id - b.id;
 
 export function sortEntries(list: Entry[], sort: Sort): Entry[] {
@@ -197,6 +248,8 @@ export function sortEntries(list: Entry[], sort: Sort): Entry[] {
       return out.sort((a, b) => (a.department ?? "").localeCompare(b.department ?? "") || byDate(a, b));
     case "stage":
       return out.sort((a, b) => stageRank(a.stage) - stageRank(b.stage) || byDate(a, b));
+    case "status":
+      return out.sort((a, b) => statusRank(a.status) - statusRank(b.status) || byDate(a, b));
   }
 }
 

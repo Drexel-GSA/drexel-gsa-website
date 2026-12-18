@@ -41,7 +41,8 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
   const today = easternToday();
 
   const upcoming = d?.deadlines.filter((x) => x.due_on >= today) ?? [];
-  const mine = upcoming.find((x) => x.department === me.department);
+  // A task assigned to you comes first, then your department's next date.
+  const mine = upcoming.find((x) => x.assignees?.some((p) => p.id === me.id)) ?? upcoming.find((x) => x.department === me.department);
   const focus = upcoming.find((x) => x.id === picked) ?? (admin ? upcoming[0] : (mine ?? upcoming[0]));
   const attention = admin && d
     ? needsAttention({ today, departments: DEPARTMENTS, members: d.members, openGrants: d.grants, training: d.training, deadlines: d.deadlines, newRequests: d.newRequests, office: d.office, checklists: d.checklists })
@@ -80,7 +81,7 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
               <h2 className="mt-2 text-[1.65rem] font-semibold text-drexel-navy-dark!">{focus.title}</h2>
               <p className="mt-2">{[focus.department ?? "Whole board", focus.notes].filter(Boolean).join(". ")}</p>
               <div className="mt-auto flex flex-wrap gap-2 pt-5">
-                {focus.can !== false && (
+                {(focus.can !== false || focus.can_status) && (
                   <button type="button" disabled={act.busy} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-drexel-navy-dark px-4 font-semibold text-white hover:bg-drexel-blue disabled:opacity-60" onClick={() => act.run(() => api(`/deadlines/${focus.id}`, { method: "PATCH", body: { done: true } }), () => (setPicked(null), data.reload()))}>
                     <Icon name="check" />Mark done
                   </button>

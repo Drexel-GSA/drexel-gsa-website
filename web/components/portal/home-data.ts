@@ -4,7 +4,7 @@ import { missingFrom } from "./profile-fields.ts";
 import type { Deadline, Grant, Member, TrainingData } from "./api";
 import { forDepartment } from "./training-rules.ts";
 
-export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "manage" | "office" | "checklists" | "advisors" | "send" | "requests" | "reports" | "calendar-control";
+export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "manage" | "office" | "checklists" | "advisors" | "send" | "invite" | "requests" | "reports" | "calendar-control";
 export type Attention = { kind: "chairs" | "access" | "office" | "checklists" | "profiles" | "overdue" | "training" | "requests"; title: string; detail: string; action: string; section: Section };
 export type Hit = { kind: string; title: string; detail: string; section: Section; href?: string };
 export type Resource = { title: string; detail: string; href?: string; section?: Section };

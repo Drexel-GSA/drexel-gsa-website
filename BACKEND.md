@@ -29,6 +29,29 @@ npm run test:e2e        # every API flow against the running local stack (start 
 npm run dev:full -- --no-build   # restart quickly when only functions/ or server/ changed
 ```
 
+### A stable copy while code changes
+
+While the portal is being changed, people keep using a stable copy that the changes can't reach:
+
+| | Address | Runs from | Data |
+| --- | --- | --- | --- |
+| Stable | <http://localhost:8788/portal/> | a snapshot in `.stable/current` | `.wrangler/state` (synced to the real Notion calendar) |
+| Workbench | <http://localhost:8790/portal/> | the repo, reloading on every save | `.wrangler/work-state`, a copy (Notion off) |
+
+```bash
+npm run dev:work                 # the workbench (add -- --fresh-data for a new copy of the data, -- --no-build to skip the build)
+npm run stable:promote           # when a change is finished: every check and the end-to-end run, then a data backup,
+                                 # the database changes, the switch, and a check that the site answers
+npm run stable:rollback          # back to the snapshot before (add -- --data to also restore the data from before it)
+npm run stable:status            # which snapshot is live
+npm run stable:start             # serve the stable snapshot (what the gsa-full tmux session runs)
+npm run stable:restart           # restart it, for example after changing .stable/online.vars
+```
+
+Settings only the stable copy should have go in `.stable/online.vars` (`KEY=value` lines, git-ignored), for example `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` when the stable copy is reachable through a tunnel. With those set, every request needs a Cloudflare Access sign-in, localhost included. Keep the workbench off any port a tunnel forwards: check `/etc/cloudflared/*.yml` and `~/.cloudflared/*.yml`.
+
+If a check fails, the stable copy doesn't change. If the new snapshot doesn't answer, the one before comes back by itself. The last five snapshots and data backups are kept in `.stable/` (git-ignored). If the portal can't reach the server for a moment, it says "Reconnecting…" and carries on by itself for about 20 seconds before showing an error.
+
 `npm run dev` (port 3000) still works for page design, but it does not run the functions, so the portal and form show errors there.
 
 ### Sharing a test copy without Cloudflare Access
@@ -51,9 +74,9 @@ Do these in order. Nothing here is a code change.
 4. **Variables.** In Pages → Settings → Variables and secrets (Production):
    - `ACCESS_TEAM_DOMAIN` = `<team>.cloudflareaccess.com`
    - `ACCESS_AUD` = the AUD tag (comma-separate several if previews use their own Access application)
-   - `BOOTSTRAP_ADMINS` = the first admin's Drexel email
+   - `BOOTSTRAP_ADMINS` (optional) = other emails to let in as admins before they are on the roster. `gsa@drexel.edu` never needs listing: it is the permanent admin (below).
    - `RATE_SALT` = any long random text, as a **secret**
-5. **First sign-in.** Deploy, open `/portal/`, sign in with the bootstrap email, and add the rest of the board under **People & access**. Then delete `BOOTSTRAP_ADMINS`. The roster decides who gets in: passing Access alone is not enough.
+5. **First sign-in.** Deploy, open `/portal/` and sign in as `gsa@drexel.edu`, the GSA's permanent admin account. Add the President (as an admin) and the rest of the board under **People & access**. The roster decides who gets in: passing Access alone is not enough.
 6. **Public form (optional).** Create a Turnstile widget for `drexelgsa.pages.dev` (and the final domain). Set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (the site key), `TURNSTILE_SECRET` (the secret key, as a **secret**) and `NEXT_PUBLIC_REQUESTS_ENABLED` = `true`, then rebuild. Without the secret, the form refuses every submission on the live site.
 7. **Ask GSA (optional).** With the `DB` binding in place, its rate limit is shared by every Cloudflare instance. Set `GUARD_FAIL_CLOSED` = `true` to refuse questions when the safety check is down. Everything else is in `REBUILD_AND_ROLLBACK.md`.
 
@@ -77,7 +100,7 @@ The portal holds board operations data only. Never put these in it: travel award
 
 ## Board handover (June)
 
-1. The incoming President is made an admin; the outgoing admins hand over and are offboarded.
+1. The incoming President is made an admin; the outgoing admins hand over and are offboarded. `gsa@drexel.edu` stays the permanent admin throughout: it can't be demoted, deactivated or offboarded, so whoever holds the GSA mailbox can always get in. Make sure the new board can open that mailbox.
 2. For each departing officer: **People & access → Offboard**, then remove each listed access in its own system and mark it removed.
 3. Rotate the secrets: Pages deploy hook (see `REBUILD_AND_ROLLBACK.md`), `TURNSTILE_SECRET`, `RATE_SALT`, and anyone's Cloudflare or GitHub admin access that is no longer needed.
 4. Check the Cloudflare Access policy still matches who should get in.

@@ -6,10 +6,10 @@ import { HttpError } from "./http.ts";
 import type { D1Database } from "./types.ts";
 import { str } from "./validate.ts";
 
-/** The automatic check a step uses, if any: profile, training, office, or system:<name in the Access register>. */
+/** The automatic check a step uses, if any: profile, training, office, invited, or system:<name in the Access register>. */
 export const readAuto = (body: Record<string, unknown>) => {
   const auto = str(body, "auto", { max: 90 });
-  if (auto && !["profile", "training", "office"].includes(auto) && !/^system:.{1,80}$/.test(auto)) throw new HttpError(400, "That automatic check isn't known.");
+  if (auto && !["profile", "training", "office", "invited"].includes(auto) && !/^system:.{1,80}$/.test(auto)) throw new HttpError(400, "That automatic check isn't known.");
   return auto;
 };
 
@@ -21,6 +21,7 @@ type Person = {
   active: number;
   offboarded_at: string | null;
   created_at: string;
+  invited_at: string | null;
   college: string | null;
   level: string | null;
   graduation: string | null;
@@ -37,7 +38,7 @@ export async function loadChecklists(db: D1Database, memberId?: number): Promise
   const one = (sql: string) => (memberId ? db.prepare(sql).bind(memberId) : db.prepare(sql));
   const [people, marks, trained, office, grants, steps] = await Promise.all([
     one(
-      "SELECT m.id, m.name, m.department, m.title, m.active, m.offboarded_at, m.created_at, p.college, p.level, p.graduation, " +
+      "SELECT m.id, m.name, m.department, m.title, m.active, m.offboarded_at, m.created_at, m.invited_at, p.college, p.level, p.graduation, " +
         "(SELECT version FROM member_files f WHERE f.member_id = m.id AND f.kind = 'photo') AS photo " +
         `FROM members m LEFT JOIN member_profiles p ON p.member_id = m.id${only} ORDER BY m.active DESC, m.name`,
     ).all<Person>(),
@@ -54,6 +55,7 @@ export async function loadChecklists(db: D1Database, memberId?: number): Promise
       trainingDone: trained(p) !== false,
       office: { active: mine.some((o) => o.status === "active"), toTakeBack: mine.length > 0 },
       systems: grants.results.filter((g) => g.member_id === p.id).map((g) => g.system),
+      invited: Boolean(p.invited_at),
     };
     const kind: ChecklistKind = p.active ? "joining" : "leaving";
     return { id: p.id, name: p.name, department: p.department, title: p.title, active: p.active, offboarded_at: p.offboarded_at, created_at: p.created_at, photo: p.photo, kind, items: checklist(kind, steps, p.department, facts, marks.results.filter((m) => m.member_id === p.id)) };
