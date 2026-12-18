@@ -12,6 +12,8 @@ import type { OfficeRow } from "./office-rules";
 import { missingFrom } from "./profile-fields";
 import { RESOURCES } from "./resources";
 import { Button, Notice, useAction, useLoad } from "./ui";
+import { programOf } from "./award-rules";
+import { money } from "./finance-rules";
 import { waitingFor, type Motion } from "./votes";
 import { timeLeft } from "./vote-rules";
 
@@ -21,7 +23,7 @@ const greeting = () => {
 };
 const pill = "inline-flex min-h-11 items-center gap-2 rounded-full bg-white/12 px-4 font-semibold text-white transition-colors hover:bg-white hover:text-drexel-navy";
 
-type Loaded = { deadlines: Deadline[]; members: Member[]; training: TrainingData; grants: Grant[]; newRequests: number; office: OfficeRow[]; checklists: PersonChecklist[]; votes: Motion[] };
+type Loaded = { deadlines: Deadline[]; members: Member[]; training: TrainingData; grants: Grant[]; newRequests: number; office: OfficeRow[]; checklists: PersonChecklist[]; votes: Motion[]; spending: { n: number; cents: number }; reviews: { id: number; program: string; review_due: string | null; infoready: string | null }[] };
 
 export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; addDate: () => void }) {
   const admin = me.role === "admin";
@@ -29,7 +31,7 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
   const card = useRef<HTMLElement>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const data = useLoad<Loaded>(async () => {
-    const [deadlines, members, training, access, requests, office, checklists, motions] = await Promise.all([
+    const [deadlines, members, training, access, requests, office, checklists, motions, finance, reviews] = await Promise.all([
       api<{ deadlines: Deadline[] }>("/deadlines"),
       api<{ members: Member[] }>("/members"),
       api<TrainingData>("/training"),
@@ -38,8 +40,11 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
       admin ? api<{ rows: OfficeRow[] }>("/office") : null,
       admin ? api<{ people: PersonChecklist[] }>("/checklists") : null,
       api<{ motions: Motion[] }>("/motions").catch(() => null),
+      admin || me.tools?.finance === "manage" ? api<{ spend: { status: string; amount_cents: number }[] }>("/finance").catch(() => null) : null,
+      api<{ awards: Loaded["reviews"] }>("/awards?mine=1").catch(() => null),
     ]);
-    return { deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: requests?.counts.new ?? 0, office: office?.rows ?? [], checklists: checklists?.people ?? [], votes: waitingFor(motions?.motions ?? []) };
+    const asked = (finance?.spend ?? []).filter((s) => s.status === "requested");
+    return { deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: requests?.counts.new ?? 0, office: office?.rows ?? [], checklists: checklists?.people ?? [], votes: waitingFor(motions?.motions ?? []), spending: { n: asked.length, cents: asked.reduce((n, s) => n + s.amount_cents, 0) }, reviews: reviews?.awards ?? [] };
   }, me.role);
   const d = data.data;
   const today = easternToday();
@@ -113,6 +118,27 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
                 </ul>
               </div>
               <Button className="gap-2" onClick={() => go("votes")}>Vote now<Icon name="arrow" className="size-4" /></Button>
+            </section>
+          )}
+          {d.reviews.length > 0 && (
+            <section aria-labelledby="reviews-waiting" className="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-drexel-gold/25 p-6">
+              <div className="min-w-0">
+                <h2 id="reviews-waiting" className="text-[1.6rem] font-semibold text-drexel-navy">{d.reviews.length === 1 ? "A funding review is waiting for you" : `${d.reviews.length} funding reviews are waiting for you`}</h2>
+                <ul className="mt-2 space-y-1 text-slate-800">
+                  {d.reviews.slice(0, 3).map((r) => <li key={r.id}><strong>{programOf(r.program).label}</strong>{r.infoready ? ` (InfoReady ${r.infoready})` : ""}{r.review_due ? `, due ${new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${r.review_due}T12:00:00Z`))}` : ""}</li>)}
+                </ul>
+                <p className="mt-1 text-sm text-slate-700">Review in InfoReady by the deadline, or Graduate Studies decides without GSA.</p>
+              </div>
+              <a href="#departments/academic-affairs/funding" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-drexel-navy px-6 font-semibold text-white">Open funding reviews<Icon name="arrow" className="size-4" /></a>
+            </section>
+          )}
+          {d.spending.n > 0 && (
+            <section aria-labelledby="spend-waiting" className="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-[#e6eef7] p-6">
+              <div className="min-w-0">
+                <h2 id="spend-waiting" className="text-[1.6rem] font-semibold text-drexel-navy">{d.spending.n === 1 ? "A spending request is" : `${d.spending.n} spending requests are`} waiting for Finance</h2>
+                <p className="mt-1 text-slate-800">{money(d.spending.cents)} in all. Approve, decline or ask about them in Finance.</p>
+              </div>
+              <Button className="gap-2" onClick={() => go("finance")}>Open Finance<Icon name="arrow" className="size-4" /></Button>
             </section>
           )}
           {admin && (

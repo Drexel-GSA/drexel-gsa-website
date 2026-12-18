@@ -662,10 +662,159 @@ await step("votes: recorded votes can change until closing and are shown after; 
   assert.equal((await call("/api/portal/motions", { method: "POST", body: { kind: "other", title: "Too soon", closes_at: new Date().toISOString() } })).status, 400);
 });
 
+await step("finance: tools by department and person, a department asks, Finance approves and pays, others can't see it", async () => {
+  const spender = `spender-${run}@drexel.edu`;
+  const other = `viewer-${run}@drexel.edu`;
+  const dept = `Dept ${run}`;
+  const otherDept = `Other ${run}`;
+  for (const [email, name, department] of [[spender, "Spender Officer", dept], [other, "Viewer Officer", otherDept]]) assert.equal((await call("/api/portal/members", { method: "POST", body: { email, name, department } })).status, 201);
+  const otherId = (await call("/api/portal/members")).data.members.find((m) => m.email === other).id;
+  assert.equal((await call("/api/portal/me", { as: spender })).data.member.tools.finance, "record", "a department with no setting can ask to spend");
+  assert.equal((await call("/api/portal/tools", { as: spender })).status, 403);
+  assert.equal((await call("/api/portal/tools", { method: "PUT", body: { tool: "finance", department: otherDept, level: "see" } })).status, 200);
+  assert.equal((await call("/api/portal/tools", { method: "PUT", body: { tool: "finance", department: otherDept, level: "boss" } })).status, 400);
+  assert.equal((await call("/api/portal/me", { as: other })).data.member.tools.finance, "see");
+  const tools = (await call("/api/portal/tools")).data.tools[0];
+  assert.equal(tools.departments.find((d) => d.department === otherDept).level, "see");
+
+  const years = (await call("/api/portal/finance")).data.years.map((y) => y.label);
+  const label = Array.from({ length: 20 }, (_, i) => `FY${99 - i}`).find((l) => !years.includes(l));
+  assert.equal((await call("/api/portal/finance/years", { as: spender, method: "POST", body: { label } })).status, 403);
+  const year = await call("/api/portal/finance/years", { method: "POST", body: { label } });
+  assert.equal(year.status, 201, JSON.stringify(year.data));
+  const yearId = year.data.year.id;
+  const mk = async (name, department, allocated) => {
+    const r = await call("/api/portal/finance/budgets", { method: "POST", body: { year_id: yearId, name, department, kind: "department", allocated } });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    return r.data.budget.id;
+  };
+  const mine = await mk(`Budget ${run}`, dept, "1,000");
+  const theirs = await mk(`Other budget ${run}`, otherDept, 500);
+
+  const seen = (await call(`/api/portal/finance?year=${yearId}`, { as: spender })).data;
+  assert.equal(seen.level, "record");
+  assert.deepEqual(seen.budgets.map((b) => b.id), [mine], "only their own department's budget");
+  assert.equal(seen.orgs.length, 0, "sponsored organizations are Finance's");
+  assert.equal((await call("/api/portal/finance/lines", { as: spender, method: "POST", body: { budget_id: mine, name: "Winter social", expected: 400, approved: 999 } })).status, 403, "only Finance sets the approved amount");
+  const looked = (await call(`/api/portal/finance?year=${yearId}&as=${encodeURIComponent(dept)}`)).data;
+  assert.deepEqual(looked.preview, { department: dept, level: "record" }, "admins can see Finance as a department does");
+  assert.deepEqual(looked.budgets.map((b) => b.id), [mine]);
+  assert.equal(looked.orgs.length, 0);
+  const sneaky = (await call(`/api/portal/finance?year=${yearId}&as=${encodeURIComponent(otherDept)}`, { as: spender })).data;
+  assert.equal(sneaky.preview, undefined, "only Finance and admins can look as another department");
+  assert.deepEqual(sneaky.budgets.map((b) => b.id), [mine]);
+  const line = await call("/api/portal/finance/lines", { as: spender, method: "POST", body: { budget_id: mine, name: "Winter social", expected: 400 } });
+  assert.equal(line.status, 201, JSON.stringify(line.data));
+  const asked = await call("/api/portal/finance/spend", { as: spender, method: "POST", body: { budget_id: mine, line_id: line.data.line.id, item: "Pizza", amount: "250.00" } });
+  assert.equal(asked.status, 201, JSON.stringify(asked.data));
+  assert.equal(asked.data.spend.status, "requested");
+  const sid = asked.data.spend.id;
+  assert.equal((await call("/api/portal/finance/spend", { as: spender, method: "POST", body: { budget_id: mine, item: "x", amount: 5, status: "paid" } })).status, 403);
+  assert.equal((await call("/api/portal/finance/spend", { as: spender, method: "POST", body: { budget_id: theirs, item: "x", amount: 5 } })).status, 403, "another department's budget");
+  assert.equal((await call("/api/portal/finance/spend", { as: other, method: "POST", body: { budget_id: theirs, item: "x", amount: 5 } })).status, 403, "see can't ask");
+  assert.equal((await call("/api/portal/finance/spend", { as: spender, method: "POST", body: { budget_id: mine, item: "x", amount: "lots" } })).status, 400);
+  assert.equal((await call(`/api/portal/finance/spend/${sid}`, { as: spender, method: "PATCH", body: { amount: 300 } })).status, 200);
+  assert.equal((await call(`/api/portal/finance/spend/${sid}`, { as: spender, method: "PATCH", body: { status: "paid" } })).status, 403);
+  assert.equal((await call(`/api/portal/finance/spend/${sid}`, { as: other, method: "PATCH", body: { amount: 1 } })).status, 403);
+
+  const receipt = (body, as = spender) => fetch(`${BASE}/api/portal/finance/spend/${sid}/receipt`, { method: "PUT", body, headers: { "x-dev-email": as, "content-type": "application/octet-stream", "x-file-name": "quote.pdf" } });
+  assert.equal((await receipt(new TextEncoder().encode("not a receipt"))).status, 415);
+  assert.equal((await receipt(new TextEncoder().encode("%PDF-1.4\n" + "x".repeat(300)))).status, 200);
+  assert.equal((await fetch(`${BASE}/api/portal/finance/spend/${sid}/receipt`, { headers: { "x-dev-email": other } })).status, 403);
+  const got = await fetch(`${BASE}/api/portal/finance/spend/${sid}/receipt`, { headers: { "x-dev-email": spender } });
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get("content-type"), "application/pdf");
+
+  assert.equal((await call(`/api/portal/finance/spend/${sid}`, { method: "PATCH", body: { status: "approved" } })).data.spend.decided_by, ADMIN);
+  assert.equal((await call(`/api/portal/finance/spend/${sid}`, { as: spender, method: "PATCH", body: { amount: 1 } })).status, 409, "decided: the asker can't change it");
+  const paid = await call(`/api/portal/finance/spend/${sid}`, { method: "PATCH", body: { status: "paid", pr_number: "PR-1", pr_date: "2026-12-01" } });
+  assert.equal(paid.data.spend.status, "paid");
+  assert.ok(paid.data.spend.paid_on);
+  assert.equal((await call(`/api/portal/finance/spend/${sid}`, { as: spender, method: "DELETE" })).status, 403);
+  assert.equal((await call(`/api/portal/finance/budgets/${mine}`, { method: "DELETE" })).status, 409, "a budget with spending stays");
+
+  assert.equal((await call("/api/portal/finance/orgs", { as: spender, method: "POST", body: { year_id: yearId, name: `Org ${run}` } })).status, 403);
+  const org = await call("/api/portal/finance/orgs", { method: "POST", body: { year_id: yearId, name: `Org ${run}`, tier: 2, requested: 3000, cut_pct: 2 } });
+  assert.equal(org.status, 201, JSON.stringify(org.data));
+  assert.equal((await call(`/api/portal/finance/orgs/${org.data.org_id}`, { method: "PATCH", body: { year_id: yearId, spent: 120, cut_pct: 140 } })).status, 400);
+  assert.equal((await call("/api/portal/finance/raised", { method: "POST", body: { year_id: yearId, source: "Guest tickets", amount: 80 } })).status, 201);
+
+  assert.equal((await call("/api/portal/tools", { method: "PUT", body: { tool: "finance", member_id: otherId, level: "manage" } })).status, 200);
+  const delegate = (await call(`/api/portal/finance?year=${yearId}`, { as: other })).data;
+  assert.equal(delegate.level, "manage", "a person's own level beats their department's");
+  assert.equal(delegate.budgets.length, 2);
+  assert.equal(delegate.orgs[0].requested_cents, 300000);
+  assert.equal(delegate.raised[0].amount_cents, 8000);
+  assert.equal(delegate.spend.find((s) => s.id === sid).amount_cents, 30000);
+  assert.equal((await call("/api/portal/tools", { method: "PUT", body: { tool: "finance", member_id: otherId, level: null } })).status, 200);
+  assert.equal((await call("/api/portal/me", { as: other })).data.member.tools.finance, "see");
+  assert.equal((await call("/api/portal/tools", { method: "PUT", body: { tool: "finance", department: otherDept, level: "none" } })).status, 200);
+  assert.equal((await call(`/api/portal/finance?year=${yearId}`, { as: other })).status, 403);
+  assert.equal((await call(`/api/portal/finance/event/1`, { as: other })).data.spend.length, 0);
+});
+
+await step("funding reviews: the rota assigns reviewers, reviewers score, an award lands in Finance, no names", async () => {
+  const aa = `aa-${run}@drexel.edu`;
+  const rev = `rev-${run}@drexel.edu`;
+  for (const [email, name, department] of [[aa, "Academic Officer", "Academic Affairs"], [rev, "Review Officer", `Dept ${run}`]]) assert.equal((await call("/api/portal/members", { method: "POST", body: { email, name, department } })).status, 201);
+  const ids = Object.fromEntries((await call("/api/portal/members")).data.members.map((m) => [m.email, m.id]));
+  const seen = await call("/api/portal/awards?year=FY27", { as: rev });
+  assert.equal(seen.status, 200, "everyone can see the totals");
+  assert.equal(seen.data.level, "see");
+  assert.equal(seen.data.programs.find((p) => p.key === "travel").cap_cents, 80000);
+  assert.equal(seen.data.programs.find((p) => p.key === "health").allocation_cents, 750000);
+  assert.equal((await call("/api/portal/awards", { as: rev, method: "POST", body: { program: "travel" } })).status, 403);
+  assert.equal((await call("/api/portal/awards/rota", { as: rev, method: "PUT", body: { program: "travel", member_ids: [ids[rev]] } })).status, 403);
+  assert.equal((await call("/api/portal/awards/rota", { as: aa, method: "PUT", body: { program: "travel", member_ids: [ids[rev], ids[aa]] } })).status, 200);
+
+  const log = (n, more = {}) => call("/api/portal/awards", { as: aa, method: "POST", body: { program: "travel", infoready: `${run}-${n}`, received_on: "2026-12-01", college: "College of Engineering", level: "Doctoral", conference: "A national meeting", ...more } });
+  const first = await log(1);
+  assert.equal(first.status, 201, JSON.stringify(first.data));
+  assert.equal(first.data.award.reviewer_id, ids[rev], "first on the rota");
+  assert.equal(first.data.award.year_label, "FY27");
+  assert.equal(first.data.award.review_due, "2026-12-08", "a week to review by default");
+  assert.equal((await log(2)).data.award.reviewer_id, ids[aa], "fewest open reviews");
+  assert.equal((await log(3)).data.award.reviewer_id, ids[rev], "a tie goes to whoever was given one longest ago");
+  assert.equal((await log(1)).status, 409, "the same InfoReady number twice");
+  assert.equal((await log(4, { notes: "email student@drexel.edu" })).status, 400, "no emails or names");
+  const id = first.data.award.id;
+  assert.equal((await call("/api/portal/awards?mine=1", { as: rev })).data.awards.length, 2);
+
+  const review = (body, as = rev) => call(`/api/portal/awards/${id}`, { as, method: "PATCH", body });
+  assert.equal((await review({ scores: { need: 11 } })).status, 400);
+  assert.equal((await review({ recommendation: "approve", recommended: 900 })).status, 400, "over the $800 cap");
+  const reviewed = await review({ scores: { materials: 5, expenses: 4, meeting: 4, outcome: 5, need: 8 }, recommendation: "approve", recommended: 800, review_note: "Strong abstract" });
+  assert.equal(reviewed.status, 200, JSON.stringify(reviewed.data));
+  assert.equal(reviewed.data.award.status, "reviewed");
+  assert.equal((await review({ status: "awarded", amount: 800 })).status, 403, "the reviewer doesn't record the outcome");
+  assert.equal((await call(`/api/portal/awards/${id}`, { as: outsider, method: "PATCH", body: { recommendation: "deny" } })).status !== 200, true);
+
+  const fy27 = (await call("/api/portal/finance")).data.years.find((y) => y.label === "FY27") ?? (await call("/api/portal/finance/years", { method: "POST", body: { label: "FY27" } })).data.year;
+  const fund = await call("/api/portal/finance/budgets", { method: "POST", body: { year_id: fy27.id, name: `Travel Subsidy ${run}`, department: "Academic Affairs", kind: "fund", allocated: 15000 } });
+  assert.equal(fund.status, 201, JSON.stringify(fund.data));
+  assert.equal((await call("/api/portal/awards/settings", { as: aa, method: "PUT", body: { program: "travel", year: "FY27", allocation: 15000, cap: 800, budget_id: fund.data.budget.id } })).status, 200);
+  assert.equal((await review({ status: "awarded", amount: 900 }, aa)).status, 400, "over the cap");
+  const won = await review({ status: "awarded", amount: 800 }, aa);
+  assert.equal(won.status, 200, JSON.stringify(won.data));
+  assert.ok(won.data.award.spend_id, "an award is spending on the program's Finance budget");
+  const inFinance = (await call(`/api/portal/finance?year=${fy27.id}`)).data.spend.find((s) => s.id === won.data.award.spend_id);
+  assert.equal(inFinance.status, "approved");
+  assert.equal(inFinance.amount_cents, 80000);
+  assert.match(inFinance.item, new RegExp(`InfoReady ${run}-1`));
+  const t = (await call("/api/portal/awards?year=FY27", { as: aa })).data;
+  assert.equal(t.awards.find((a) => a.id === id).status, "awarded");
+  assert.equal((await review({ status: "denied" }, aa)).data.award.spend_id, null, "a change of mind takes it back off the budget");
+  assert.equal((await call(`/api/portal/finance?year=${fy27.id}`)).data.spend.some((s) => s.id === won.data.award.spend_id), false);
+  assert.equal((await call(`/api/portal/awards/${id}`, { as: rev, method: "DELETE" })).status, 403);
+  assert.equal((await call(`/api/portal/awards/${id}`, { as: aa, method: "DELETE" })).status, 200);
+});
+
 await step("audit log records the changes", async () => {
-  const r = await call("/api/portal/audit");
-  const actions = new Set(r.data.entries.map((e) => `${e.entity}:${e.action}`));
-  for (const a of ["member:create", "access_grant:revoke", "request:redact", "report:submit", "member:offboard", "office_access:request", "office_access:active", "checklist:done", "checklist_step:create", "checklist:finish", "training_module:publish", "training:pass", "department:calendar_level", "member:calendar_level", "application:submit", "motion:open", "motion:close"]) assert.ok(actions.has(a), a);
+  // The log comes 100 entries at a time, newest first: read every page.
+  const entries = [];
+  for (let before = 0, page; (page = (await call(`/api/portal/audit${before ? `?before=${before}` : ""}`)).data.entries).length; before = page.at(-1).id) entries.push(...page);
+  const actions = new Set(entries.map((e) => `${e.entity}:${e.action}`));
+  for (const a of ["member:create", "access_grant:revoke", "request:redact", "report:submit", "member:offboard", "office_access:request", "office_access:active", "checklist:done", "checklist_step:create", "checklist:finish", "training_module:publish", "training:pass", "department:calendar_level", "member:calendar_level", "application:submit", "motion:open", "motion:close", "fin_spend:request", "fin_spend:approved", "fin_spend:paid", "department:tool_level", "member:tool_level", "award:log", "award:awarded", "award:denied"]) assert.ok(actions.has(a), a);
 });
 
 await step("signed-out requests get 401 when dev sign-in is off", async () => {

@@ -717,6 +717,7 @@ function Details({ entry: e, all, onClose, onOpen, reload }: { entry: Entry; all
           {e.notes && <><dt className="font-semibold text-slate-600">Notes</dt><dd className="whitespace-pre-line">{e.notes}</dd></>}
         </dl>
         {e.kind === "event" && <EventTasks event={e} all={all} onOpen={onOpen} />}
+        {e.kind === "event" && <EventMoney id={e.id} />}
         <p className="mt-8 text-sm text-slate-600">
           {e.kind === "task" && e.can_status
             ? "This task is yours, so you can change its status. Ask someone who manages the calendar to change anything else."
@@ -724,6 +725,25 @@ function Details({ entry: e, all, onClose, onOpen, reload }: { entry: Entry; all
         </p>
       </div>
     </Sheet>
+  );
+}
+
+/** Budget lines and spending tied to this event, for people with Finance access. Nothing shows for anyone else. */
+function EventMoney({ id }: { id: number }) {
+  type Row = { id: number; budget: string; amount_cents?: number; expected_cents?: number | null; approved_cents?: number | null; item?: string; name?: string; status?: string };
+  const d = useLoad(() => api<{ lines: Row[]; spend: Row[] }>(`/finance/event/${id}`).catch(() => ({ lines: [], spend: [] })), String(id));
+  if (!d.data || (!d.data.lines.length && !d.data.spend.length)) return null;
+  const dollars = (c: number | null | undefined) => (c == null ? "—" : `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`);
+  const spent = d.data.spend.filter((s) => s.status === "paid" || s.status === "approved").reduce((n, s) => n + (s.amount_cents ?? 0), 0);
+  return (
+    <section aria-labelledby={`money-${id}`} className="mt-8 rounded-3xl bg-[#f2f5f9] p-5">
+      <h3 id={`money-${id}`} className="text-xl font-semibold text-drexel-navy">Budget</h3>
+      <ul className="mt-2 space-y-1 text-slate-800">
+        {d.data.lines.map((l) => <li key={`l${l.id}`}>{l.budget}: <strong>{l.name}</strong>, expected {dollars(l.expected_cents)}{l.approved_cents != null ? `, approved ${dollars(l.approved_cents)}` : ""}</li>)}
+        {d.data.spend.map((s) => <li key={`s${s.id}`}>{s.item}: {dollars(s.amount_cents)} ({s.status === "requested" ? "waiting for Finance" : s.status})</li>)}
+      </ul>
+      {d.data.spend.length > 0 && <p className="mt-2 text-sm text-slate-600">Approved or paid so far: {dollars(spent)}. Details are in Finance.</p>}
+    </section>
   );
 }
 

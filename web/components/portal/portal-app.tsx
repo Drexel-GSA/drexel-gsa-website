@@ -26,6 +26,8 @@ import { SignIn, SignOut } from "./sign-in";
 import { Training } from "./training";
 import { Votes } from "./votes";
 import { Applications } from "./applications";
+import { Finance } from "./finance";
+import { Tools } from "./tools";
 import { Notice, Panel } from "./ui";
 
 const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
@@ -34,13 +36,14 @@ const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "resources", label: "Resources" },
   { id: "library", label: "Documents" },
   { id: "votes", label: "Votes" },
+  { id: "finance", label: "Finance" },
   { id: "departments", label: "Departments" },
   { id: "team", label: "Team" },
   { id: "training", label: "Training" },
   { id: "manage", label: "Manage", admin: true },
 ];
 /** Requests and reports are left out of the menu for now but still work. Old addresses keep working too. */
-const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "office", "checklists", "advisors", "send", "invite", "requests", "reports", "calendar-control", "applications"]);
+const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "office", "checklists", "advisors", "send", "invite", "requests", "reports", "calendar-control", "applications", "tools"]);
 const OLD: Record<string, Section> = { overview: "home", deadlines: "calendar", people: "team", audit: "manage" };
 const PREVIEW_DEPARTMENT = "Student Life";
 
@@ -108,8 +111,8 @@ export function PortalApp() {
   // What an admin sees when checking a chair's view. Display only: the server still decides what each person may do.
   const view: Me = preview ? { ...me, role: "officer", department: PREVIEW_DEPARTMENT, title: "Chair" } : me;
   const admin = view.role === "admin";
-  const menu = MENU.filter((m) => !m.admin || admin);
-  const current = ["manage", "office", "checklists", "advisors", "send", "invite", "calendar-control", "applications"].includes(tab) && !admin ? "home" : tab;
+  const menu = MENU.filter((m) => (!m.admin || admin) && (m.id !== "finance" || admin || (view.tools?.finance ?? "none") !== "none"));
+  const current = ["manage", "office", "checklists", "advisors", "send", "invite", "calendar-control", "applications", "tools"].includes(tab) && !admin ? "home" : tab;
   const go = (id: Section) => {
     setTab(id);
     if (id !== tab || window.location.hash !== `#${id}`) {
@@ -123,7 +126,7 @@ export function PortalApp() {
     go("calendar");
     setTimeout(() => window.dispatchEvent(new Event("portal:add-date")), 60);
   };
-  const title = MENU.find((m) => m.id === current)?.label ?? ({ office: "Office access", checklists: "Joining and leaving", advisors: "Advisors", send: "Send to an advisor", invite: "Invite to the team", requests: "Requests", "calendar-control": "Calendar control", applications: "Applications" }[current as string] ?? "Monthly reports");
+  const title = MENU.find((m) => m.id === current)?.label ?? ({ office: "Office access", checklists: "Joining and leaving", advisors: "Advisors", send: "Send to an advisor", invite: "Invite to the team", requests: "Requests", "calendar-control": "Calendar control", applications: "Applications", tools: "Tools" }[current as string] ?? "Monthly reports");
   const items = (list: typeof menu, cls: (on: boolean) => string) =>
     list.map((m) => (
       <a
@@ -194,7 +197,8 @@ export function PortalApp() {
             {current === "resources" && <Resources go={go} />}
             {current === "library" && <Library me={view} />}
             {current === "votes" && <Votes me={view} />}
-            {current === "departments" && <Departments />}
+            {current === "finance" && <Finance key={view.role + (view.department ?? "")} me={view} />}
+            {current === "departments" && <Departments me={view} />}
             {current === "team" && <People me={view} onMyPhoto={(photo) => setMe({ ...me, photo })} />}
             {current === "training" && <Training me={view} />}
             {current === "requests" && <Requests me={view} />}
@@ -207,6 +211,7 @@ export function PortalApp() {
             {current === "invite" && admin && <Invite me={view} />}
             {current === "calendar-control" && admin && <CalendarControl />}
             {current === "applications" && admin && <Applications me={view} />}
+            {current === "tools" && admin && <Tools />}
           </div>
         )}
       </div>
@@ -220,7 +225,7 @@ export function PortalApp() {
       <dialog ref={more} aria-label="More" onClick={(e) => (e.target === e.currentTarget || (e.target as Element).closest("a")) && e.currentTarget.close()} className="mb-0! w-full max-w-none! rounded-t-3xl bg-drexel-navy-dark text-white lg:hidden">
         <div className="p-5">
           <div className="flex justify-end"><button type="button" aria-label="Close" className="grid size-11 place-items-center rounded-full hover:bg-white/10" onClick={() => more.current?.close()}><Icon name="close" /></button></div>
-          {items(menu.filter((m) => ["library", "votes", "departments", "training", "manage"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
+          {items(menu.filter((m) => ["library", "votes", "finance", "departments", "training", "manage"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
           <div className="mt-4 border-t border-white/15 px-2 pt-5">{account}</div>
         </div>
       </dialog>
@@ -237,6 +242,7 @@ function Manage({ go }: { go: (s: Section) => void }) {
     { id: "checklists", title: "Joining and leaving", text: "Checklists for new and departing members: access, handover, training and the website." },
     { id: "send", title: "Send to an advisor", text: "An Excel roster with the people who need something at the top, and an email to the advisor who can arrange it." },
     { id: "advisors", title: "Advisors", text: "Who advises the GSA, how to reach them, and what each one can arrange." },
+    { id: "tools", title: "Tools", text: "Who can use Finance (and later other tools): a level per department, and for any one person." },
     { id: "calendar-control", title: "Calendar control", text: "How much of the calendar each department, or one person, can change." },
     { id: "office", title: "Office access", text: "Cards, keys and codes for GSA spaces: requests, who holds what, and what to take back." },
     { id: "requests", title: "Requests", text: "Co-sponsorship requests and feedback from the public form." },

@@ -5,7 +5,7 @@ import type { Deadline, Grant, Member, TrainingData } from "./api";
 import { forDepartment } from "./training-rules.ts";
 import { needsDoing } from "./calendar-rules.ts";
 
-export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "manage" | "office" | "checklists" | "advisors" | "send" | "invite" | "library" | "requests" | "reports" | "calendar-control" | "votes" | "applications";
+export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "manage" | "office" | "checklists" | "advisors" | "send" | "invite" | "library" | "requests" | "reports" | "calendar-control" | "votes" | "applications" | "finance" | "tools";
 export type Attention = { kind: "chairs" | "access" | "office" | "checklists" | "profiles" | "overdue" | "training" | "requests"; title: string; detail: string; action: string; section: Section };
 export type Hit = { kind: string; title: string; detail: string; section: Section; href?: string; hash?: string };
 export type Resource = { title: string; detail: string; href?: string; section?: Section };
