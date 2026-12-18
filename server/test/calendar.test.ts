@@ -145,3 +145,25 @@ test("tasks: search, Only mine, and an event's progress", () => {
   assert.deepEqual(sortEntries([{ ...task, id: 12, status: "done" }, { ...task, id: 13, status: "todo" }], "status").map((x) => x.id), [13, 12]);
   assert.equal(initials("Alex  Rivera"), "AR");
 });
+
+test("a sync by hand says what it did", async () => {
+  const { syncNote } = await import("../../web/components/portal/calendar-rules.ts");
+  const base = { from_notion: 0, to_notion: 0, added: 0, deleted: 0, problems: [] as string[] };
+  assert.equal(syncNote({ ran: true, result: base }), "Up to date with Notion.");
+  assert.equal(syncNote({ ran: true, result: { ...base, added: 18, to_notion: 2 } }), "Synced: 18 new from Notion, 2 sent to Notion.");
+  assert.match(syncNote({ ran: true, result: { ...base, problems: ["Unknown person: X"] } }), /1 problem: Unknown person: X$/);
+  assert.match(syncNote({ ran: false }), /last two minutes/);
+});
+
+test("holidays and meetings just happen: never overdue, nothing to mark done", async () => {
+  const { needsDoing, KINDS } = await import("../../web/components/portal/calendar-rules.ts");
+  assert.ok(KINDS.some((k) => k.key === "holiday"));
+  assert.equal(needsDoing("holiday"), false);
+  assert.equal(needsDoing("meeting"), false);
+  for (const k of ["event", "task", "deadline", undefined]) assert.equal(needsDoing(k), true, String(k));
+  const { needsAttention } = await import("../../web/components/portal/home-data.ts");
+  const base = { today: "2027-01-20", departments: [], members: [], openGrants: [], training: { modules: [], matrix: null }, newRequests: 0 };
+  const passed = needsAttention({ ...base, deadlines: [{ title: "MLK Day", due_on: "2027-01-18", kind: "holiday" }, { title: "Board meeting", due_on: "2027-01-15", kind: "meeting" }] });
+  assert.equal(passed.filter((i) => i.kind === "overdue").length, 0);
+  assert.equal(needsAttention({ ...base, deadlines: [{ title: "Form", due_on: "2027-01-18", kind: "deadline" }] })[0].kind, "overdue");
+});

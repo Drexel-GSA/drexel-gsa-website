@@ -169,7 +169,7 @@ export type Deadline = {
   done_at: string | null;
   done_by: string | null;
   created_by: string;
-  kind?: "event" | "task" | "deadline" | "meeting";
+  kind?: "event" | "task" | "deadline" | "meeting" | "holiday";
   stage?: string | null;
   /** Tasks only. */
   status?: "todo" | "doing" | "done" | null;

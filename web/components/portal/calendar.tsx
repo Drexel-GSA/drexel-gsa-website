@@ -5,6 +5,9 @@ import { api, DEPARTMENTS, easternToday, type Me } from "./api";
 import {
   addMonths, CATEGORIES, dayEntries, finished, fmt, initials, KINDS, lastDay, LEVELS, matches, monthStart, NO_FILTERS, overlaps, plus, range, SORTS, sortEntries, STAGES, TASK_STATUSES, taskCount, timeText, VIEWS, weekday, weekStart, WHOLE_BOARD,
   type Category, type Entry, type Filters, type Kind, type Level, type Person, type Sort, type Stage, type TaskStatus, type View,
+  needsDoing,
+  syncNote,
+  type SyncReply,
 } from "./calendar-rules";
 import { Icon } from "./icons";
 import { hue } from "./look";
@@ -26,7 +29,7 @@ const STATUS_LOOK: Record<TaskStatus, string> = {
   doing: "bg-sky-100 text-sky-900",
   done: "bg-emerald-100 text-emerald-900",
 };
-const KIND_MARK: Partial<Record<Kind, string>> = { deadline: "⚑ ", meeting: "◷ " };
+const KIND_MARK: Partial<Record<Kind, string>> = { deadline: "⚑ ", meeting: "◷ ", holiday: "★ " };
 const taskMark = (e: Entry) => (e.status === "done" ? "☑ " : "☐ ");
 const mark = (e: Entry) => (e.kind === "task" ? taskMark(e) : (KIND_MARK[e.kind] ?? ""));
 const STAGE_LOOK: Record<Stage, string> = {
@@ -50,6 +53,8 @@ function load(): Saved {
   }
 }
 
+type NotionSync = { connected: boolean; busy: boolean; note: string | null };
+
 export function Calendar({ me }: { me: Me }) {
   const list = useLoad(() => api<Data>("/deadlines?all=1"));
   const today = easternToday();
@@ -67,9 +72,22 @@ export function Calendar({ me }: { me: Me }) {
   }, [view, filters, sort]);
   // Bring in changes made in the Notion calendar (the server does this at most every couple of minutes).
   const reload = list.reload;
+  const [notion, setNotion] = useState<NotionSync>({ connected: false, busy: false, note: null });
+  const askNotion = (now: boolean) =>
+    api<SyncReply>(`/calendar/notion${now && me.role === "admin" ? "?now=1" : ""}`, { method: "POST" }).then((r) => {
+      const changed = r.result ? r.result.from_notion + r.result.added + r.result.deleted : 0;
+      if (changed > 0) reload();
+      return r;
+    });
+  const syncNotion = () => {
+    setNotion((n) => ({ ...n, busy: true, note: null }));
+    askNotion(true)
+      .then((r) => setNotion({ connected: r.connected, busy: false, note: syncNote(r) }))
+      .catch((e: unknown) => setNotion((n) => ({ ...n, busy: false, note: `Couldn’t sync: ${e instanceof Error ? e.message : String(e)}` })));
+  };
   useEffect(() => {
-    api<{ ran: boolean; result?: { from_notion: number; added: number; deleted: number } }>("/calendar/notion", { method: "POST" })
-      .then((r) => r.ran && r.result && r.result.from_notion + r.result.added + r.result.deleted > 0 && reload())
+    askNotion(false)
+      .then((r) => setNotion((n) => ({ ...n, connected: r.connected })))
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -104,8 +122,14 @@ export function Calendar({ me }: { me: Me }) {
             </button>
           ))}
         </div>
+        {notion.connected && (
+          <div className={`flex items-center gap-3 ${level === "view" ? "ml-auto" : "sm:ml-auto"}`}>
+            {notion.note && <p role="status" className="text-sm text-slate-600">{notion.note}</p>}
+            <Button variant="quiet" disabled={notion.busy} onClick={syncNotion}>{notion.busy ? "Syncing…" : "Sync with Notion"}</Button>
+          </div>
+        )}
         {level !== "view" && (
-          <Button className="ml-auto gap-2" onClick={() => setOpen({ kind: "new", on: view === "day" ? anchor : undefined, as: view === "tasks" ? "task" : undefined })}><Icon name="plus" />{view === "tasks" ? "Add a task" : "Add a date"}</Button>
+          <Button className={`${notion.connected ? "" : "ml-auto "}gap-2`} onClick={() => setOpen({ kind: "new", on: view === "day" ? anchor : undefined, as: view === "tasks" ? "task" : undefined })}><Icon name="plus" />{view === "tasks" ? "Add a task" : "Add a date"}</Button>
         )}
       </div>
 
@@ -467,7 +491,7 @@ function ListView({ entries, today, onOpen, reload }: { entries: Entry[]; today:
           </thead>
           <tbody>
             {entries.map((e) => {
-              const overdue = !finished(e) && lastDay(e) < today && e.kind !== "meeting";
+              const overdue = !finished(e) && lastDay(e) < today && needsDoing(e.kind);
               return (
                 <tr key={e.id} className={finished(e) ? "text-slate-500" : ""}>
                   <td className={td}>
@@ -753,7 +777,7 @@ function Editor({ level, me, departments, all, people, entry, start, as, forEven
               {KINDS.map((k) => <Toggle key={k.key} on={kind === k.key} onClick={() => (setKind(k.key), setDirty(true))}>{k.label}</Toggle>)}
             </div>
             <p className="mt-1.5 text-sm text-slate-600">
-              {kind === "task" ? "A piece of work with a due date, given to one or more people. It can belong to an event." : kind === "event" ? "Something happening, with planning stages. Break it into tasks once it's saved." : kind === "meeting" ? "A meeting at a set time." : "Something due on a day, like a form or a report."}
+              {kind === "task" ? "A piece of work with a due date, given to one or more people. It can belong to an event." : kind === "event" ? "Something happening, with planning stages. Break it into tasks once it's saved." : kind === "meeting" ? "A meeting at a set time." : kind === "holiday" ? "A day off, such as a federal holiday. Nothing to do or mark done." : "Something due on a day, like a form or a report."}
             </p>
           </fieldset>
           {kind === "event" && (
