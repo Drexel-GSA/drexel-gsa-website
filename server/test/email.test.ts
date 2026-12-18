@@ -139,3 +139,11 @@ test("past emails: one newsletter and one event email are picked, with no test n
   const prompt = systemPrompt(new Date(), "--- Past newsletter email");
   assert.match(prompt, /never copy facts/);
 });
+
+import { monthRange } from "../email-ai.ts";
+
+test("month ranges follow Philadelphia time", () => {
+  assert.deepEqual(monthRange("2027-01"), { start: "2027-01-01T04:00:00.000Z", end: "2027-02-01T05:00:00.000Z", label: "January 2027" });
+  assert.equal(monthRange("2027-13"), null);
+  assert.equal(monthRange("Jan"), null);
+});

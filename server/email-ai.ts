@@ -27,10 +27,24 @@ export type SiteEvent = {
   dates: { startsAt: string | null; endsAt: string | null; venue: string | null; registrationUrl: string | null }[] | null;
 };
 
-/** Published events from 2 weeks ago to 5 months ahead (public data only). */
-export async function websiteEvents(env: Env, now = new Date()): Promise<SiteEvent[]> {
-  const start = new Date(now.getTime() - 14 * 86_400_000).toISOString();
-  const end = new Date(now.getTime() + 150 * 86_400_000).toISOString();
+/** "2027-01" -> the start and end of that month in Philadelphia. */
+export function monthRange(month: string): { start: string; end: string; label: string } | null {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!m) return null;
+  const y = +m[1];
+  const mo = +m[2] - 1;
+  // Midnight in Philadelphia is 04:00 or 05:00 UTC depending on daylight saving.
+  const start = new Date(Date.UTC(y, mo, 1, 4)).toISOString();
+  const end = new Date(Date.UTC(y, mo + 1, 1, 5)).toISOString();
+  const label = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, mo, 15)));
+  return { start, end, label };
+}
+
+/** Published events (public data only): one month if given, else 2 weeks ago to 5 months ahead. */
+export async function websiteEvents(env: Env, now = new Date(), month?: string): Promise<SiteEvent[]> {
+  const r = month ? monthRange(month) : null;
+  const start = r?.start ?? new Date(now.getTime() - 14 * 86_400_000).toISOString();
+  const end = r?.end ?? new Date(now.getTime() + 150 * 86_400_000).toISOString();
   return publicQuery<SiteEvent[]>(
     env,
     `*[_type == "event" && defined(slug.current) && ((startsAt >= $start && startsAt <= $end) || count(dates[startsAt >= $start && startsAt <= $end]) > 0)] | order(startsAt asc)[0...40]{

@@ -257,8 +257,24 @@ Important info (optional): waivers, guest policy, refunds, transportation
 Contact for questions (optional, default dsogsa@drexel.edu):`,
 };
 
+const nextMonth = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+  const y = +p.year;
+  const m = +p.month;
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+};
+
 function AskAi({ email, onChange }: { email: Email; onChange: (e: Email) => void }) {
   const act = useAction();
+  const [month, setMonth] = useState(nextMonth);
+  const fromMonth = () =>
+    act.run(async () => {
+      const r = await api<{ email: Email; note: string; events?: string[] }>("/emails/ai", { method: "POST", body: { email, instruction: text, month } });
+      setUndo(email);
+      onChange(r.email);
+      setNote(`Used ${r.events?.length ?? 0} website event${r.events?.length === 1 ? "" : "s"}: ${(r.events ?? []).join(", ")}. ${r.note || ""}`);
+      setText("");
+    });
   const [text, setText] = useState("");
   const [undo, setUndo] = useState<Email | null>(null);
   const [note, setNote] = useState("");
@@ -274,6 +290,11 @@ function AskAi({ email, onChange }: { email: Email; onChange: (e: Email) => void
   return (
     <section className="rounded-3xl border border-[#c9d8ea] bg-[#f1f6fc] p-5">
       <h3 className="font-semibold text-drexel-navy">Ask AI to edit this email</h3>
+      <div className="mt-3 flex flex-wrap items-end gap-3 rounded-2xl bg-white p-4">
+        <Field label="Newsletter month"><input type="month" className={inputCls} value={month} disabled={act.busy} onChange={(e) => setMonth(e.target.value)} /></Field>
+        <Button disabled={act.busy || !month} onClick={fromMonth}>{act.busy ? "Working…" : "Make newsletter from website events"}</Button>
+        <p className="w-full text-sm text-slate-600">Uses every event published on the website that month. Anything you type in the box below is added as extra notes.</p>
+      </div>
       <p className="mt-1 text-sm text-slate-600">
         Paste your notes and it picks the template for you: one event becomes an event email, several become the monthly newsletter. Or say what to change, e.g. &ldquo;fill this in from the details below&rdquo; or &ldquo;make the intro shorter&rdquo;. It only uses what you give it and never invents links or pictures. Always read it before sending.
       </p>
