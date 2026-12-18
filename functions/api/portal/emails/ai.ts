@@ -30,7 +30,7 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
   let busy = 0;
   for (const extra of attempts) {
     try {
-      const out = (await ai.run(model, { messages, max_tokens: 4000, temperature: 0.2, ...extra })) as { response?: unknown };
+      const out = (await ai.run(model, { messages, max_tokens: 6000, temperature: 0.4, ...extra })) as { response?: unknown };
       result = parseAiEmail(out?.response, email, instruction);
       if (result) break;
     } catch {

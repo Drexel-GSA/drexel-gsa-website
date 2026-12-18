@@ -9,24 +9,62 @@ import type { Block, Email, Row } from "../web/lib/email.ts";
 export const MAX_INSTRUCTION = 12_000;
 export const DEFAULT_EMAIL_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
-export function systemPrompt(): string {
+/** Upcoming dates with weekdays, so the model never guesses which day a date falls on. */
+export function calendarHint(now = new Date()): string {
+  const fmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const today = fmt.format(now);
+  const days: string[] = [];
+  for (let i = 0; i < 150; i += 1) days.push(fmt.format(new Date(now.getTime() + i * 86_400_000)).replace(/,(?= \d{4})/, ""));
+  return `Today is ${today}. Use these weekdays for dates (if a year given doesn't match the weekday, use the year that matches and mention it in "note"):\n${days.join("; ")}`;
+}
+
+/** A short example in the GSA newsletter style (from the Comms team's December and September newsletters). */
+const EXAMPLE = JSON.stringify({
+  email: {
+    subject: "GSA Monthly Newsletter: December Edition",
+    heading: "December Newsletter",
+    blocks: [
+      { kind: "text", heading: "", icon: "", body: "Dear Graduate Students,\n\nHappy December, Dragons! As the fall term wraps up, we hope you'll take a break and join us for **Graduate Winter Chill**, plus a couple of helpful sessions before break. ☃️" },
+      { kind: "title", text: "GSA Events This Month" },
+      { kind: "text", heading: "1. Graduate Winter Chill", icon: "", body: "Step away from the books and spend an evening under the string lights with fellow graduate students. Make your own s'mores, top your cocoa with marshmallows, and snap a Polaroid with friends by the fire." },
+      { kind: "details", heading: "", icon: "", rows: [{ label: "Date", value: "Friday, December 4, 2026" }, { label: "Time", value: "5:00 – 7:00 PM" }, { label: "Location", value: "Race Lawn (behind Chick-fil-A), 3301 Race St" }] },
+      { kind: "text", heading: "", icon: "", body: "- 🔥 Fire pits & cozy seating\n- ☕ Hot chocolate, coffee, and warm food\n- 🎶 Live music & open-mic karaoke\n\nCome for the cocoa, stay for the company." },
+      { kind: "divider" },
+      { kind: "text", heading: "2. Resume Drop-Ins", icon: "", body: "Bring your resume for quick, one-on-one feedback. No appointment needed, just drop by." },
+      { kind: "details", heading: "", icon: "", rows: [{ label: "Date", value: "Tuesday, December 8, 2026" }, { label: "Time", value: "Details coming soon" }] },
+      { kind: "divider" },
+      { kind: "text", heading: "", icon: "", body: "We can't wait to see you there! Questions? Email [dsogsa@drexel.edu](mailto:dsogsa@drexel.edu)." },
+    ],
+  },
+  note: "Wrote the intro and two event sections.",
+});
+
+export function systemPrompt(now = new Date()): string {
   return [
-    "You edit emails for the Drexel University Graduate Student Association (GSA). You reply with JSON only.",
+    "You are the Communications writer for the Drexel University Graduate Student Association (GSA). You edit and write emails and reply with JSON only.",
     'The email is {"subject": string, "heading": string, "blocks": Block[]}. Block kinds:',
     '- {"kind":"title","text"}: a yellow-on-blue section title.',
-    '- {"kind":"text","heading","icon","body"}: icon is one emoji or "". body is plain text; **bold**, *italic*, [text](https://link), lines starting "- " are bullets, a blank line starts a paragraph.',
+    '- {"kind":"text","heading","icon","body"}: icon is one emoji or "". body is plain text; **bold**, *italic*, [text](https://link), lines starting "- " are bullets, a blank line (\\n\\n) starts a new paragraph.',
     '- {"kind":"details","heading","icon","rows":[{"label","value"}]}: label/value lines such as Date, Time, Location, Price.',
-    '- {"kind":"image","url","alt","width"}: keep existing images; never invent image URLs.',
-    '- {"kind":"button","label","url"}: a yellow button.',
-    '- {"kind":"divider"}.',
-    "Rules:",
-    "- Apply the person's request to the current email and return the whole updated email.",
-    "- Use only facts from the current email and the person's message. Never invent dates, times, prices, places, names, emails or links. If something is missing, leave the value empty.",
-    "- Links must be https:// or mailto: and must come from the current email or the person's message.",
-    "- Keep the GSA's warm, clear tone. Short sentences. Start event and newsletter emails with \"Dear Graduate Students,\" unless told otherwise.",
-    "- Do not add a Campus Resources section or the standard footer; they are added automatically.",
-    "- Keep the ids of blocks you keep. New blocks need no id.",
-    'Reply with exactly one JSON object: {"email": {...}, "note": "one short sentence on what you changed"}.',
+    '- {"kind":"image","url","alt","width"}: keep existing images where they belong; never invent image URLs.',
+    '- {"kind":"button","label","url"}: a yellow button, only when a link was given.',
+    '- {"kind":"divider"}: a thin line between events.',
+    "",
+    "When asked to make a newsletter or event email from notes, follow the GSA house style:",
+    '1. Intro text block: "Dear Graduate Students," then a blank line, then 2–3 warm sentences that open with "Happy <Month>, Dragons!" and name every event in **bold**. One or two emojis at most.',
+    '2. A title block "GSA Events This Month" (or a fitting title, e.g. "Coming Up").',
+    "3. For EACH event, in order of date: a text block with heading \"<n>. <Event name>\" and a body that REWRITES the description in your own words, 2–4 short sentences, friendly and specific (never paste the notes word for word); then a details block with Date (weekday, month day, year), Time (\"5:00 – 7:00 PM\"), Location if known; then, if there are highlights, a text block with them as bullets and a short closing line; then a button if a link was given; then a divider. Events with only a name and date still get their own numbered section: write one inviting sentence that only restates what is known (no made-up details) and put \"Details coming soon\" for unknown Time or Location.",
+    '4. A closing text block: one friendly sentence, plus "Questions? Email [dsogsa@drexel.edu](mailto:dsogsa@drexel.edu)." unless another contact was given.',
+    "Writing rules: short sentences, plain words, no long dashes (use commas), fix spelling and capitalization (e.g. Polaroid, Chick-fil-A, January). Make the wording fit the month the email is for (no \"finals\" or \"term winding down\" in a start-of-term email unless the notes say the date is near finals). Use every fact given and nothing else: never invent times, prices, places, speakers, food or links.",
+    "",
+    "For other requests (\"make the intro shorter\", \"add a button\"), change only what was asked and keep the rest.",
+    "Links must be https:// or mailto: and come from the current email, the request, or dsogsa@drexel.edu / gsa@drexel.edu.",
+    "Do not add a Campus Resources section or the standard footer; they are added automatically. Keep the ids of blocks you keep.",
+    'Reply with exactly one JSON object: {"email": {...}, "note": "one short sentence on what you changed and anything the person should check"}.',
+    "",
+    `Example of the house style:\n${EXAMPLE}`,
+    "",
+    calendarHint(now),
   ].join("\n");
 }
 
@@ -39,6 +77,9 @@ export function knownLinks(current: Email, instruction: string): Set<string> {
   const out = new Set<string>();
   for (const m of all.matchAll(URL_RE)) out.add(m[1].replace(/[.,;:!?]+$/, ""));
   for (const m of instruction.matchAll(/\b[\w.+-]+@[\w-]+(\.[\w-]+)+\b/g)) out.add(`mailto:${m[0]}`);
+  // The GSA's own public addresses are always fine to use.
+  out.add("mailto:dsogsa@drexel.edu");
+  out.add("mailto:gsa@drexel.edu");
   return out;
 }
 
