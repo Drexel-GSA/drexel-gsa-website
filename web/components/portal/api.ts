@@ -100,7 +100,7 @@ export type Report = {
   updated_at: string;
 };
 export type Rollup = { period: string; submitted: string[]; missing: string[]; totals: { events_held: number; attendance: number; spend_cents: number }; markdown: string };
-export type Module = { id: number; slug: string; title: string; description: string | null; url: string | null; required: number };
+export type Module = { id: number; slug: string; title: string; description: string | null; url: string | null; required: number; quest?: { levels: number; passed: number } | null };
 export type Deadline = {
   id: number;
   title: string;

@@ -1,5 +1,6 @@
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
+import { QUESTS } from "../../../../server/quests.ts";
 import { bool, int, str } from "../../../../server/validate.ts";
 
 type Module = { id: number; slug: string; title: string; description: string | null; url: string | null; required: number; sort: number };
@@ -23,7 +24,10 @@ export const onRequestGet = portal(async ({ env, data }) => {
     ]);
     matrix = { members: members.results, completions: done.results };
   }
-  return json({ modules, completed: mine, matrix });
+  const quests = new Set(QUESTS.map((q) => q.slug));
+  const { results: progress } = await env.DB.prepare("SELECT slug, passed FROM quest_progress WHERE member_id = ?1").bind(data.member.id).all<{ slug: string; passed: number }>();
+  const levels = Object.fromEntries(QUESTS.map((q) => [q.slug, q.levels.length]));
+  return json({ modules: modules.map((m) => ({ ...m, quest: quests.has(m.slug) ? { levels: levels[m.slug], passed: progress.find((p) => p.slug === m.slug)?.passed ?? 0 } : null })), completed: mine, matrix });
 });
 
 /** POST /api/portal/training (admin): add a module. */

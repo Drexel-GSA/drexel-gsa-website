@@ -77,6 +77,16 @@ Board members sign in with the Notion account they use in the GSA workspace. Two
 
 If sign-in sends you back with a message: *workspace* means the account isn't in the listed workspace; *roster* means the email isn't on the roster (or `BOOTSTRAP_ADMINS` doesn't match).
 
+## Editing the website from the portal
+
+Board members edit events and their About-page profile in the portal (**Website** in the menu). Nobody needs a Sanity login.
+
+- **Setup (once):** in sanity.io → project → API → Tokens, create a token named `GSA portal` with **Editor** permission. Add it in Cloudflare Pages → Settings → Variables and secrets as a **Secret** named `SANITY_WRITE_TOKEN`, then redeploy. Until then the Website section says editing isn't switched on.
+- **Database:** run `server/migrations/0005_website.sql` once (D1 Console, or `npm run db:migrate:remote`).
+- **Who can do what:** officers edit their own department's events (an event belongs to the department of whoever created it in the portal; events made in Studio belong to nobody, so only Communications and admins edit them). Saves go to a draft. Communications and admins publish. Only admins change the About-page board.
+- **About page:** admins turn on "Show" and set a position per person, click **Copy to website draft**, then **Publish About page**. People added directly in Studio are never removed by a sync.
+- **Safety:** the token is used only on the server; every write is checked against a field allow-list and logged in the change log; photos are re-saved in the browser and refused if they still carry camera or GPS data; a save fails instead of overwriting if someone else changed the same event meanwhile.
+
 ## How sign-in is checked
 
 - Cloudflare Access shows the login page and adds a signed token to every portal request. `server/auth.ts` verifies it on **every** API call: signature against Access's published keys, issuer, audience, expiry. A request without a valid token gets 401, even if an Access rule were misconfigured.

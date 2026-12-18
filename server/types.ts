@@ -45,6 +45,10 @@ export interface Env {
   NOTION_API_URL?: string;
   /** Cloudflare Turnstile secret for the public request form. */
   TURNSTILE_SECRET?: string;
+  /** Website editing from the portal (server/sanity.ts). The token is an Editor robot token, kept as a secret. */
+  SANITY_PROJECT_ID?: string;
+  SANITY_DATASET?: string;
+  SANITY_WRITE_TOKEN?: string;
   /** Salt for hashing IP addresses in rate limits. */
   RATE_SALT?: string;
 }

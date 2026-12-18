@@ -1,6 +1,9 @@
 "use client";
 
 import { api, when, type Me, type Module } from "./api";
+import { useState } from "react";
+import { Checklist } from "./checklist";
+import { QuestSheet } from "./quest";
 import { Button, Field, inputCls, Notice, Panel, td, th, useAction, useLoad } from "./ui";
 
 type Data = {
@@ -13,14 +16,30 @@ export function Training({ me }: { me: Me }) {
   const t = useLoad(() => api<Data>("/training"));
   const act = useAction();
   const done = new Map((t.data?.completed ?? []).map((c) => [c.module_id, c.completed_at]));
+  const [quest, setQuest] = useState<string | null>(null);
 
   return (
     <div className="space-y-6">
+      <Checklist me={me} memberId={me.id} kind="onboard" title="My onboarding" />
       <Panel title="Yours">
         {t.error && <Notice>{t.error}</Notice>}
         {act.error && <Notice>{act.error}</Notice>}
         <ul className="divide-y divide-slate-100">
           {t.data?.modules.map((m) => (
+            m.quest ? (
+              <li key={m.id} className="flex flex-wrap items-center gap-4 py-4">
+                <div className="min-w-0 flex-1">
+                  <span className="font-semibold text-drexel-navy">{m.title}</span>
+                  {m.required ? <span className="ml-2 text-sm font-semibold text-slate-600">Required</span> : null}
+                  {m.description && <span className="block text-sm text-slate-600">{m.description}</span>}
+                  <span className="mt-2 flex items-center gap-3">
+                    <span className="h-2 w-40 overflow-hidden rounded-full bg-slate-200"><span className="block h-full rounded-full bg-emerald-600" style={{ width: `${Math.min(100, (m.quest.passed / m.quest.levels) * 100)}%` }} /></span>
+                    <span className="text-sm text-slate-600">{done.has(m.id) ? `Done ${when(done.get(m.id))}` : `${m.quest.passed}/${m.quest.levels} levels`}</span>
+                  </span>
+                </div>
+                <Button variant={done.has(m.id) ? "quiet" : "primary"} onClick={() => setQuest(m.slug)}>{done.has(m.id) ? "Replay" : m.quest.passed ? "Continue quest" : "Start quest"}</Button>
+              </li>
+            ) : (
             <li key={m.id} className="flex items-start gap-3 py-3">
               <input
                 id={`m-${m.id}`}
@@ -38,10 +57,12 @@ export function Training({ me }: { me: Me }) {
               </label>
               {m.url && <a href={m.url} className="text-sm text-drexel-blue underline" target="_blank" rel="noopener noreferrer">Open</a>}
             </li>
+            )
           ))}
         </ul>
       </Panel>
       {me.role === "admin" && t.data?.matrix && <Matrix data={t.data} reload={t.reload} />}
+      {quest && <QuestSheet slug={quest} onClose={() => { setQuest(null); t.reload(); }} />}
     </div>
   );
 }

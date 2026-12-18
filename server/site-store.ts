@@ -1,0 +1,160 @@
+/** Drafts, publishing and ownership for website documents edited from the portal. */
+import { audit } from "./guard.ts";
+import { HttpError } from "./http.ts";
+import { canEditOwned, canPublish, draftId, publishedId, type SanityConfig, sanityMutate, sanityQuery } from "./sanity.ts";
+import { applyFields, eventProblems } from "./site.ts";
+import type { D1Database, Member } from "./types.ts";
+
+export type Doc = Record<string, unknown> & { _id: string; _type: string; _rev?: string };
+export type Pair = { draft: Doc | null; published: Doc | null };
+
+export const EDITABLE_TYPES = ["event", "boardTerm"] as const;
+export type EditableType = (typeof EDITABLE_TYPES)[number];
+
+export async function loadPair(c: SanityConfig, id: string): Promise<Pair> {
+  const r = await sanityQuery<{ draft: Doc | null; published: Doc | null }>(c, `{"draft": *[_id == $d][0], "published": *[_id == $p][0]}`, {
+    d: draftId(id),
+    p: publishedId(id),
+  });
+  return { draft: r.draft ?? null, published: r.published ?? null };
+}
+
+export const current = (p: Pair) => p.draft ?? p.published;
+
+export async function ownerOf(db: D1Database, id: string): Promise<string | null> {
+  const row = await db.prepare("SELECT department FROM site_owners WHERE doc_id = ?1").bind(publishedId(id)).first<{ department: string }>();
+  return row?.department ?? null;
+}
+
+/** Throws unless this member may edit this document. Board terms are admin-only. */
+export async function assertCanEdit(db: D1Database, member: Member, type: string, id: string) {
+  if (type === "boardTerm") {
+    if (member.role !== "admin") throw new HttpError(403, "Only admins can change the board on the About page.");
+    return;
+  }
+  if (!canEditOwned(member, await ownerOf(db, id))) {
+    throw new HttpError(403, "You can edit your own department's events. Ask Communications to change this one.");
+  }
+}
+
+/**
+ * Saves checked fields into the draft. `rev` is the version the person started from; if the document moved on
+ * since (someone else saved, or edited in Studio), Sanity refuses and the portal asks them to reload.
+ */
+export async function saveDraft(c: SanityConfig, pair: Pair, id: string, type: EditableType, fields: Record<string, unknown>, rev: string | null) {
+  const base = current(pair);
+  if (base && base._type !== type) throw new HttpError(400, "That isn't a document of this kind.");
+  if (rev !== null && base?._rev && base._rev !== rev) {
+    throw new HttpError(409, "Someone else changed this since you opened it. Reload to see their changes.");
+  }
+  const set: Record<string, unknown> = {};
+  const unset: string[] = [];
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === undefined) continue;
+    if (v === null || v === false) unset.push(k);
+    else set[k] = v;
+  }
+  if (pair.draft) {
+    const patch: Record<string, unknown> = { id: pair.draft._id };
+    if (pair.draft._rev) patch.ifRevisionID = pair.draft._rev;
+    if (Object.keys(set).length) patch.set = set;
+    if (unset.length) patch.unset = unset;
+    await sanityMutate(c, [{ patch }]);
+  } else {
+    const doc = applyFields({ ...(pair.published ?? { _type: type }), _id: draftId(id) } as Doc, fields);
+    delete doc._rev;
+    delete doc._createdAt;
+    delete doc._updatedAt;
+    await sanityMutate(c, [{ create: doc }]);
+  }
+}
+
+export function problems(doc: Doc): string[] {
+  if (doc._type === "event") return eventProblems(doc);
+  if (doc._type === "boardTerm") {
+    const members = (doc.members as { name?: string; role?: string }[] | undefined) ?? [];
+    return members.flatMap((m, i) => (!m.name || !m.role ? [`Board entry ${i + 1} needs a name and a position.`] : []));
+  }
+  return ["This kind of page can't be published from the portal."];
+}
+
+/** Copies the draft over the live version and removes the draft, in one transaction. */
+export async function publish(c: SanityConfig, db: D1Database, member: Member, pair: Pair, rev: string | null) {
+  if (!canPublish(member)) throw new HttpError(403, "Only Communications and admins can publish. Ask for a review instead.");
+  const draft = pair.draft;
+  if (!draft) throw new HttpError(400, "There are no unpublished changes.");
+  if (rev !== null && draft._rev !== rev) throw new HttpError(409, "The draft changed since you opened it. Reload, check it, then publish.");
+  const issues = problems(draft);
+  if (issues.length) throw new HttpError(400, `Fix these first: ${issues.join(" ")}`);
+  const live: Doc = { ...draft, _id: publishedId(draft._id) };
+  delete live._rev;
+  delete live._createdAt;
+  delete live._updatedAt;
+  await sanityMutate(c, [{ createOrReplace: live }, { delete: { id: draft._id } }]);
+  await db.batch([
+    db.prepare("UPDATE site_reviews SET resolved_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), resolved_by = ?1, outcome = 'published' WHERE doc_id = ?2 AND resolved_at IS NULL").bind(member.email, live._id),
+    audit(db, member.email, "publish", `site:${draft._type}`, null, { id: live._id, title: draft.title ?? draft.academicYear ?? null }),
+  ]);
+}
+
+export async function discard(c: SanityConfig, db: D1Database, member: Member, pair: Pair) {
+  if (!pair.draft) return;
+  await sanityMutate(c, [{ delete: { id: pair.draft._id } }]);
+  await db.batch([
+    db.prepare("UPDATE site_reviews SET resolved_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), resolved_by = ?1, outcome = 'discarded' WHERE doc_id = ?2 AND resolved_at IS NULL").bind(member.email, publishedId(pair.draft._id)),
+    audit(db, member.email, "discard_draft", `site:${pair.draft._type}`, null, { id: publishedId(pair.draft._id) }),
+  ]);
+}
+
+/** Fields the portal shows and edits, so the browser never receives the whole raw document. */
+export function eventView(p: Pair, owner: string | null, member: Member) {
+  const d = current(p)!;
+  return {
+    id: publishedId(d._id),
+    rev: d._rev ?? null,
+    hasDraft: !!p.draft,
+    isLive: !!p.published,
+    owner,
+    canEdit: canEditOwned(member, owner),
+    canPublish: canPublish(member),
+    problems: eventProblems(d),
+    doc: {
+      title: d.title ?? "",
+      slug: (d.slug as { current?: string } | undefined)?.current ?? "",
+      summary: d.summary ?? "",
+      category: d.category ?? "",
+      department: d.department ?? "",
+      status: d.status ?? "scheduled",
+      previousStartsAt: d.previousStartsAt ?? null,
+      dateTentative: !!d.dateTentative,
+      startsAt: d.startsAt ?? null,
+      endsAt: d.endsAt ?? null,
+      modality: d.modality ?? "",
+      venue: d.venue ?? "",
+      onlineDetails: d.onlineDetails ?? "",
+      accessibility: d.accessibility ?? "",
+      eligibility: d.eligibility ?? "",
+      cost: d.cost ?? "",
+      registrationUrl: d.registrationUrl ?? "",
+      soldOut: !!d.soldOut,
+      registrationOpensAt: d.registrationOpensAt ?? null,
+      registrationClosesAt: d.registrationClosesAt ?? null,
+      image: (() => {
+        const img = d.image as { asset?: { _ref?: string }; alt?: string; credit?: string } | undefined;
+        return img?.asset?._ref ? { assetId: img.asset._ref, alt: img.alt ?? "", credit: img.credit ?? "" } : null;
+      })(),
+      dates: ((d.dates as Record<string, unknown>[] | undefined) ?? []).map((x) => ({
+        _key: x._key,
+        startsAt: x.startsAt ?? null,
+        endsAt: x.endsAt ?? null,
+        status: x.status ?? "scheduled",
+        previousStartsAt: x.previousStartsAt ?? null,
+        dateTentative: !!x.dateTentative,
+        venue: x.venue ?? "",
+        note: x.note ?? "",
+        registrationUrl: x.registrationUrl ?? "",
+        soldOut: !!x.soldOut,
+      })),
+    },
+  };
+}

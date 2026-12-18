@@ -1,5 +1,6 @@
 import { audit } from "../../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../../server/http.ts";
+import { questBySlug } from "../../../../../server/quests.ts";
 import type { PortalContext } from "../../../../../server/types.ts";
 import { int } from "../../../../../server/validate.ts";
 
@@ -23,6 +24,8 @@ async function target(ctx: PortalContext) {
 export const onRequestPost = portal(async (ctx) => {
   const { moduleId, memberId, slug } = await target(ctx);
   const { env, data } = ctx;
+  // Quests count only when every checkpoint is passed. Admins can still record training done elsewhere.
+  if (questBySlug(slug) && data.member.role !== "admin") throw new HttpError(400, "Finish this training's quest to complete it.");
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO training_completions (member_id, module_id, recorded_by) VALUES (?1, ?2, ?3)").bind(
       memberId,
