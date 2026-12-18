@@ -81,3 +81,15 @@ test("AI replies as objects, with type instead of kind, still work", () => {
   const r = parseAiEmail({ email: { subject: "S", heading: "H", blocks: [{ type: "Title", text: "Hi" }] } }, cur, "");
   assert.equal(r?.email.blocks[0].kind, "title");
 });
+
+import { systemPrompt } from "../email-ai.ts";
+
+test("the AI is told how to pick a template and gets both examples", () => {
+  const p = systemPrompt(new Date("2026-12-18T12:00:00Z"));
+  assert.match(p, /FIRST pick the template/);
+  assert.match(p, /Bucks County/);
+  assert.match(p, /GSA Events This Month/);
+  assert.match(p, /Friday, January 15 2027/);
+  const r = parseAiEmail({ template: "event", email: { subject: "s", heading: "h", blocks: [{ kind: "divider" }] } }, { subject: "", heading: "", blocks: [] }, "");
+  assert.equal(r?.template, "event");
+});

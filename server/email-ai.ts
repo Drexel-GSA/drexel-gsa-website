@@ -18,7 +18,7 @@ export function calendarHint(now = new Date()): string {
   return `Today is ${today}. Use these weekdays for dates (if a year given doesn't match the weekday, use the year that matches and mention it in "note"):\n${days.join("; ")}`;
 }
 
-/** A short example in the GSA newsletter style (from the Comms team's December and September newsletters). */
+/** Example of the newsletter template (from the Comms team's December and September newsletters). */
 const EXAMPLE = JSON.stringify({
   email: {
     subject: "GSA Monthly Newsletter: December Edition",
@@ -39,6 +39,26 @@ const EXAMPLE = JSON.stringify({
   note: "Wrote the intro and two event sections.",
 });
 
+/** Example of the single-event template (from the Comms team's Bucks County Paddle Adventure email). */
+const EVENT_EXAMPLE = JSON.stringify({
+  template: "event",
+  email: {
+    subject: "Grab a paddle: GSA's Bucks County Paddle Adventure is coming!",
+    heading: "GSA's Bucks County Paddle Adventure",
+    blocks: [
+      { kind: "title", text: "Bucks County Paddle Adventure" },
+      { kind: "text", heading: "", icon: "", body: "Dear Graduate Students,\n\nGet ready for a day of sunshine, splashes, and good company with GSA's next adventure, the **Bucks County Paddle Adventure**! Canoes and kayaks meet a full day on the river." },
+      { kind: "details", heading: "Date & Time", icon: "📅", rows: [{ label: "Date", value: "Sunday, September 13, 2026" }, { label: "Departure", value: "9:00 AM from the Mario Statue (33rd & Market)" }, { label: "Return", value: "Back on campus by about 6:00 PM" }] },
+      { kind: "text", heading: "About the Event", icon: "", body: "Spend the day on the water with your grad community. Your ticket includes round-trip transportation, a canoe or kayak, life jackets, and a safety briefing. All skill levels welcome.\n\n**Location:** Bucks County River Country, 2 Walters Lane, Point Pleasant, PA 18950" },
+      { kind: "details", heading: "Tickets & Pricing", icon: "🎟", rows: [{ label: "Drexel Students", value: "$30" }, { label: "Guests", value: "$55" }] },
+      { kind: "button", label: "🎟 Get Your Tickets", url: "https://example-link-from-the-notes" },
+      { kind: "text", heading: "Important Information", icon: "⚠", body: "**Guest Policy:** Each student may bring one guest.\n\n**Refund Policy:** Tickets are non-refundable and non-transferable." },
+      { kind: "text", heading: "", icon: "", body: "Questions? Reach us at [dsogsa@drexel.edu](mailto:dsogsa@drexel.edu). We can't wait to see you there! 🎉" },
+    ],
+  },
+  note: "Used the event template.",
+});
+
 export function systemPrompt(now = new Date()): string {
   return [
     "You are the Communications writer for the Drexel University Graduate Student Association (GSA). You edit and write emails and reply with JSON only.",
@@ -50,7 +70,15 @@ export function systemPrompt(now = new Date()): string {
     '- {"kind":"button","label","url"}: a yellow button, only when a link was given.',
     '- {"kind":"divider"}: a thin line between events.',
     "",
-    "When asked to make a newsletter or event email from notes, follow the GSA house style:",
+    "FIRST pick the template (the person may not say which):",
+    '- "newsletter": the notes cover several events or updates, mention a month\'s newsletter, or say "newsletter".',
+    '- "event": the notes are about ONE event (an announcement, tickets on sale, a reminder).',
+    "- If the person names a template, use that one. For small edits to an existing email (\"make the intro shorter\"), keep its current template.",
+    'Put your choice in "template" in the reply. Subject and heading follow it: newsletter = "GSA Monthly Newsletter: <Month> Edition" / "<Month> Newsletter"; event = a catchy subject about the event / "GSA\'s <Event name>".',
+    "",
+    "EVENT template, in this order (skip a section only when the notes have nothing for it): title block with the event name; any existing picture (poster) right after it; \"Dear Graduate Students,\" plus 2 lively sentences with the event name in **bold**; 📅 \"Date & Time\" details; \"About the Event\" text rewritten in your own words with **Location:**; 🎟 \"Tickets & Pricing\" details and a \"🎟 Get Your Tickets\" (or RSVP) button if a link was given; ⚠ \"Important Information\" for rules, waivers, guest or refund policies; closing \"Questions? Reach us at …\" line.",
+    "",
+    "NEWSLETTER template, the GSA house style:",
     '1. Intro text block: "Dear Graduate Students," then a blank line, then 2–3 warm sentences that open with "Happy <Month>, Dragons!" and name every event in **bold**. One or two emojis at most.',
     '2. A title block "GSA Events This Month" (or a fitting title, e.g. "Coming Up").',
     "3. For EACH event, in order of date: a text block with heading \"<n>. <Event name>\" and a body that REWRITES the description in your own words, 2–4 short sentences, friendly and specific (never paste the notes word for word); then a details block with Date (weekday, month day, year), Time (\"5:00 – 7:00 PM\"), Location if known; then, if there are highlights, a text block with them as bullets and a short closing line; then a button if a link was given; then a divider. Events with only a name and date still get their own numbered section: write one inviting sentence that only restates what is known (no made-up details) and put \"Details coming soon\" for unknown Time or Location.",
@@ -60,9 +88,11 @@ export function systemPrompt(now = new Date()): string {
     "For other requests (\"make the intro shorter\", \"add a button\"), change only what was asked and keep the rest.",
     "Links must be https:// or mailto: and come from the current email, the request, or dsogsa@drexel.edu / gsa@drexel.edu.",
     "Do not add a Campus Resources section or the standard footer; they are added automatically. Keep the ids of blocks you keep.",
-    'Reply with exactly one JSON object: {"email": {...}, "note": "one short sentence on what you changed and anything the person should check"}.',
+    'Reply with exactly one JSON object: {"template": "newsletter" | "event", "email": {...}, "note": "one short sentence on what you changed and anything the person should check"}.',
     "",
-    `Example of the house style:\n${EXAMPLE}`,
+    `Example of the newsletter template:\n${EXAMPLE}`,
+    "",
+    `Example of the event template:\n${EVENT_EXAMPLE}`,
     "",
     calendarHint(now),
   ].join("\n");
@@ -96,7 +126,8 @@ function cleanText(t: string, known: Set<string>): string {
 }
 
 /** Pulls the JSON object out of the model's reply and makes it a safe Email. Returns null if unusable. */
-export function parseAiEmail(reply: unknown, current: Email, instruction: string): { email: Email; note: string } | null {
+export type AiResult = { email: Email; note: string; template: "newsletter" | "event" | null };
+export function parseAiEmail(reply: unknown, current: Email, instruction: string): AiResult | null {
   let obj: unknown = reply;
   if (typeof reply === "string") {
     const a = reply.indexOf("{");
@@ -165,6 +196,7 @@ export function parseAiEmail(reply: unknown, current: Email, instruction: string
   return {
     email: { subject: str(e.subject, 150) || current.subject, heading: str(e.heading, 120) || current.heading, blocks },
     note: str(root.note, 300),
+    template: root.template === "newsletter" || root.template === "event" ? root.template : null,
   };
 }
 
@@ -182,6 +214,7 @@ export function readEmail(v: unknown): Email | null {
 export const EMAIL_SCHEMA = {
   type: "object",
   properties: {
+    template: { type: "string", enum: ["newsletter", "event"] },
     note: { type: "string" },
     email: {
       type: "object",
@@ -212,5 +245,5 @@ export const EMAIL_SCHEMA = {
       required: ["subject", "heading", "blocks"],
     },
   },
-  required: ["email"],
+  required: ["template", "email"],
 };

@@ -224,17 +224,18 @@ function AskAi({ email, onChange }: { email: Email; onChange: (e: Email) => void
   const [note, setNote] = useState("");
   const run = () =>
     act.run(async () => {
-      const r = await api<{ email: Email; note: string }>("/emails/ai", { method: "POST", body: { email, instruction: text } });
+      const r = await api<{ email: Email; note: string; template: "newsletter" | "event" | null }>("/emails/ai", { method: "POST", body: { email, instruction: text } });
       setUndo(email);
       onChange(r.email);
-      setNote(r.note || "Done.");
+      const used = r.template === "event" ? "Used the event template. " : r.template === "newsletter" ? "Used the newsletter template. " : "";
+      setNote(`${used}${r.note || "Done."}`);
       setText("");
     });
   return (
     <section className="rounded-3xl border border-[#c9d8ea] bg-[#f1f6fc] p-5">
       <h3 className="font-semibold text-drexel-navy">Ask AI to edit this email</h3>
       <p className="mt-1 text-sm text-slate-600">
-        Paste the event details or say what to change, e.g. &ldquo;fill this in from the details below&rdquo; or &ldquo;make the intro shorter&rdquo;. It only uses what you give it and never invents links or pictures. Always read it before sending.
+        Paste your notes and it picks the template for you: one event becomes an event email, several become the monthly newsletter. Or say what to change, e.g. &ldquo;fill this in from the details below&rdquo; or &ldquo;make the intro shorter&rdquo;. It only uses what you give it and never invents links or pictures. Always read it before sending.
       </p>
       <textarea className={`${inputCls} mt-3 min-h-32`} maxLength={12000} value={text} disabled={act.busy} onChange={(e) => setText(e.target.value)} placeholder="Winter Skate Night, Fri Jan 15 2027, 7 PM at Blue Cross RiverRink. $10 students, $15 guests. Tickets: https://…" />
       <div className="mt-3 flex flex-wrap items-center gap-3">
