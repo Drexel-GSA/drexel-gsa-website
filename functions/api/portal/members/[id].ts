@@ -1,5 +1,6 @@
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, idParam, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
+import { bootstrapAdmins } from "../../../../server/auth.ts";
 import { activeAdminCount } from "../../../../server/members.ts";
 import type { Member } from "../../../../server/types.ts";
 import { bool, oneOf, str } from "../../../../server/validate.ts";
@@ -21,6 +22,10 @@ export const onRequestPatch = portal(async (ctx) => {
     active: bool(body, "active") ?? Boolean(current.active),
   };
   const losesAdmin = current.role === "admin" && current.active && (next.role !== "admin" || !next.active);
+  // The GSA's shared account (BOOTSTRAP_ADMINS) is the permanent default admin and can't be demoted here.
+  if (losesAdmin && bootstrapAdmins(env).includes(current.email.toLowerCase())) {
+    throw new HttpError(409, "This is the GSA's default admin account. To change it, update BOOTSTRAP_ADMINS in Cloudflare first.");
+  }
   if (losesAdmin && (await activeAdminCount(env.DB)) <= 1) {
     throw new HttpError(409, "The portal needs at least one active admin. Make someone else an admin first.");
   }

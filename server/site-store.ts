@@ -100,7 +100,7 @@ export async function publish(c: SanityConfig, db: D1Database, member: Member, p
   if (section.twoAdmins) {
     // The constitution needs a second pair of eyes: whoever saved the last change can't also publish it.
     const last = await db
-      .prepare("SELECT actor_email FROM audit_log WHERE action = 'save_draft' AND entity = ?1 AND detail LIKE ?2 ORDER BY id DESC LIMIT 1")
+      .prepare("SELECT actor_email FROM audit_log WHERE action IN ('save_draft', 'create_draft') AND entity = ?1 AND detail LIKE ?2 ORDER BY id DESC LIMIT 1")
       .bind(`site:${draft._type}`, `%"id":"${publishedId(draft._id)}"%`)
       .first<{ actor_email: string }>();
     if (last && last.actor_email === member.email) throw new HttpError(403, "A second admin has to publish changes to the constitution and bylaws. Ask another admin to review it.");
