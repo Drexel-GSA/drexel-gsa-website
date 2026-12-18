@@ -96,12 +96,12 @@ export function useLoad<T>(load: () => Promise<T>, key = "") {
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const run = async (fn: () => Promise<unknown>, onDone?: () => void) => {
+  const run = async <T,>(fn: () => Promise<T>, onDone?: (result: T) => void) => {
     setBusy(true);
     setError(null);
     try {
-      await fn();
-      onDone?.();
+      const result = await fn();
+      onDone?.(result);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

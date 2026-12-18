@@ -2,6 +2,7 @@
 import { officeToDo, type OfficeRow } from "./office-rules.ts";
 import { missingFrom } from "./profile-fields.ts";
 import type { Deadline, Grant, Member, TrainingData } from "./api";
+import { forDepartment } from "./training-rules.ts";
 
 export type Section = "home" | "calendar" | "resources" | "departments" | "team" | "training" | "manage" | "office" | "checklists" | "advisors" | "send" | "requests" | "reports";
 export type Attention = { kind: "chairs" | "access" | "office" | "checklists" | "profiles" | "overdue" | "training" | "requests"; title: string; detail: string; action: string; section: Section };
@@ -71,11 +72,11 @@ export function needsAttention(input: {
     items.push({ kind: "overdue", title: `${count(overdue.length, "date has", "dates have")} passed without being marked done`, detail: `${list(overdue.slice(0, 3).map((d) => d.title))}${overdue.length > 3 ? ", and more" : ""}.`, action: "Open the calendar", section: "calendar" });
   }
 
-  const required = input.training.modules.filter((m) => m.required);
+  const required = input.training.modules.filter((m) => m.required && m.published !== false);
   const matrix = input.training.matrix;
   if (matrix && required.length) {
     const done = new Set(matrix.completions.map((c) => `${c.member_id}:${c.module_id}`));
-    const behind = matrix.members.filter((m) => required.some((r) => !done.has(`${m.id}:${r.id}`)));
+    const behind = matrix.members.filter((m) => required.some((r) => forDepartment(r.departments ?? null, m.department) && !done.has(`${m.id}:${r.id}`)));
     if (behind.length) items.push({ kind: "training", title: `${count(behind.length, "member has", "members have")} training to finish`, detail: "Required modules only.", action: "See progress", section: "training" });
   }
 

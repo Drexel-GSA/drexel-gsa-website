@@ -177,12 +177,11 @@ export function ProfileForm({ person, loaded, admin, departments, onDirty, onSav
             </div>
           </Group>
 
-          <Group title="Private details" note={admin ? "Only this person and portal admins see these." : "Only you and portal admins see these."}>
+          <Group title="Private details (optional)" note={admin ? "Each person decides whether to share these. Only they and portal admins see them." : "You don't have to share any of these. Add only what you're comfortable with; only you and portal admins see them."}>
             {text("phone", { type: "tel", maxLength: 30 })}
             {choice("coop", COOP)}
             {text("dietary", { maxLength: 300 })}
             {choice("shirt", SHIRTS)}
-            {text("dob", { type: "date", min: "1930-01-01", max: easternToday() })}
             <div className="text-sm">
               <span className="font-semibold text-drexel-navy">Resume (PDF, optional)</span>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">

@@ -52,7 +52,7 @@ export type Role = "admin" | "officer";
 /** `photo` is the saved headshot's version, or null when there isn't one. */
 export type Me = { id: number; email: string; name: string; role: Role; department: string | null; title: string | null; photo: string | null };
 
-export type Member = Me & { active: number; offboarded_at: string | null; fun: string | null } & Pick<Profile, "college" | "level" | "graduation" | "fun_fact">;
+export type Member = Me & { active: number; offboarded_at: string | null; fun: string | null; trained?: boolean | null } & Pick<Profile, "college" | "level" | "graduation" | "fun_fact">;
 export type Grant = {
   id: number;
   member_id: number;
@@ -100,7 +100,28 @@ export type Report = {
   updated_at: string;
 };
 export type Rollup = { period: string; submitted: string[]; missing: string[]; totals: { events_held: number; attendance: number; spend_cents: number }; markdown: string };
-export type Module = { id: number; slug: string; title: string; description: string | null; url: string | null; required: number };
+export type Module = {
+  id: number;
+  slug: string;
+  title: string;
+  description: string | null;
+  url: string | null;
+  required: number;
+  sort?: number;
+  departments?: string | null;
+  due_on?: string | null;
+  minutes?: number | null;
+  version?: number;
+  /** False while only admins can see it. */
+  published?: boolean;
+  unpublished_changes?: boolean;
+  /** Whether it has a lesson to work through, and how many quiz questions. */
+  lesson?: boolean;
+  quiz?: number;
+  for_me?: boolean;
+  /** A lesson file used as the cover picture. */
+  cover?: number | null;
+};
 export type Deadline = {
   id: number;
   title: string;
@@ -119,6 +140,8 @@ export type TrainingData = {
   modules: Module[];
   completed: { module_id: number; completed_at: string }[];
   matrix: { members: { id: number; name: string; department: string | null }[]; completions: { member_id: number; module_id: number }[] } | null;
+  /** Whether lesson files can be uploaded (R2 is set up). */
+  files?: boolean;
 };
 export type AuditEntry = { id: number; at: string; actor_email: string; action: string; entity: string; entity_id: number | null; detail: string | null };
 

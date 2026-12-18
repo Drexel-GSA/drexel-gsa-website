@@ -193,12 +193,13 @@ await step("profile: people edit their own, private details stay private", async
   await call("/api/portal/members", { method: "POST", body: { email: peer, name: "Peer" } });
   const path = `/api/portal/members/${officerId}/profile`;
   assert.equal((await call(path, { as: officer, method: "PATCH", body: { hobbies: "Chess", dietary: "Vegetarian", phone: "(215) 555-0123", dob: "1999-02-03" } })).status, 200);
+  assert.ok(!("dob" in (await call(path, { as: officer })).data.profile), "birthdays are not kept");
   assert.equal((await call(path, { as: officer, method: "PATCH", body: { graduation: "Spring 2030" } })).status, 403);
   assert.equal((await call(path, { as: peer, method: "PATCH", body: { hobbies: "x" } })).status, 403);
   assert.equal((await call(path, { method: "PATCH", body: { graduation: "June 2027", college: "School of Engineering" } })).data.profile.graduation, "Spring 2027");
   const seen = (await call(path, { as: peer })).data;
   assert.equal(seen.profile.hobbies, "Chess");
-  for (const f of ["phone", "dob", "dietary", "shirt", "coop"]) assert.ok(!(f in seen.profile), f);
+  for (const f of ["phone", "dietary", "shirt", "coop"]) assert.ok(!(f in seen.profile), f);
   assert.equal((await call(path, { as: officer })).data.profile.dietary, "Vegetarian");
   const roster = JSON.stringify((await call("/api/portal/members", { as: peer })).data);
   assert.ok(roster.includes("School of Engineering") && !roster.includes("Vegetarian") && !roster.includes("555-0123"));
@@ -270,6 +271,74 @@ await step("advisors: admins add, edit and retire them", async () => {
   assert.equal(a.title, "Associate Dean");
   assert.equal(a.active, 0);
   assert.equal((await call(`/api/portal/advisors/${id}`, { as: peer, method: "PATCH", body: { name: "Y" } })).status, 403);
+});
+
+await step("training builder: drafts stay hidden, quizzes are marked on the server, redo resets", async () => {
+  const slug = `quiz-${run}`;
+  const made = await call("/api/portal/training", { method: "POST", body: { title: `Quiz ${run}`, required: true, departments: "Nowhere" } });
+  assert.equal(made.status, 201, JSON.stringify(made.data));
+  assert.equal(made.data.module.slug, slug);
+  assert.equal((await call("/api/portal/training", { as: peer, method: "POST", body: { title: "x" } })).status, 403);
+  const draft = [
+    { id: "t1", type: "text", text: "Read this." },
+    { id: "q1", type: "quiz", question: "Two plus two?", choices: ["3", "4"], correct: [1], why: "Arithmetic." },
+  ];
+  assert.equal((await call(`/api/portal/training/${slug}`, { method: "PATCH", body: { draft: [{ id: "x", type: "script" }] } })).status, 400);
+  assert.equal((await call(`/api/portal/training/${slug}`, { method: "PATCH", body: { draft, departments: null, pass_score: 100 } })).status, 200);
+  assert.equal((await call(`/api/portal/training/${slug}`, { as: peer, method: "PATCH", body: { title: "x" } })).status, 403);
+  assert.equal((await call(`/api/portal/training/${slug}`, { as: peer })).status, 404, "drafts are hidden from the board");
+  assert.ok(!(await call("/api/portal/training", { as: peer })).data.modules.some((m) => m.slug === slug));
+  assert.equal((await call(`/api/portal/training/${slug}/publish`, { as: peer, method: "POST", body: {} })).status, 403);
+  assert.equal((await call(`/api/portal/training/${slug}/publish`, { method: "POST", body: {} })).status, 200);
+
+  const seen = (await call(`/api/portal/training/${slug}`, { as: peer })).data;
+  assert.equal(seen.blocks.length, 2);
+  assert.ok(!JSON.stringify(seen.blocks).includes("Arithmetic") && !("correct" in seen.blocks[1]), "no answers before checking");
+  assert.equal((await call(`/api/portal/training/${slug}/complete`, { as: peer, method: "POST" })).status, 409, "a quiz must be passed");
+  const quick = (await call(`/api/portal/training/${slug}/check`, { as: peer, method: "POST", body: { id: "q1", answer: [1] } })).data;
+  assert.deepEqual([quick.right, quick.why], [true, "Arithmetic."], "one question can be checked straight away");
+  assert.equal((await call(`/api/portal/training/${slug}/check`, { as: peer, method: "POST", body: { id: "nope", answer: [1] } })).status, 404);
+  const place = { at: 1, answers: { q1: [0] }, checked: {}, firstTry: {}, ticked: [] };
+  assert.equal((await call(`/api/portal/training/${slug}/progress`, { as: peer, method: "PUT", body: { state: place } })).status, 200);
+  assert.equal((await call(`/api/portal/training/${slug}/progress`, { as: peer, method: "PUT", body: { state: { nope: 1 } } })).status, 400);
+  assert.deepEqual((await call(`/api/portal/training/${slug}`, { as: peer })).data.progress, place, "progress comes back on any device");
+  assert.equal((await call(`/api/portal/training/${slug}`, { as: officer })).data?.progress ?? null, null, "and only to its owner");
+  const wrong = (await call(`/api/portal/training/${slug}/submit`, { as: peer, method: "POST", body: { answers: { q1: [0] } } })).data;
+  assert.equal(wrong.passed, false);
+  assert.equal(wrong.results[0].why, "Arithmetic.");
+  const right = (await call(`/api/portal/training/${slug}/submit`, { as: peer, method: "POST", body: { answers: { q1: [1] } } })).data;
+  assert.equal(right.passed, true);
+  assert.equal((await call(`/api/portal/training/${slug}`, { as: peer })).data.progress, null, "finishing clears the saved place");
+  const peerId = (await call("/api/portal/members")).data.members.find((m) => m.email === peer).id;
+  const mine = (await call("/api/portal/training", { as: peer })).data;
+  assert.ok(mine.completed.some((c) => c.module_id === mine.modules.find((m) => m.slug === slug).id));
+  assert.equal((await call(`/api/portal/training/${slug}`, { as: peer })).data.attempts.length, 2);
+
+  // The rules changed: publishing with redo makes everyone take it again.
+  assert.equal((await call(`/api/portal/training/${slug}`, { method: "PATCH", body: { draft: [...draft, { id: "t2", type: "text", text: "New rule." }] } })).status, 200);
+  assert.equal((await call(`/api/portal/training/${slug}/publish`, { method: "POST", body: { redo: true } })).status, 200);
+  const after = (await call("/api/portal/training", { as: peer })).data;
+  assert.ok(!after.completed.some((c) => c.module_id === after.modules.find((m) => m.slug === slug).id), "old completions stop counting");
+  assert.equal((await call("/api/portal/members")).data.members.find((m) => m.id === peerId).trained, false);
+
+  // Files live in R2; only lesson file types are accepted.
+  const pdf = new TextEncoder().encode("%PDF-1.7 guide");
+  const up = (body, name, as = ADMIN) => fetch(`${BASE}/api/portal/training/${slug}/files`, { method: "POST", body, headers: { "x-dev-email": as, "content-type": "application/octet-stream", "x-file-name": name } });
+  const f = await up(pdf, "guide.pdf");
+  assert.equal(f.status, 201, await f.clone().text());
+  const fileId = (await f.json()).file.id;
+  assert.equal((await up("<svg onload=alert(1)>", "x.png")).status, 415);
+  assert.equal((await up(pdf, "guide.pdf", peer)).status, 403);
+  const got = await fetch(`${BASE}/api/portal/training/files/${fileId}`, { headers: { "x-dev-email": peer } });
+  assert.equal(got.status, 200);
+  assert.match(got.headers.get("content-disposition"), /^attachment/);
+  assert.equal(await got.text(), "%PDF-1.7 guide");
+
+  const copy = await call(`/api/portal/training/${slug}/copy`, { method: "POST" });
+  assert.equal(copy.status, 201);
+  assert.equal(copy.data.module.slug, `${slug}-copy`);
+  assert.equal((await call(`/api/portal/training/${slug}`, { method: "PATCH", body: { active: false } })).status, 200);
+  assert.equal((await call(`/api/portal/training/${slug}`, { as: peer })).status, 404, "archived training is gone");
 });
 
 let officeId;
@@ -352,7 +421,7 @@ await step("the last admin can't be demoted or offboarded", async () => {
 await step("audit log records the changes", async () => {
   const r = await call("/api/portal/audit");
   const actions = new Set(r.data.entries.map((e) => `${e.entity}:${e.action}`));
-  for (const a of ["member:create", "access_grant:revoke", "request:redact", "report:submit", "member:offboard", "office_access:request", "office_access:active", "checklist:done", "checklist_step:create", "checklist:finish"]) assert.ok(actions.has(a), a);
+  for (const a of ["member:create", "access_grant:revoke", "request:redact", "report:submit", "member:offboard", "office_access:request", "office_access:active", "checklist:done", "checklist_step:create", "checklist:finish", "training_module:publish", "training:pass"]) assert.ok(actions.has(a), a);
 });
 
 await step("signed-out requests get 401 when dev sign-in is off", async () => {

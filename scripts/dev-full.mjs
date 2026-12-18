@@ -1,4 +1,5 @@
-// Runs the whole site locally the way Cloudflare Pages does: static pages + Pages Functions + a local D1 database.
+// Runs the whole site locally the way Cloudflare Pages does: static pages + Pages Functions + a local D1 database
+// and a local R2 bucket for training files.
 //   npm run dev:full            build, migrate, serve on http://localhost:8788
 //   npm run dev:full -- --no-build   reuse the last build (faster when only functions/ changed)
 // Works on macOS, Linux and Windows. Local settings live in .dev.vars (copied from .dev.vars.example).
@@ -24,7 +25,7 @@ if (!process.argv.includes("--no-build")) run("npm", ["run", "build"], { NEXT_PU
 const port = process.env.PORT ?? "8788";
 const child = spawn(
   process.execPath,
-  [wrangler, "pages", "dev", "web/out", "--port", port, "--compatibility-date=2026-12-01", "--d1", "DB=gsa-portal-local", "--persist-to", ".wrangler/state"],
+  [wrangler, "pages", "dev", "web/out", "--port", port, "--compatibility-date=2026-12-01", "--d1", "DB=gsa-portal-local", "--r2", "TRAINING=gsa-training", "--persist-to", ".wrangler/state"],
   { cwd: root, stdio: "inherit" },
 );
 child.on("exit", (code) => process.exit(code ?? 0));

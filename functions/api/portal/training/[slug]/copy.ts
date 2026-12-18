@@ -1,0 +1,20 @@
+import { audit } from "../../../../../server/guard.ts";
+import { json, portal, requireAdmin } from "../../../../../server/http.ts";
+import { moduleBySlug } from "../../../../../server/training.ts";
+
+/** POST /api/portal/training/:slug/copy (admin): a new draft with the same lesson and settings, to adapt. */
+export const onRequestPost = portal(async ({ env, data, params }) => {
+  requireAdmin(data.member);
+  const m = await moduleBySlug(env.DB, String(params.slug ?? ""));
+  let slug = `${m.slug}-copy`.slice(0, 60);
+  for (let n = 2; await env.DB.prepare("SELECT id FROM training_modules WHERE slug = ?1").bind(slug).first(); n++) slug = `${m.slug}-copy-${n}`.slice(0, 60);
+  const [created] = await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO training_modules (slug, title, description, url, required, active, sort, draft, departments, due_on, minutes, pass_score, cover, updated_at) " +
+        "SELECT ?2, substr('Copy of ' || title, 1, 150), description, url, required, 1, sort + 1, COALESCE(draft, blocks, '[]'), departments, NULL, minutes, pass_score, cover, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') " +
+        "FROM training_modules WHERE id = ?1 RETURNING id, slug, title",
+    ).bind(m.id, slug),
+    audit(env.DB, data.member.email, "copy", "training_module", m.id, { slug }),
+  ]);
+  return json({ module: created.results[0] }, 201);
+});

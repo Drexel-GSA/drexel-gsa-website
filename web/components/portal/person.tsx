@@ -101,9 +101,9 @@ export function PersonSheet({ person, me, departments, onChange, onClose }: { pe
           {mine && p && Boolean(person.active) && (
             <section className="mt-7 rounded-3xl bg-[#f2f5f9] p-5 sm:p-6">
               <h3 className="text-xl font-semibold text-drexel-navy">Private details</h3>
-              <p className="text-slate-600">{me.id === person.id ? "Only you and portal admins see these." : `Only ${person.name.split(" ")[0]} and portal admins see these.`}</p>
+              <p className="text-slate-600">{me.id === person.id ? "Optional. Only you and portal admins see these." : `Optional. Only ${person.name.split(" ")[0]} and portal admins see these.`}</p>
               <dl className="mt-3 grid gap-x-8 sm:grid-cols-2">
-                {PRIVATE_FIELDS.map((f) => row(LABELS[f], f === "dob" && p.dob ? new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "long" }).format(new Date(`${p.dob}T00:00:00Z`)) : p[f]))}
+                {PRIVATE_FIELDS.map((f) => row(LABELS[f], p[f]))}
               </dl>
               {!PRIVATE_FIELDS.some((f) => p[f]) && <p className="mt-3">Nothing added yet.</p>}
             </section>

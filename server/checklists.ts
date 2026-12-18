@@ -1,4 +1,5 @@
 /** Loads joining and leaving checklists from the database. The rules live in web/components/portal/checklist-rules.ts. */
+import { trainingStatus } from "./training.ts";
 import { checklist, type ChecklistKind, type Facts, type Item, type Mark, type Step } from "../web/components/portal/checklist-rules.ts";
 import { missingFrom } from "../web/components/portal/profile-fields.ts";
 import { HttpError } from "./http.ts";
@@ -34,25 +35,23 @@ export const loadSteps = async (db: D1Database) =>
 export async function loadChecklists(db: D1Database, memberId?: number): Promise<PersonChecklist[]> {
   const only = memberId ? " WHERE m.id = ?1" : "";
   const one = (sql: string) => (memberId ? db.prepare(sql).bind(memberId) : db.prepare(sql));
-  const [people, marks, required, done, office, grants, steps] = await Promise.all([
+  const [people, marks, trained, office, grants, steps] = await Promise.all([
     one(
       "SELECT m.id, m.name, m.department, m.title, m.active, m.offboarded_at, m.created_at, p.college, p.level, p.graduation, " +
         "(SELECT version FROM member_files f WHERE f.member_id = m.id AND f.kind = 'photo') AS photo " +
         `FROM members m LEFT JOIN member_profiles p ON p.member_id = m.id${only} ORDER BY m.active DESC, m.name`,
     ).all<Person>(),
     one(`SELECT member_id, step_id, state, marked_at, marked_by FROM checklist_marks${memberId ? " WHERE member_id = ?1" : ""}`).all<Mark & { member_id: number }>(),
-    db.prepare("SELECT id FROM training_modules WHERE active = 1 AND required = 1").all<{ id: number }>(),
-    one(`SELECT member_id, module_id FROM training_completions${memberId ? " WHERE member_id = ?1" : ""}`).all<{ member_id: number; module_id: number }>(),
+    trainingStatus(db),
     one(`SELECT member_id, status FROM office_access WHERE status IN ('active', 'removing')${memberId ? " AND member_id = ?1" : ""}`).all<{ member_id: number; status: string }>(),
     one(`SELECT member_id, system FROM access_grants WHERE revoked_at IS NULL${memberId ? " AND member_id = ?1" : ""}`).all<{ member_id: number; system: string }>(),
     loadSteps(db),
   ]);
-  const requiredIds = required.results.map((r) => r.id);
   return people.results.map((p) => {
     const mine = office.results.filter((o) => o.member_id === p.id);
     const facts: Facts = {
       profileDone: missingFrom(p).length === 0,
-      trainingDone: requiredIds.every((id) => done.results.some((d) => d.member_id === p.id && d.module_id === id)),
+      trainingDone: trained(p) !== false,
       office: { active: mine.some((o) => o.status === "active"), toTakeBack: mine.length > 0 },
       systems: grants.results.filter((g) => g.member_id === p.id).map((g) => g.system),
     };

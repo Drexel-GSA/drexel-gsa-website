@@ -18,9 +18,22 @@ export interface D1Database {
   batch(statements: D1PreparedStatement[]): Promise<D1Result[]>;
 }
 
+/** The parts of an R2 bucket the portal uses (training files). */
+export interface R2ObjectBody {
+  body: ReadableStream;
+  size: number;
+}
+export interface R2Bucket {
+  put(key: string, value: ArrayBuffer | Uint8Array, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  get(key: string): Promise<R2ObjectBody | null>;
+  delete(keys: string | string[]): Promise<void>;
+}
+
 export interface Env {
   /** D1 database for the board portal (binding name "DB"). */
   DB?: D1Database;
+  /** R2 bucket for training files (binding name "TRAINING"). Without it, lessons can still use text, videos and quizzes. */
+  TRAINING?: R2Bucket;
   /** Cloudflare Access team domain, e.g. "drexelgsa.cloudflareaccess.com". */
   ACCESS_TEAM_DOMAIN?: string;
   /** Audience (AUD) tag of the Access application protecting /portal and /api/portal. Comma-separate several. */

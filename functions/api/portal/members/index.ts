@@ -1,5 +1,6 @@
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
+import { trainingStatus } from "../../../../server/training.ts";
 import type { Member } from "../../../../server/types.ts";
 import { email, oneOf, str } from "../../../../server/validate.ts";
 
@@ -11,7 +12,9 @@ export const onRequestGet = portal(async ({ env }) => {
       "(SELECT version FROM member_files f WHERE f.member_id = m.id AND f.kind = 'fun') AS fun " +
       "FROM members m LEFT JOIN member_profiles p ON p.member_id = m.id ORDER BY m.active DESC, m.department, m.name",
   ).all<Member>();
-  return json({ members: results });
+  const trained = await trainingStatus(env.DB);
+  // Whether the person has finished the required training that applies to them (null when none does): the seal on their face.
+  return json({ members: results.map((m) => ({ ...m, trained: m.active ? trained(m) : null })) });
 });
 
 /** POST /api/portal/members (admin): add someone to the roster so they can sign in. */

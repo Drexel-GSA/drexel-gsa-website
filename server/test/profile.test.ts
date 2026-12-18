@@ -41,7 +41,7 @@ test("graduation is read as a term, however it is written", () => {
 test("a Notion row becomes a person", () => {
   const p = toPerson(page());
   assert.deepEqual([p.name, p.email, p.department, p.title, p.photo, p.resume, p.notes], ["Ana Sample", "ana@example.com", "Executive", "President", true, false, []]);
-  assert.deepEqual(p.profile, { first_name: "Ana", last_name: "Sample", college: "School of Engineering / Robotics", level: "PhD", graduation: "Spring 2028", phone: "(215) 555-0123", coop: "Fall/Winter", dob: "1999-02-03", cuisine: "Thai, Italian", shirt: "M" });
+  assert.deepEqual(p.profile, { first_name: "Ana", last_name: "Sample", college: "School of Engineering / Robotics", level: "PhD", graduation: "Spring 2028", phone: "(215) 555-0123", coop: "Fall/Winter", cuisine: "Thai, Italian", shirt: "M" });
 });
 
 test("long bios keep their paragraphs, and a cut is reported", () => {
@@ -98,7 +98,8 @@ test("only files stored in Notion are downloaded", async () => {
 test("people can't change their own official details; bad values are refused", () => {
   assert.throws(() => readProfile({ graduation: "Spring 2030" }, { admin: false }), /Only portal admins/);
   assert.deepEqual(readProfile({ hobbies: " chess ", shirt: "", extra: 1 }, { admin: false }), { hobbies: "chess", shirt: null });
-  for (const bad of [{ dob: "2999-01-01" }, { phone: "call me" }, { level: "BS" }, { shirt: "huge" }]) assert.throws(() => readProfile(bad, { admin: true }), JSON.stringify(bad));
+  assert.deepEqual(readProfile({ dob: "1999-02-03" }, { admin: true }), {}, "birthdays are not collected");
+  for (const bad of [{ phone: "call me" }, { level: "BS" }, { shirt: "huge" }]) assert.throws(() => readProfile(bad, { admin: true }), JSON.stringify(bad));
 });
 
 test("files are recognized by their contents", () => {

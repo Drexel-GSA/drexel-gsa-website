@@ -11,7 +11,7 @@ import { missingFrom } from "./profile-fields";
 import { Button, Notice, Sheet, useAction, useLoad } from "./ui";
 
 type Open = { kind: "person"; id: number } | { kind: "new" } | { kind: "notion" } | { kind: "fun"; order: number[] } | null;
-type Private = { id: number; phone: string | null; dob: string | null; dietary: string | null; shirt: string | null; coop: string | null; whatsapp: number };
+type Private = { id: number; phone: string | null; dietary: string | null; shirt: string | null; coop: string | null; whatsapp: number };
 
 /** Every word typed must appear somewhere in what the board can see about the person. */
 const matches = (m: Member, q: string) => {
@@ -27,7 +27,6 @@ const shuffle = <T,>(list: T[]) => {
   }
   return out;
 };
-const birthday = (dob: string | null) => (dob ? new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(`${dob}T00:00:00Z`)) : "");
 
 /** The board as a wall of faces. Everything about one person opens from their picture. */
 export function People({ me, onMyPhoto }: { me: Me; onMyPhoto: (photo: string | null) => void }) {
@@ -144,7 +143,15 @@ function Face({ person, nudge, onOpen }: { person: Member; nudge: boolean; onOpe
   const gaps = nudge ? missingFrom(person) : [];
   return (
     <button type="button" onClick={onOpen} className="group block w-full text-left">
-      <Portrait person={person} className="aspect-[4/5] w-full rounded-[1.75rem]" />
+      <span className="relative block">
+        <Portrait person={person} className="aspect-[4/5] w-full rounded-[1.75rem]" />
+        {person.trained && (
+          <span title="Required training done" className="absolute right-3 bottom-3 grid size-10 place-items-center rounded-full bg-drexel-gold text-drexel-navy shadow-md ring-3 ring-white">
+            <Icon name="check" className="size-5" />
+            <span className="sr-only">, required training done</span>
+          </span>
+        )}
+      </span>
       <span className="mt-3.5 block text-[1.15rem] leading-snug font-semibold text-drexel-navy group-hover:underline">{person.name}</span>
       <span className="block leading-snug text-slate-700">{person.title ?? "Position not set"}</span>
       {gaps.length > 0 && <span className="mt-2 inline-block rounded-full bg-drexel-gold/40 px-2.5 py-0.5 text-sm font-semibold text-drexel-navy">{gaps.length === 1 ? `Add ${gaps[0]}` : `${gaps.length} things to add`}</span>}
@@ -168,7 +175,7 @@ export function Portrait({ person, className, src }: { person: Pick<Member, "id"
   );
 }
 
-/** The team as a table. Admins also see the personal details they keep: phone, birthday and the WhatsApp group. */
+/** The team as a table. Admins also see the phone number (if the person chose to add one) and the WhatsApp group. */
 function List({ people, admin, onOpen }: { people: Member[]; admin: boolean; onOpen: (id: number) => void }) {
   const extra = useLoad(() => (admin ? api<{ people: Private[] }>("/members/private") : Promise.resolve({ people: [] as Private[] })), String(admin));
   const act = useAction();
@@ -182,7 +189,7 @@ function List({ people, admin, onOpen }: { people: Member[]; admin: boolean; onO
         <thead>
           <tr>
             <th className={th}>Name</th><th className={th}>Position</th><th className={th}>Program</th><th className={th}>Graduation</th>
-            {admin && <><th className={th}>Email</th><th className={th}>Phone</th><th className={th}>Birthday</th><th className={th}>WhatsApp</th></>}
+            {admin && <><th className={th}>Email</th><th className={th}>Phone</th><th className={th}>WhatsApp</th></>}
           </tr>
         </thead>
         <tbody>
@@ -202,7 +209,6 @@ function List({ people, admin, onOpen }: { people: Member[]; admin: boolean; onO
                   <>
                     <td className={`${td} text-sm`}><a className="underline underline-offset-4" href={`mailto:${m.email}`}>{m.email}</a></td>
                     <td className={`${td} text-sm whitespace-nowrap`}>{x?.phone ? <a className="underline underline-offset-4" href={`tel:${x.phone.replace(/[^\d+]/g, "")}`}>{x.phone}</a> : ""}</td>
-                    <td className={`${td} text-sm whitespace-nowrap`}>{birthday(x?.dob ?? null)}</td>
                     <td className={`${td} text-sm whitespace-nowrap`}>
                       {!x ? "" : x.whatsapp ? <span className="font-semibold text-emerald-800">In the group</span> : (
                         <button type="button" disabled={act.busy} onClick={() => act.run(() => api("/access", { method: "POST", body: { member_id: m.id, system: "WhatsApp community" } }), extra.reload)} className="min-h-9 rounded-full bg-drexel-gold/40 px-3 font-semibold text-drexel-navy hover:bg-drexel-gold/60">Mark added</button>

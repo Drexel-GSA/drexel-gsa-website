@@ -2,7 +2,7 @@
 import { ADMIN_FIELDS, BIO_MAX, BOARD_FIELDS, COOP, LABELS, LEVELS, PROFILE_FIELDS, readGraduation, SHIRTS, type Profile, type ProfileField } from "../web/components/portal/profile-fields.ts";
 import { HttpError } from "./http.ts";
 import type { D1Database, D1PreparedStatement, Member } from "./types.ts";
-import { date, oneOf, str } from "./validate.ts";
+import { oneOf, str } from "./validate.ts";
 
 /** D1 refuses rows over 2 MB. The browser shrinks photos before sending them. */
 export const MAX_FILE = 1_900_000;
@@ -19,11 +19,7 @@ export function readProfile(body: Record<string, unknown>, opts: { admin: boolea
     if (f === "level") out[f] = oneOf(body, f, LEVELS);
     else if (f === "coop") out[f] = oneOf(body, f, COOP);
     else if (f === "shirt") out[f] = oneOf(body, f, SHIRTS);
-    else if (f === "dob") {
-      const d = date(body, f);
-      if (d && (d < "1930-01-01" || d > (opts.today ?? new Date().toISOString().slice(0, 10)))) throw new HttpError(400, "Date of birth must be in the past.");
-      out[f] = d;
-    } else if (f === "phone") {
+    else if (f === "phone") {
       const p = str(body, f, { max: 30 });
       if (p && (!/^\+?[\d\s().-]+$/.test(p) || p.replace(/\D/g, "").length < 7)) throw new HttpError(400, "Phone must be a phone number.");
       out[f] = p;
@@ -73,4 +69,5 @@ export function sniff(b: Uint8Array): string | null {
 export const forgetProfile = (db: D1Database, memberId: number) => [
   db.prepare("DELETE FROM member_profiles WHERE member_id = ?1").bind(memberId),
   db.prepare("DELETE FROM member_files WHERE member_id = ?1").bind(memberId),
+  db.prepare("DELETE FROM training_progress WHERE member_id = ?1").bind(memberId),
 ];
