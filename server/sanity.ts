@@ -10,7 +10,10 @@ export const SANITY_API = "v2025-02-19";
 
 export type SanityConfig = { projectId: string; dataset: string; token: string; fetcher: typeof fetch };
 
-export function sanityConfig(env: Env, fetcher: typeof fetch = fetch): SanityConfig {
+// Cloudflare's fetch must be called unbound ("Illegal invocation" when called as c.fetcher(...)), so wrap it.
+const unboundFetch: typeof fetch = (input, init) => fetch(input, init);
+
+export function sanityConfig(env: Env, fetcher: typeof fetch = unboundFetch): SanityConfig {
   const projectId = env.SANITY_PROJECT_ID?.trim() ?? "";
   const dataset = env.SANITY_DATASET?.trim() || "production";
   const token = env.SANITY_WRITE_TOKEN?.trim() ?? "";

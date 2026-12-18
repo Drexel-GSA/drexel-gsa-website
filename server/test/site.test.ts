@@ -149,3 +149,19 @@ test("publishing: publishers only, needs a clean draft, one transaction", async 
   const bad = fakeSanity({ "drafts.ev2abc": { ...draft, _id: "drafts.ev2abc", summary: undefined } });
   await assert.rejects(publish(bad.c, db, member({ role: "admin" }), await loadPair(bad.c, "ev2abc"), null), /summary/);
 });
+
+test("the default fetch is called unbound (Cloudflare throws Illegal invocation otherwise)", async () => {
+  const real = globalThis.fetch;
+  let self: unknown = "unset";
+  globalThis.fetch = function (this: unknown) {
+    self = this;
+    return Promise.resolve(Response.json({ result: { draft: null, published: null } }));
+  } as typeof fetch;
+  try {
+    const c = sanityConfig({ SANITY_PROJECT_ID: "zqv1zro7", SANITY_WRITE_TOKEN: "tok" });
+    await loadPair(c, "ev1abc");
+    assert.notEqual(self, c);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
