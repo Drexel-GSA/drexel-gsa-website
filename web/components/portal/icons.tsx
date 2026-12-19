@@ -1,5 +1,6 @@
 /** Portal icons: one 24px grid, one stroke weight. Decorative only, so always paired with text or a label. */
 const PATHS = {
+  "access-control": "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zM9 12l2 2 4-4",
   advanced: "M4 7h16M4 12h16M4 17h16M8 5v4M16 10v4M10 15v4",
   home: "M4 11.2 12 4.5l8 6.7V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z",
   calendar: "M5 6.5h14a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7.500a1 1 0 0 1 1-1zM4 11h16M8.500 4v4M15.500 4v4",

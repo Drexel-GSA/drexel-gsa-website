@@ -1,3 +1,4 @@
+import { initialDenials, superAdmin } from "../../../../server/portal-permissions.ts";
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
 import { getPage, listTeam, loadKnown, notionSetup, plan, toPerson, type Plan } from "../../../../server/notion.ts";
@@ -35,10 +36,15 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
   const p = plan(person, await loadKnown(env.DB));
   if (p.action === "skip") throw new HttpError(409, `${p.reason}.`);
   let id = p.match?.id;
+  if (id && !superAdmin(env,data.member)) {
+    const target=await env.DB.prepare("SELECT role FROM members WHERE id=?1").bind(id).first<{role:string}>();
+    if(target?.role==="admin") throw new HttpError(403,"Only the super admin can import changes to admin accounts.");
+  }
   if (!id) {
     const [created] = await env.DB.batch([
       env.DB.prepare("INSERT INTO members (email, name, role, department, title) VALUES (?1, ?2, 'officer', ?3, ?4) RETURNING id").bind(person.email, person.name, person.department, person.title),
       audit(env.DB, by, "create", "member", null, { email: person.email, name: person.name, from: "Notion" }),
+      ...initialDenials(env,data.member,data.access?.pages??[],person.email!),
     ]);
     id = (created.results[0] as { id: number }).id;
   }

@@ -108,10 +108,10 @@ export function PersonSheet({ person, me, departments, onChange, onClose }: { pe
               {person.active ? (
                 <div className="flex flex-wrap items-center gap-2.5">
                   <label className="flex min-h-11 items-center gap-2.5 pr-4 font-semibold">
-                    <input type="checkbox" checked={person.role === "admin"} disabled={act.busy} onChange={(e) => act.run(() => api(`/members/${person.id}`, { method: "PATCH", body: { role: e.target.checked ? "admin" : "officer" } }), onChange)} />
+                    <input type="checkbox" checked={person.role === "admin"} disabled={act.busy||!me.superAdmin} onChange={(e) => act.run(() => api(`/members/${person.id}`, { method: "PATCH", body: { role: e.target.checked ? "admin" : "officer" } }), onChange)} />
                     Portal admin
                   </label>
-                  {person.id !== me.id && (
+                  {person.id !== me.id && (person.role!=="admin"||me.superAdmin) && (
                     <Button
                       variant="danger"
                       disabled={act.busy}
@@ -128,7 +128,7 @@ export function PersonSheet({ person, me, departments, onChange, onClose }: { pe
                   )}
                 </div>
               ) : (
-                <Button variant="quiet" disabled={act.busy} onClick={() => act.run(() => api(`/members/${person.id}`, { method: "PATCH", body: { active: true } }), onChange)}>Bring back to the board</Button>
+                <Button variant="quiet" disabled={act.busy||(person.role==="admin"&&!me.superAdmin)} onClick={() => act.run(() => api(`/members/${person.id}`, { method: "PATCH", body: { active: true } }), onChange)}>Bring back to the board</Button>
               )}
             </section>
           )}

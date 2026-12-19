@@ -27,6 +27,7 @@ import { Finance } from "./finance";
 import { Inventory } from "./inventory";
 import { Notice, Panel } from "./ui";
 
+import { AccessControl } from "./access-control";
 import { AdvancedTools } from "./advanced-tools";
 
 const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
@@ -43,6 +44,7 @@ const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "emails", label: "Emails" },
   { id: "advanced", label: "Advanced tools", admin: true },
   { id: "manage", label: "Manage", admin: true },
+  { id: "access-control", label: "Access control", admin: true },
 ];
 /** Requests and reports are left out of the menu for now but still work. Old addresses keep working too. */
 const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "requests", "reports"]);
@@ -51,6 +53,7 @@ const PREVIEW_DEPARTMENT = "Student Life";
 
 export function PortalApp() {
   const [me, setMe] = useState<Me | null>(null);
+  const [access, setAccess] = useState<{pages:string[];superAdmin:boolean;flags:Record<string,boolean>} | null>(null);
   const [via, setVia] = useState("dev");
   const [problem, setProblem] = useState<{ status: number; message: string } | null>(null);
   const [tab, setTab] = useState<Section>("home");
@@ -59,13 +62,19 @@ export function PortalApp() {
   const more = useRef<HTMLDialogElement>(null);
   const notes = useNotifications();
 
+  const refreshAccess = () => api<{ member: Me; signedInVia: string; access: NonNullable<typeof access> }>("/me")
+      .then(r => {setMe({...r.member,superAdmin:r.access.superAdmin});setAccess(r.access);setVia(r.signedInVia);});
   useEffect(() => {
-    api<{ member: Me; signedInVia: string }>("/me")
+    api<{ member: Me; signedInVia: string; access: NonNullable<typeof access> }>("/me")
       .then((r) => {
-        setMe(r.member);
+        setMe({...r.member,superAdmin:r.access.superAdmin});
+        setAccess(r.access);
         setVia(r.signedInVia);
       })
       .catch((e: unknown) => setProblem({ status: e instanceof ApiError ? e.status : 0, message: e instanceof Error ? e.message : String(e) }));
+    const poll = () => {if(document.visibilityState==="visible") void api<{member:Me;signedInVia:string;access:NonNullable<typeof access>}>("/me").then(r=>{setMe({...r.member,superAdmin:r.access.superAdmin});setAccess(r.access);}).catch(e=>{if(e instanceof ApiError && [401,403].includes(e.status))setProblem({status:e.status,message:e.message});});};
+    const timer = setInterval(poll,30_000);
+    document.addEventListener("visibilitychange",poll);
     const fromHash = () => {
       const raw = window.location.hash.slice(1);
       const h = raw === "library" || raw.startsWith("library/") ? "advanced" : OLD[raw] ?? (raw || "home");
@@ -81,6 +90,8 @@ export function PortalApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange",poll);
       window.removeEventListener("hashchange", fromHash);
       window.removeEventListener("keydown", onKey);
     };
@@ -109,14 +120,17 @@ export function PortalApp() {
       </div>
     );
   }
-  if (!me) return <div data-portal className="grid min-h-dvh place-items-center bg-drexel-navy text-lg text-slate-200"><p role="status">Opening the board portal…</p></div>;
+  if (!me || !access) return <div data-portal className="grid min-h-dvh place-items-center bg-drexel-navy text-lg text-slate-200"><p role="status">Opening the board portal…</p></div>;
 
   // What an admin sees when checking a chair's view. Display only: the server still decides what each person may do.
   const view: Me = preview ? { ...me, role: "officer", department: PREVIEW_DEPARTMENT, title: "Chair" } : me;
   const admin = view.role === "admin";
-  const menu = MENU.filter((m) => !m.admin || admin);
-  const current = tab === "manage" && !admin ? "home" : tab;
+  const can = (id: Section) => id === "home" || (access.pages.includes(id) && (!["manage","advanced","access-control"].includes(id) || admin) && (id !== "advanced" || !!access.flags.ADVANCED_PORTAL_ENABLED));
+  const menu = MENU.filter((m) => can(m.id));
+  const noteData=notes.data?{...notes.data,notifications:notes.data.notifications.filter(n=>!n.section||can(n.section as Section)),waiting:can("website")?notes.data.waiting:[]}:null;
+  const current = can(tab) ? tab : "home";
   const go = (id: Section) => {
+    if (!can(id)) return;
     setTab(id);
     if (id !== tab) history.pushState(null, "", `#${id}`); // a new history entry, so Back returns to the section before
     window.scrollTo({ top: 0 });
@@ -186,18 +200,18 @@ export function PortalApp() {
             <span className="flex-1 truncate">Search guides, people, dates</span>
             <kbd className="hidden font-sans text-sm sm:block">Ctrl K</kbd>
           </button>
-          <div className="ml-auto"><Bell data={notes.data} reload={notes.reload} go={go} dark={current === "home"} /></div>
+          <div className="ml-auto"><Bell data={noteData} reload={notes.reload} go={go} dark={current === "home"} /></div>
         </header>
         {current === "home" ? (
           <>
-            {!preview && <WaitingCard waiting={notes.data?.waiting ?? []} go={go} />}
-            <Home key={view.role} me={view} go={go} addDate={addDate} />
+            {!preview && <WaitingCard waiting={noteData?.waiting ?? []} go={go} />}
+            <Home key={view.role+access.pages.join(",")} me={view} go={go} addDate={addDate} allowed={access.pages} />
           </>
         ) : (
           <div className="px-5 py-8 sm:px-8 lg:px-10">
             <h1 className="mb-7 text-[clamp(2.25rem,1.6rem+2vw,3.25rem)] font-semibold tracking-[-0.03em]! text-drexel-navy">{title}</h1>
             {current === "calendar" && <Calendar me={view} />}
-            {current === "resources" && <Resources go={go} />}
+            {current === "resources" && <Resources go={go} allowed={access.pages} />}
             {current === "departments" && <Departments />}
             {current === "team" && <People me={view} onMyPhoto={(photo) => setMe({ ...me, photo })} />}
             {current === "training" && <Training me={view} />}
@@ -208,8 +222,9 @@ export function PortalApp() {
             {current === "inventory" && <Inventory me={view} />}
             {current === "requests" && <Requests me={view} />}
             {current === "reports" && <Reports me={view} />}
-            {current === "advanced" && admin && <AdvancedTools me={view} />}
-            {current === "manage" && <Manage go={go} me={view} />}
+            {current === "advanced" && admin && <AdvancedTools me={view} allowed={access.pages} key={access.pages.join(",")+String(access.flags.ADVANCED_AWARDS_ENABLED)+String(access.flags.ADVANCED_NOTION_ENABLED)} />}
+            {current === "access-control" && admin && <AccessControl refresh={()=>{void refreshAccess().catch(()=>{});}} />}
+            {current === "manage" && <Manage go={go} me={view} allowed={access.pages} />}
           </div>
         )}
       </div>
@@ -223,16 +238,16 @@ export function PortalApp() {
       <dialog ref={more} aria-label="More" onClick={(e) => (e.target === e.currentTarget || (e.target as Element).closest("a")) && e.currentTarget.close()} className="mb-0! w-full max-w-none! rounded-t-3xl bg-drexel-navy-dark text-white lg:hidden">
         <div className="p-5">
           <div className="flex justify-end"><button type="button" aria-label="Close" className="grid size-11 place-items-center rounded-full hover:bg-white/10" onClick={() => more.current?.close()}><Icon name="close" /></button></div>
-          {items(menu.filter((m) => ["plans", "finance", "inventory", "departments", "training", "website", "emails", "manage"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
+          {items(menu.filter((m) => ["plans", "finance", "inventory", "resources", "departments", "training", "website", "emails", "manage", "advanced", "access-control"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
           <div className="mt-4 border-t border-white/15 px-2 pt-5">{account}</div>
         </div>
       </dialog>
-      {searching && <Command pages={menu} go={go} onClose={() => setSearching(false)} />}
+      {searching && <Command pages={menu} allowed={access.pages.filter(p=>can(p as Section))} go={go} onClose={() => setSearching(false)} />}
     </div>
   );
 }
 
-function Manage({ go, me }: { go: (s: Section) => void; me: Me }) {
+function Manage({ go, me, allowed }: { go: (s: Section) => void; me: Me; allowed:string[] }) {
   const items: { id: Section; title: string; text: string }[] = [
     { id: "team", title: "Members and access", text: "Add people, set permissions, and end access when someone leaves." },
     { id: "requests", title: "Requests", text: "Co-sponsorship requests and feedback from the public form." },
@@ -242,7 +257,7 @@ function Manage({ go, me }: { go: (s: Section) => void; me: Me }) {
     <div className="space-y-8">
       <Panel title="People and records">
         <ul className="grid gap-6 sm:grid-cols-3">
-          {items.map((i) => (
+          {items.filter(i=>allowed.includes(i.id)).map((i) => (
             <li key={i.id}>
               <button type="button" className="inline-flex min-h-11 items-center gap-2 text-left text-lg font-semibold text-drexel-blue hover:underline" onClick={() => go(i.id)}>{i.title}<Icon name="arrow" className="size-4" /></button>
               <p className="mt-1 text-sm text-slate-700">{i.text}</p>

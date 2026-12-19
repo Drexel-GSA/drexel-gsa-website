@@ -6,7 +6,7 @@ import { Notice, useLoad } from "./ui";
 
 /** Who is in each department. The handbook pages come next. */
 export function Departments() {
-  const roster = useLoad(() => api<{ members: Member[] }>("/members"));
+  const roster = useLoad(() => api<{ members: Member[] }>("/members").catch(()=>api<{members:Member[]}>("/directory")));
   if (roster.error) return <Notice>{roster.error}</Notice>;
   if (!roster.data) return <p className="text-slate-600" role="status">Loading…</p>;
   const active = roster.data.members.filter((m) => m.active);

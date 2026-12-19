@@ -24,7 +24,7 @@ export const onRequestGet = portal(async (ctx) => {
     "content-security-policy": "default-src 'none'; sandbox",
     "x-robots-tag": "noindex",
     // Photo addresses carry a version, so the browser may keep them. Resumes are never kept.
-    "cache-control": kind === "photo" ? "private, max-age=604800" : "no-store",
+    "cache-control": "no-store",
   };
   if (kind === "resume") headers["content-disposition"] = `attachment; filename*=UTF-8''${encodeURIComponent(f.name ?? "resume.pdf")}`;
   return new Response(new Uint8Array(f.data), { headers });

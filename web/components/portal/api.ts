@@ -50,7 +50,7 @@ export const photoUrl = (p: { id: number; photo: string | null }) => (p.photo ? 
 
 export type Role = "admin" | "officer";
 /** `photo` is the saved headshot's version, or null when there isn't one. */
-export type Me = { id: number; email: string; name: string; role: Role; department: string | null; title: string | null; photo: string | null };
+export type Me = { superAdmin?: boolean; id: number; email: string; name: string; role: Role; department: string | null; title: string | null; photo: string | null };
 
 export type Member = Me & { active: number; offboarded_at: string | null } & Pick<Profile, "college" | "level" | "graduation">;
 export type Grant = {

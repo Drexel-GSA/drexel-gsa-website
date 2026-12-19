@@ -15,7 +15,7 @@ export const onRequestGet = portal(async (ctx) => {
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; sandbox",
       "x-robots-tag": "noindex",
-      "cache-control": "private, max-age=86400",
+      "cache-control": "no-store",
       "content-disposition": `${image ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
     },
   });

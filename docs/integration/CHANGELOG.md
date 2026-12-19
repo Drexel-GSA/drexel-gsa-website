@@ -35,3 +35,9 @@ The new admin-only pilot lives at `/api/portal/advanced/*` and in the portal's A
  
 ## Known gaps
 This is an integration candidate, not a complete production rollout of all dev behavior. Main's offboarding and deletion workflows do not yet cover new tables or R2 objects; do not enter real personal data. Advanced tools only available to admins; no live Notion or R2, role-by-role browser, or end-to-end validation completed. Main and advanced data are distinct. See PROJECT_PLAN.md for next steps.
+
+## Access-control follow-up
+- Global advanced flags now support D1-backed runtime overrides for protected bootstrap admins.
+- Added per-member page visibility and API authorization, constrained admin delegation, and audit records.
+- Added 0018_portal_permissions.sql and a dedicated test suite, without changing previous migrations.
+- Kept applications and receipts locked. Existing role and department constraints remain enforced.

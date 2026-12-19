@@ -48,3 +48,9 @@ Status convention: implemented in source does not mean deployed or verified in p
 - [ ] Document ownership, rollback, incident response, and transition procedure for next board
 
 **Release decision:** candidate ready for local/staging review, not production-ready for advanced operations. Original main remains the authority until the board approves a deliberate cutover.
+
+## Access control follow-up
+Implemented the access-control interface, protected bootstrap administrator, delegated per-member
+permissions, API authorization, runtime advanced switches, migration 0018, and local regression tests.
+Pending: production migration, deployment, browser acceptance and review of sensitive modules.
+See [Access Control update](ACCESS_CONTROL_UPDATE.md).

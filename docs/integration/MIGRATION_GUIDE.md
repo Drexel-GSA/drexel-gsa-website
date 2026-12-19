@@ -47,3 +47,8 @@ Do not run the original dev 0005–0022 alongside these files. Do not delete row
 
 ## After migration
 Check ledger, schema, foreign keys, old record counts and existing workflows. For rollback, first disable ADVANCED_PORTAL_ENABLED, ADVANCED_NOTION_ENABLED and ADVANCED_AWARDS_ENABLED; restore the previous Pages deployment if required. The additive tables may remain safely in D1. A point-in-time database restore would discard later writes: only use it with explicit approval and a recovery plan. Do not manually roll back individual tables.
+
+## Subsequent access-control update: migration 0018
+Apply `0018_portal_permissions.sql` before the access-control release. It adds
+`portal_feature_switches` and `portal_page_permissions`, without changing existing rows.
+See [Access Control update](ACCESS_CONTROL_UPDATE.md) for the current deployment and rollback instructions.

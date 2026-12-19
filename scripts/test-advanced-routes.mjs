@@ -33,3 +33,32 @@ for (const route of routes) {
   assert.equal(res.status,200,route + ": " + body);
   console.log("PASS",route);
 }
+const {onRequest:parent}=await import("../functions/api/portal/_middleware.ts");
+const {onRequest:advanced}=await import("../functions/api/portal/advanced/_middleware.ts");
+const {onRequestPatch:patch}=await import("../functions/api/portal/access-control/index.ts");
+const {onRequestGet:me}=await import("../functions/api/portal/me.ts");
+db.exec("INSERT INTO members(email,name,role,department) VALUES('officer@drexel.edu','Test officer','officer','Finance'),('admin@drexel.edu','Regular admin','admin','Finance')");
+const env={DB:D1,DEV_AUTH_EMAIL:"test@example.invalid",BOOTSTRAP_ADMINS:"test@example.invalid",ADVANCED_PORTAL_ENABLED:"false"};
+const call=async(path,email,handler,body)=>{
+  const request=new Request("http://localhost/api/portal/"+path,{method:body?"PATCH":"GET",headers:{"x-dev-email":email,...(body?{"content-type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
+  const data={};const ctx={request,env,data,params:{},next:async()=>handler({...ctx})};
+  if(path.startsWith("advanced/"))ctx.next=()=>advanced({...ctx,next:()=>handler({...ctx})});
+  return parent(ctx);
+};
+const officer=db.prepare("SELECT id FROM members WHERE email='officer@drexel.edu'").get();
+const regular=db.prepare("SELECT id FROM members WHERE email='admin@drexel.edu'").get();
+const handler=async()=>new Response("reached");
+assert.equal((await call("access-control","officer@drexel.edu",patch,{kind:"feature",feature:"ADVANCED_PORTAL_ENABLED",enabled:true})).status,403);
+assert.equal((await call("access-control","admin@drexel.edu",patch,{kind:"feature",feature:"ADVANCED_PORTAL_ENABLED",enabled:true})).status,403);
+assert.equal((await call("access-control","test@example.invalid",patch,{kind:"feature",feature:"ADVANCED_PORTAL_ENABLED",enabled:true})).status,200);
+assert.equal(await (await call("advanced/finance","admin@drexel.edu",handler)).text(),"reached");
+assert.equal((await call("access-control","test@example.invalid",patch,{kind:"page",member_id:regular.id,page:"advanced-finance",enabled:false})).status,200);
+assert.equal((await call("advanced/finance","admin@drexel.edu",handler)).status,403);
+assert.equal((await call("access-control","admin@drexel.edu",patch,{kind:"page",member_id:officer.id,page:"finance",enabled:false})).status,200);
+assert.equal((await call("finance","officer@drexel.edu",handler)).status,403);
+assert.equal((await call("finance/budget","officer@drexel.edu",handler,{allocated:1})).status,403);
+assert.equal((await (await call("me","officer@drexel.edu",me)).json()).access.pages.includes("finance"),false);
+assert.equal((await call("calendar","officer@drexel.edu",handler)).status,200);
+assert.equal((await call("advanced/applications","test@example.invalid",handler)).status,403);
+console.log("PASS authenticated middleware: global flag, nested access, read/write denial, /me visibility, privacy policy");
+db.close();

@@ -18,18 +18,18 @@ const pill = "inline-flex min-h-11 items-center gap-2 rounded-full bg-white/12 p
 
 type Loaded = { deadlines: Deadline[]; members: Member[]; training: TrainingData; grants: Grant[]; newRequests: number };
 
-export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; addDate: () => void }) {
+export function Home({ me, go, addDate, allowed }: { me: Me; go: (s: Section) => void; addDate: () => void; allowed:string[] }) {
   const admin = me.role === "admin";
   const act = useAction();
   const card = useRef<HTMLElement>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const data = useLoad<Loaded>(async () => {
     const [deadlines, members, training, access, requests] = await Promise.all([
-      api<{ deadlines: Deadline[] }>("/deadlines"),
-      api<{ members: Member[] }>("/members"),
-      api<TrainingData>("/training"),
-      admin ? api<{ grants: Grant[] }>("/access?open=1") : null,
-      admin ? api<{ counts: Record<string, number> }>("/requests?status=open") : null,
+      allowed.includes("calendar")?api<{ deadlines: Deadline[] }>("/deadlines"):{deadlines:[]},
+      allowed.includes("team")?api<{ members: Member[] }>("/members"):allowed.includes("departments")?api<{members:Member[]}>("/directory"):{members:[]},
+      allowed.includes("training")?api<TrainingData>("/training"):{modules:[],completed:[],matrix:null} as TrainingData,
+      admin && allowed.includes("team") ? api<{ grants: Grant[] }>("/access?open=1") : null,
+      admin && allowed.includes("requests") ? api<{ counts: Record<string, number> }>("/requests?status=open") : null,
     ]);
     return { deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: requests?.counts.new ?? 0 };
   }, me.role);
@@ -40,7 +40,7 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
   const mine = upcoming.find((x) => x.department === me.department);
   const focus = upcoming.find((x) => x.id === picked) ?? (admin ? upcoming[0] : (mine ?? upcoming[0]));
   const attention = admin && d
-    ? needsAttention({ today, departments: DEPARTMENTS, members: d.members, openGrants: d.grants, training: d.training, deadlines: d.deadlines, newRequests: d.newRequests })
+    ? needsAttention({ today, departments: DEPARTMENTS, members: d.members, openGrants: d.grants, training: d.training, deadlines: d.deadlines, newRequests: d.newRequests }).filter(a=>allowed.includes(a.section))
     : [];
   const headline = !d
     ? "Opening your board…"
@@ -50,7 +50,7 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
         ? `${me.department} is up ${fromNow(today, mine.due_on)}.`
         : upcoming[0]
           ? `The next date is ${fromNow(today, upcoming[0].due_on)}.`
-          : "Nothing is due.";
+          : allowed.includes("calendar") ? "Nothing is due." : "Welcome to the board portal.";
 
   return (
     <>
@@ -62,8 +62,8 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
               {headline}
             </h1>
             <ul className="mt-7 flex flex-wrap gap-2.5" aria-label="Shortcuts">
-              <li><button type="button" className={pill} onClick={addDate}><Icon name="plus" />Add a date</button></li>
-              {RESOURCES.filter((r) => r.href || r.section).map((r) => (
+              {allowed.includes("calendar")&&<li><button type="button" className={pill} onClick={addDate}><Icon name="plus" />Add a date</button></li>}
+              {RESOURCES.filter((r) => (r.href && allowed.includes("resources")) || (r.section && allowed.includes(r.section))).map((r) => (
                 <li key={r.title}>
                   {r.href ? <a className={pill} href={r.href} target="_blank" rel="noreferrer">{r.title}<Icon name="out" /></a> : <button type="button" className={pill} onClick={() => go(r.section!)}><Icon name="receipt" />{r.title}</button>}
                 </li>
@@ -85,7 +85,7 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
             </article>
           )}
         </div>
-        <div className="mt-8">{d && <Horizon dates={upcoming} today={today} selected={focus?.id ?? null} onSelect={(id) => { setPicked(id); card.current?.scrollIntoView({ block: "nearest" }); }} />}</div>
+        <div className="mt-8">{d && allowed.includes("calendar") && <Horizon dates={upcoming} today={today} selected={focus?.id ?? null} onSelect={(id) => { setPicked(id); card.current?.scrollIntoView({ block: "nearest" }); }} />}</div>
       </section>
 
       {data.error && <div className="px-5 py-8 sm:px-8 lg:px-10"><Notice>{data.error}</Notice></div>}
@@ -111,8 +111,8 @@ export function Home({ me, go, addDate }: { me: Me; go: (s: Section) => void; ad
             </section>
           )}
           <div className="grid gap-5 xl:grid-cols-[1.25fr_1fr]">
-            <MyTraining data={d.training} go={go} />
-            <MyDepartment me={me} members={d.members} go={go} />
+            {allowed.includes("training")&&<MyTraining data={d.training} go={go} />}
+            {allowed.includes("departments")&&<MyDepartment me={me} members={d.members} go={go} />}
           </div>
         </div>
       )}

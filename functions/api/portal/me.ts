@@ -7,6 +7,7 @@ export const onRequestGet = portal(async ({ env, data }) => {
   return json({
     member: { id: member.id, email: member.email, name: member.name, role: member.role, department: member.department, title: member.title, photo: photo?.version ?? null },
     signedInVia: identity.via,
+    access: data.access,
   });
 });
 

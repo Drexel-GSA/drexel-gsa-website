@@ -154,7 +154,7 @@ function TaskRow({ t, event, onChange }: { t: Task; event?: string; onChange: ()
 function EventPanel({ o, me, data, onClose, onChange }: { o: Occ; me: Me; data: Data; onClose: () => void; onChange: () => void }) {
   const leads = data.leads.filter((l) => l.event_id === o.event_id);
   const tasks = data.tasks.filter((t) => t.event_id === o.event_id);
-  const members = useLoad(() => api<{ members: Member[] }>("/members"));
+  const members = useLoad(() => api<{ members: Member[] }>("/members").catch(()=>api<{members:Member[]}>("/directory")));
   const act = useAction();
   const [task, setTask] = useState({ title: "", due_on: "", owner: "" });
   const amLead = leads.some((l) => l.member_id === me.id);

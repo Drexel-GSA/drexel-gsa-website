@@ -41,7 +41,7 @@ export function Checklist({ me, memberId, kind, title }: { me: Me; memberId: num
 
 /** Admin view: pick a person and a list. */
 export function Checklists({ me }: { me: Me }) {
-  const people = useLoad(() => api<{ members: Member[] }>("/members"));
+  const people = useLoad(() => api<{ members: Member[] }>("/members").catch(()=>api<{members:Member[]}>("/directory")));
   const [who, setWho] = useState<number | null>(null);
   const [kind, setKind] = useState<"onboard" | "handover">("onboard");
   return (

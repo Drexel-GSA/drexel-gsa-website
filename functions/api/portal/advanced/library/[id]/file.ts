@@ -30,7 +30,7 @@ export const onRequestGet = portal(async (ctx) => {
       // Browsers won't show a PDF under a sandbox policy, so PDFs get one that still blocks everything else.
       "content-security-policy": type === "application/pdf" ? "default-src 'none'; object-src 'self'" : "default-src 'none'; sandbox",
       "x-robots-tag": "noindex",
-      "cache-control": "private, max-age=300",
+      "cache-control": "no-store",
       "content-disposition": `${show ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
     },
   });

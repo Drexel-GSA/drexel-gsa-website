@@ -1,3 +1,4 @@
+import { superAdmin } from "../../../../server/portal-permissions.ts";
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, idParam, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
 import { bootstrapAdmins } from "../../../../server/auth.ts";
@@ -21,6 +22,7 @@ export const onRequestPatch = portal(async (ctx) => {
     title: "title" in body ? str(body, "title", { max: 100 }) : current.title,
     active: bool(body, "active") ?? Boolean(current.active),
   };
+  if ((current.role === "admin" || next.role === "admin") && !superAdmin(env,data.member)) throw new HttpError(403,"Only the super admin can change admin accounts.");
   const losesAdmin = current.role === "admin" && current.active && (next.role !== "admin" || !next.active);
   // The GSA's shared account (BOOTSTRAP_ADMINS) is the permanent default admin and can't be demoted here.
   if (losesAdmin && bootstrapAdmins(env).includes(current.email.toLowerCase())) {

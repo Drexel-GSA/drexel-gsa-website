@@ -10,16 +10,18 @@ import { RESOURCES } from "./resources";
 const KIND: Record<string, IconName> = { Page: "arrow", Resource: "resources", Department: "departments", Training: "training", Date: "calendar", Person: "team" };
 
 /** Search everything and jump to it. Mounted only while open, so it always starts empty with fresh data. */
-export function Command({ pages, go, onClose }: { pages: { id: Section; label: string }[]; go: (s: Section) => void; onClose: () => void }) {
+export function Command({ pages, allowed, go, onClose }: { pages: { id: Section; label: string }[]; allowed:string[]; go: (s: Section) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const [found, setFound] = useState<Hit[] | null>(null);
   const [error, setError] = useState(false);
 
+  const allowedKey=allowed.join(",");
   useEffect(() => {
+    const allowed=allowedKey.split(",");
     dialog.current?.showModal();
-    Promise.all([api<{ deadlines: Deadline[] }>("/deadlines"), api<{ members: Member[] }>("/members"), api<TrainingData>("/training")])
+    Promise.all([allowed.includes("calendar")?api<{ deadlines: Deadline[] }>("/deadlines"):{deadlines:[]}, allowed.includes("team")?api<{ members: Member[] }>("/members"):{members:[]}, allowed.includes("training")?api<TrainingData>("/training"):{modules:[]}])
       .then(([d, m, t]) =>
         setFound([
           ...t.modules.map((x) => ({ kind: "Training", title: x.title, detail: x.description ?? "", section: "training" as const })),
@@ -28,7 +30,7 @@ export function Command({ pages, go, onClose }: { pages: { id: Section; label: s
         ]),
       )
       .catch(() => setError(true));
-  }, []);
+  }, [allowedKey]);
 
   const start: Hit[] = [
     ...RESOURCES.filter((r) => r.href || r.section).map((r) => ({ kind: "Resource", title: r.title, detail: r.detail, section: r.section ?? ("resources" as const), href: r.href })),
@@ -36,7 +38,8 @@ export function Command({ pages, go, onClose }: { pages: { id: Section; label: s
   ];
   const planned: Hit[] = RESOURCES.filter((r) => !r.href && !r.section).map((r) => ({ kind: "Resource", title: r.title, detail: `${r.detail} Still to add.`, section: "resources" }));
   const all = [...start, ...planned, ...DEPARTMENTS.map((x) => ({ kind: "Department", title: x, detail: "", section: "departments" as const })), ...(found ?? [])];
-  const hits = query.trim() ? search(query, all) : start;
+  const visible=(h:Hit)=>h.section==="home"||allowed.includes(h.section);
+  const hits = query.trim() ? search(query, all.filter(visible)) : start.filter(visible);
   const pick = (h: Hit | undefined) => {
     if (!h) return;
     onClose();

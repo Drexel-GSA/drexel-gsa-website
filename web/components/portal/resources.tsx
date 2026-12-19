@@ -15,8 +15,8 @@ export const RESOURCES: Resource[] = [
   { title: "Board transition", detail: "Yearly handover: checklists, timeline and handover notes." },
 ];
 
-export function Resources({ go }: { go: (s: Section) => void }) {
-  const ready = RESOURCES.filter((r) => r.href || r.section);
+export function Resources({ go, allowed }: { go: (s: Section) => void; allowed:string[] }) {
+  const ready = RESOURCES.filter((r) => r.href || (r.section && allowed.includes(r.section)));
   const planned = RESOURCES.filter((r) => !r.href && !r.section);
   const card = "flex h-full w-full items-start gap-4 rounded-3xl bg-drexel-navy p-6 text-left text-white transition-colors hover:bg-drexel-blue";
   const inside = (r: Resource) => (

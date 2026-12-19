@@ -138,7 +138,18 @@ export function bootstrapAdmins(env: Env): string[] {
  */
 export async function resolveMember(db: D1Database, env: Env, email: string): Promise<Member | null> {
   const row = await db.prepare("SELECT * FROM members WHERE email = ?1").bind(email).first<Member>();
-  if (row) return row.active ? row : null;
+  if (row) {
+    if (!row.active) return null;
+    // The configured default account may have been imported as an officer before its first sign-in.
+    if (row.role !== "admin" && bootstrapAdmins(env).includes(email.toLowerCase())) {
+      const [updated] = await db.batch([
+        db.prepare("UPDATE members SET role='admin' WHERE id=?1 RETURNING *").bind(row.id),
+        db.prepare("INSERT INTO audit_log(actor_email,action,entity,entity_id,detail) VALUES(?1,'bootstrap_admin','member',?2,?3)").bind(email,row.id,JSON.stringify({via:"BOOTSTRAP_ADMINS"})),
+      ]);
+      return updated.results[0] as Member ?? null;
+    }
+    return row;
+  }
   if (!bootstrapAdmins(env).includes(email)) return null;
   const name = email.split("@")[0];
   const [created] = await db.batch([

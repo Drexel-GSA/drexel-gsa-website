@@ -7,12 +7,15 @@ import { prune } from "../../../../server/notify.ts";
 import { canPublish } from "../../../../server/sanity.ts";
 
 export const onRequestGet = portal(async ({ env, data, waitUntil }) => {
+  const allowed=data.access?.pages??[];
+  const placeholders=allowed.map((_,i)=>'?'+(i+2)).join(",")||"NULL";
+  const filter=` AND (section IS NULL OR section IN (${placeholders}))`;
   const [list, unread] = await env.DB.batch([
-    env.DB.prepare("SELECT id, kind, title, body, section, created_at, read_at FROM notifications WHERE member_id = ?1 ORDER BY id DESC LIMIT 40").bind(data.member.id),
-    env.DB.prepare("SELECT count(*) AS n FROM notifications WHERE member_id = ?1 AND read_at IS NULL").bind(data.member.id),
+    env.DB.prepare("SELECT id, kind, title, body, section, created_at, read_at FROM notifications WHERE member_id = ?1"+filter+" ORDER BY id DESC LIMIT 40").bind(data.member.id,...allowed),
+    env.DB.prepare("SELECT count(*) AS n FROM notifications WHERE member_id = ?1 AND read_at IS NULL"+filter).bind(data.member.id,...allowed),
   ]);
   let waiting: unknown[] = [];
-  if (canPublish(data.member)) {
+  if (allowed.includes("website") && canPublish(data.member)) {
     const admin = data.member.role === "admin";
     const r = await env.DB.prepare(
       `SELECT r.id, r.doc_id, r.doc_type AS section, r.title, r.requested_at, m.name AS requested_by FROM site_reviews r LEFT JOIN members m ON lower(m.email) = lower(r.requested_by)

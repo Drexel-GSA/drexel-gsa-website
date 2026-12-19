@@ -117,3 +117,11 @@ Setup and technical details are in [BACKEND.md](BACKEND.md).
 ## December 18, 2026 integration update
 
 See [updated project plan](docs/integration/PROJECT_PLAN.md), [changelog](docs/integration/CHANGELOG.md), [migration guide](docs/integration/MIGRATION_GUIDE.md), [deployment guide](docs/integration/DEPLOYMENT_GUIDE.md) and [testing checklist](docs/integration/TESTING_CHECKLIST.md). These supersede older implementation-status claims, but do not replace the underlying vision or approved governance.
+
+## Access control update
+- [x] Protected bootstrap super admin and delegated access-control UI.
+- [x] Runtime switches for advanced portal, Notion and awards; privacy locks retained.
+- [x] Member-specific page/API permissions and audit recording; local migration and permission tests.
+- [ ] Apply migration 0018 to production before deploying; test in the live portal with authorized test accounts.
+- [ ] Approve and gradually enable individual advanced features.
+See [Access Control update](docs/integration/ACCESS_CONTROL_UPDATE.md) for installation, rollout and recovery.

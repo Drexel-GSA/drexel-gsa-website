@@ -95,7 +95,7 @@ export type Member = {
 export type Identity = { email: string; via: "access" | "password" | "notion" | "dev" };
 
 /** What the portal middleware hands to every /api/portal route. */
-export type PortalData = { member: Member; identity: Identity };
+export type PortalData = { member: Member; identity: Identity; access?: import("./portal-permissions.ts").AccessState };
 
 export type Context<E = Env, D = Record<string, unknown>> = {
   request: Request;

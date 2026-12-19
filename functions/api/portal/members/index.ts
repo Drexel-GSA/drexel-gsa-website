@@ -1,3 +1,4 @@
+import { initialDenials, superAdmin } from "../../../../server/portal-permissions.ts";
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
 import type { Member } from "../../../../server/types.ts";
@@ -24,6 +25,7 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
     department: str(body, "department", { max: 100 }),
     title: str(body, "title", { max: 100 }),
   };
+  if (values.role === "admin" && !superAdmin(env,data.member)) throw new HttpError(403,"Only the super admin can appoint admins.");
   const existing = await env.DB.prepare("SELECT id FROM members WHERE email = ?1").bind(values.email).first();
   if (existing) throw new HttpError(409, `${values.email} is already on the roster.`);
   const [created] = await env.DB.batch([
@@ -35,6 +37,7 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
       values.title,
     ),
     audit(env.DB, data.member.email, "create", "member", null, values),
+    ...initialDenials(env,data.member,data.access?.pages??[],values.email),
   ]);
   return json({ member: created.results[0] }, 201);
 });
