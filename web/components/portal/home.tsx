@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { api, DEPARTMENTS, easternToday, photoUrl, type Deadline, type Grant, type Me, type Member, type TrainingData } from "./api";
+import { api, ApiError, DEPARTMENTS, easternToday, photoUrl, type Deadline, type Grant, type Me, type Member, type TrainingData } from "./api";
 import { fromNow, needsAttention, withoutChair, type Attention, type Section } from "./home-data";
 import { Horizon, longDay } from "./horizon";
 import { Icon } from "./icons";
@@ -16,22 +16,30 @@ const greeting = () => {
 };
 const pill = "inline-flex min-h-11 items-center gap-2 rounded-full bg-white/12 px-4 font-semibold text-white transition-colors hover:bg-white hover:text-drexel-navy";
 
-type Loaded = { deadlines: Deadline[]; members: Member[]; training: TrainingData; grants: Grant[]; newRequests: number };
+type Loaded = { limited: boolean; deadlines: Deadline[]; members: Member[]; training: TrainingData; grants: Grant[]; newRequests: number };
 
-export function Home({ me, go, addDate, allowed }: { me: Me; go: (s: Section) => void; addDate: () => void; allowed:string[] }) {
+export function Home({ me, go, addDate, allowed, canCreateDate, canEditDate }: { me: Me; go: (s: Section) => void; addDate: () => void; allowed:string[]; canCreateDate: boolean; canEditDate: boolean }) {
   const admin = me.role === "admin";
   const act = useAction();
   const card = useRef<HTMLElement>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const data = useLoad<Loaded>(async () => {
+    let limited = false;
+    const optional = async <T,>(data: Promise<T>, fallback: T): Promise<T> => {
+      try { return await data; } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 403) throw e;
+        limited = true;
+        return fallback;
+      }
+    };
     const [deadlines, members, training, access, requests] = await Promise.all([
-      allowed.includes("calendar")?api<{ deadlines: Deadline[] }>("/deadlines"):{deadlines:[]},
-      allowed.includes("team")?api<{ members: Member[] }>("/members"):allowed.includes("departments")?api<{members:Member[]}>("/directory"):{members:[]},
-      allowed.includes("training")?api<TrainingData>("/training"):{modules:[],completed:[],matrix:null} as TrainingData,
-      admin && allowed.includes("team") ? api<{ grants: Grant[] }>("/access?open=1") : null,
-      admin && allowed.includes("requests") ? api<{ counts: Record<string, number> }>("/requests?status=open") : null,
+      allowed.includes("calendar")?optional(api<{ deadlines: Deadline[] }>("/deadlines"), {deadlines: []}):{deadlines:[]},
+      allowed.includes("team")?optional(api<{ members: Member[] }>("/members"), {members: []}):allowed.includes("departments")?optional(api<{members:Member[]}>("/directory"), {members: []}):{members:[]},
+      allowed.includes("training")?optional(api<TrainingData>("/training"), {modules: [], completed: [], matrix: null}):{modules:[],completed:[],matrix:null} as TrainingData,
+      admin && allowed.includes("team") ? optional(api<{ grants: Grant[] }>("/access?open=1"), {grants: []}) : null,
+      admin && allowed.includes("requests") ? optional(api<{ counts: Record<string, number> }>("/requests?status=open"), {counts: {new: 0}}) : null,
     ]);
-    return { deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: requests?.counts.new ?? 0 };
+    return { limited, deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: requests?.counts.new ?? 0 };
   }, me.role);
   const d = data.data;
   const today = easternToday();
@@ -39,7 +47,7 @@ export function Home({ me, go, addDate, allowed }: { me: Me; go: (s: Section) =>
   const upcoming = d?.deadlines.filter((x) => x.due_on >= today) ?? [];
   const mine = upcoming.find((x) => x.department === me.department);
   const focus = upcoming.find((x) => x.id === picked) ?? (admin ? upcoming[0] : (mine ?? upcoming[0]));
-  const attention = admin && d
+  const attention = admin && d && !d.limited
     ? needsAttention({ today, departments: DEPARTMENTS, members: d.members, openGrants: d.grants, training: d.training, deadlines: d.deadlines, newRequests: d.newRequests }).filter(a=>allowed.includes(a.section))
     : [];
   const headline = !d
@@ -50,7 +58,7 @@ export function Home({ me, go, addDate, allowed }: { me: Me; go: (s: Section) =>
         ? `${me.department} is up ${fromNow(today, mine.due_on)}.`
         : upcoming[0]
           ? `The next date is ${fromNow(today, upcoming[0].due_on)}.`
-          : allowed.includes("calendar") ? "Nothing is due." : "Welcome to the board portal.";
+          : allowed.includes("calendar") && !d.limited ? "Nothing is due." : "Welcome to the board portal.";
 
   return (
     <>
@@ -62,7 +70,7 @@ export function Home({ me, go, addDate, allowed }: { me: Me; go: (s: Section) =>
               {headline}
             </h1>
             <ul className="mt-7 flex flex-wrap gap-2.5" aria-label="Shortcuts">
-              {allowed.includes("calendar")&&<li><button type="button" className={pill} onClick={addDate}><Icon name="plus" />Add a date</button></li>}
+              {canCreateDate&&<li><button type="button" className={pill} onClick={addDate}><Icon name="plus" />Add a date</button></li>}
               {RESOURCES.filter((r) => (r.href && allowed.includes("resources")) || (r.section && allowed.includes(r.section))).map((r) => (
                 <li key={r.title}>
                   {r.href ? <a className={pill} href={r.href} target="_blank" rel="noreferrer">{r.title}<Icon name="out" /></a> : <button type="button" className={pill} onClick={() => go(r.section!)}><Icon name="receipt" />{r.title}</button>}
@@ -76,9 +84,9 @@ export function Home({ me, go, addDate, allowed }: { me: Me; go: (s: Section) =>
               <h2 className="mt-2 text-[1.65rem] font-semibold text-drexel-navy-dark!">{focus.title}</h2>
               <p className="mt-2">{[focus.department ?? "Whole board", focus.notes].filter(Boolean).join(". ")}</p>
               <div className="mt-auto flex flex-wrap gap-2 pt-5">
-                <button type="button" disabled={act.busy} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-drexel-navy-dark px-4 font-semibold text-white hover:bg-drexel-blue disabled:opacity-60" onClick={() => act.run(() => api(`/deadlines/${focus.id}`, { method: "PATCH", body: { done: true } }), () => (setPicked(null), data.reload()))}>
+                {canEditDate && <button type="button" disabled={act.busy} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-drexel-navy-dark px-4 font-semibold text-white hover:bg-drexel-blue disabled:opacity-60" onClick={() => act.run(() => api(`/deadlines/${focus.id}`, { method: "PATCH", body: { done: true } }), () => (setPicked(null), data.reload()))}>
                   <Icon name="check" />Mark done
-                </button>
+                </button>}
                 <button type="button" className="inline-flex min-h-11 items-center rounded-full px-4 font-semibold hover:bg-black/10" onClick={() => go("calendar")}>Open calendar</button>
               </div>
               {act.error && <p role="alert" className="mt-3 font-semibold">{act.error}</p>}
@@ -88,10 +96,11 @@ export function Home({ me, go, addDate, allowed }: { me: Me; go: (s: Section) =>
         <div className="mt-8">{d && allowed.includes("calendar") && <Horizon dates={upcoming} today={today} selected={focus?.id ?? null} onSelect={(id) => { setPicked(id); card.current?.scrollIntoView({ block: "nearest" }); }} />}</div>
       </section>
 
+      {d?.limited && <div className="px-5 pt-5 sm:px-8 lg:px-10"><p className="text-sm text-slate-600">Some summaries are unavailable under your current permissions.</p></div>}
       {data.error && <div className="px-5 py-8 sm:px-8 lg:px-10"><Notice>{data.error}</Notice></div>}
       {d && (
         <div className="space-y-12 px-5 py-10 sm:px-8 lg:px-10 lg:py-12">
-          {admin && (
+          {admin && !d.limited && (
             <section aria-labelledby="needs-you">
               <div className="flex flex-wrap items-baseline gap-x-4">
                 <h2 id="needs-you" className="text-[2rem] font-semibold text-drexel-navy">Needs you</h2>

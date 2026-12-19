@@ -11,3 +11,7 @@ ADVANCED_RECEIPTS_ENABLED=false
 # NOTION_WRITE_TOKEN=
 # NOTION_CALENDAR_SOURCE=
 # NOTION_DOCS_SOURCE=
+
+# Optional: allow verified Notion OAuth sessions alongside Cloudflare Access.
+# Keep false until both login providers and edge policies are reviewed in staging.
+PORTAL_ALLOW_NOTION_WITH_ACCESS=false

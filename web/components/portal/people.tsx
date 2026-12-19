@@ -22,6 +22,7 @@ export function People({ me, onMyPhoto }: { me: Me; onMyPhoto: (photo: string | 
   });
   const [open, setOpen] = useState<Open>(null);
   const [only, setOnly] = useState<string | null>(null);
+  const [layout,setLayout]=useState<"cards"|"list">("cards");
   const admin = me.role === "admin";
   const members = roster.data ?? [];
   const active = members.filter((m) => m.active);
@@ -57,12 +58,14 @@ export function People({ me, onMyPhoto }: { me: Me; onMyPhoto: (photo: string | 
         )}
       </div>
 
+      <div className="mt-4 flex gap-2" aria-label="Roster layout"><Button variant={layout==="cards"?"primary":"quiet"} aria-pressed={layout==="cards"} onClick={()=>setLayout("cards")}>Cards</Button><Button variant={layout==="list"?"primary":"quiet"} aria-pressed={layout==="list"} onClick={()=>setLayout("list")}>List</Button></div>
       {!roster.data && !roster.error && <p role="status" className="mt-8 text-slate-600">Loading the team…</p>}
+      {layout==="cards"?(
       <ul className="mt-7 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 xl:grid-cols-4 2xl:grid-cols-5">
         {shown.map((m) => (
           <li key={m.id}><Face person={m} nudge={admin || m.id === me.id} onOpen={() => setOpen({ kind: "person", id: m.id })} /></li>
         ))}
-      </ul>
+      </ul>): <div className="mt-5 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-slate-200"><th className="p-3">Name</th><th className="p-3">Position</th><th className="p-3">Department</th><th className="p-3">Program</th></tr></thead><tbody>{shown.map(m=><tr key={m.id} className="border-b border-slate-200"><td className="p-3"><button className="font-semibold text-drexel-blue underline" onClick={()=>setOpen({kind:"person",id:m.id})}>{m.name}</button></td><td className="p-3">{m.title??"—"}</td><td className="p-3">{m.department??"—"}</td><td className="p-3">{[m.college,m.level].filter(Boolean).join(" · ")||"—"}</td></tr>)}</tbody></table></div>}
 
       {admin && former.length > 0 && !only && (
         <section className="mt-14">

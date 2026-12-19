@@ -11,12 +11,12 @@ export type Waiting = { id: number; doc_id: string; section: string; title: stri
 type Data = { notifications: Note[]; unread: number; waiting: Waiting[] };
 
 /** Polls once a minute while the tab is visible. */
-export function useNotifications() {
-  const [data, setData] = useState<Data | null>(null);
+export function useNotifications(accessKey = "") {
+  const [data, setData] = useState<{ key: string; value: Data } | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
-    const load = () => document.visibilityState === "visible" && api<Data>("/notifications").then((d) => live && setData(d)).catch(() => {});
+    const load = () => document.visibilityState === "visible" && api<Data>("/notifications").then((d) => live && setData({key: accessKey, value: d})).catch(() => {});
     load();
     const t = setInterval(load, 60_000);
     document.addEventListener("visibilitychange", load);
@@ -25,8 +25,8 @@ export function useNotifications() {
       clearInterval(t);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [tick]);
-  return { data, reload: () => setTick((x) => x + 1) };
+  }, [tick, accessKey]);
+  return { data: data?.key === accessKey ? data.value : null, reload: () => setTick((x) => x + 1) };
 }
 
 export function Bell({ data, reload, go, dark }: { data: Data | null; reload: () => void; go: (s: Section) => void; dark?: boolean }) {

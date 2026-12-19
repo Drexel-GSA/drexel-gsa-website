@@ -1,3 +1,4 @@
+import { pageScope, requireScope } from "../../../../../server/action-guard.ts";
 /**
  * POST /api/portal/plans/:id/steps : { step, state: "todo"|"done"|"na", link?, note? }
  * The step's owning department (e.g. Student Life for the DragonLink form), the lead for the
@@ -12,11 +13,12 @@ import { oneOf, str } from "../../../../../server/validate.ts";
 export const onRequestPost = portal(async (ctx) => {
   const id = idParam(ctx);
   const { env, request, data } = ctx;
-  const p = await env.DB.prepare("SELECT * FROM event_plans WHERE id = ?1").bind(id).first<Plan>();
+  const p = await env.DB.prepare("SELECT * FROM event_plans WHERE id = ?1").bind(id).first<Plan & {created_by:string}>();
   if (!p) throw new HttpError(404, "Not found.");
   const body = await readJson(request, 3_000);
   const def = stepsFor(p).find((s) => s.key === body.step);
   if (!def) throw new HttpError(400, "Unknown step.");
+  requireScope(data,pageScope(data,"plans","edit"),{department:p.department,email:p.created_by});
   if (!canTick(data.member, p, def)) throw new HttpError(403, `This step belongs to ${def.owner === "plan" ? p.department : def.owner}.`);
   const state = oneOf(body, "state", ["todo", "done", "na"] as const, true)!;
   const link = str(body, "link", { max: 500 });

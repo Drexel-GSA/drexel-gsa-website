@@ -17,7 +17,7 @@ function fromHash(): [string | null, string | null] {
 }
 
 /** Every department, and each department's own page. */
-export function Departments({ me }: { me: Me }) {
+export function Departments({ me, awardsEnabled = false }: { me: Me; awardsEnabled?: boolean }) {
   const roster = useLoad(() => api<{ members: Member[] }>("/members"));
   const [[slug, tab], setPlace] = useState<[string | null, string | null]>([null, null]);
   useEffect(() => {
@@ -35,7 +35,7 @@ export function Departments({ me }: { me: Me }) {
   const active = roster.data.members.filter((m) => m.active);
   const names = [...new Set([...DEPARTMENTS, ...active.flatMap((m) => (m.department ? [m.department] : []))])];
   const open = slug ? names.find((n) => deptSlug(n) === slug) : undefined;
-  if (open) return <Department name={open} tab={tab} me={me} people={active.filter((m) => m.department === open)} />;
+  if (open) return <Department name={open} tab={tab} me={me} awardsEnabled={awardsEnabled} people={active.filter((m) => m.department === open)} />;
 
   return (
     <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -69,10 +69,10 @@ export function Departments({ me }: { me: Me }) {
 
 type FinanceView = { level: string; year: { label: string } | null; budgets: Budget[]; lines: Line[]; spend: Spend[] };
 
-function Department({ name, tab, me, people }: { name: string; tab: string | null; me: Me; people: Member[] }) {
+function Department({ name, tab, me, people, awardsEnabled }: { name: string; tab: string | null; me: Me; people: Member[]; awardsEnabled: boolean }) {
   const c = hue(name);
   const info = DEPT_INFO[name];
-  const academic = name === "Academic Affairs";
+  const academic = name === "Academic Affairs" && awardsEnabled;
   const slug = deptSlug(name);
   const mine = me.department?.toLowerCase() === name.toLowerCase();
   const financeAll = me.role === "admin" || me.tools?.finance === "manage";
@@ -154,7 +154,7 @@ function MoneyPanel({ name, finance, mine }: { name: string; finance: FinanceVie
   const rows = finance.budgets.map((b) => ({ name: b.name, totals: totalsFor(b, finance.lines, finance.spend) }));
   const all = addTotals(rows.map((r) => r.totals));
   return (
-    <Panel title={`Money, ${finance.year.label}`} actions={<Button variant="quiet" onClick={() => { if (!mine) sessionStorage.setItem("gsa-finance-preview", name); window.location.hash = "finance"; }}>Open in Finance</Button>}>
+    <Panel title={`Money, ${finance.year.label}`} actions={<Button variant="quiet" onClick={() => { if (!mine) sessionStorage.setItem("gsa-finance-preview", name); window.location.hash = "finance/fiscal"; }}>Open in Finance</Button>}>
       <p className="mb-4 text-slate-700"><strong className="text-drexel-navy">{money(all.left, true)}</strong> left of {money(all.allocated, true)} · {money(all.spent, true)} spent{all.committed ? `, ${money(all.committed, true)} approved` : ""}{all.requested ? `, ${money(all.requested, true)} waiting for Finance` : ""}.</p>
       <BudgetBars rows={rows} />
     </Panel>

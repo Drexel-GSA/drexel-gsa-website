@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, DEPARTMENTS, type Deadline, type Member, type TrainingData } from "./api";
+import { api, ApiError, DEPARTMENTS, type Deadline, type Member, type TrainingData } from "./api";
 import { search, type Hit, type Section } from "./home-data";
 import { shortDay } from "./horizon";
 import { Icon, type IconName } from "./icons";
@@ -21,15 +21,24 @@ export function Command({ pages, allowed, go, onClose }: { pages: { id: Section;
   useEffect(() => {
     const allowed=allowedKey.split(",");
     dialog.current?.showModal();
-    Promise.all([allowed.includes("calendar")?api<{ deadlines: Deadline[] }>("/deadlines"):{deadlines:[]}, allowed.includes("team")?api<{ members: Member[] }>("/members"):{members:[]}, allowed.includes("training")?api<TrainingData>("/training"):{modules:[]}])
+    let live = true;
+    const optional = async <T,>(data: Promise<T>, fallback: T): Promise<T> => {
+      try { return await data; } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 403) throw e;
+        if (live) setError(true);
+        return fallback;
+      }
+    };
+    Promise.all([allowed.includes("calendar")?optional(api<{ deadlines: Deadline[] }>("/deadlines"), {deadlines:[]}):{deadlines:[]}, allowed.includes("team")?optional(api<{ members: Member[] }>("/members"), {members:[]}):{members:[]}, allowed.includes("training")?optional(api<TrainingData>("/training"), {modules:[], completed:[], matrix:null}):{modules:[]}])
       .then(([d, m, t]) =>
-        setFound([
+        live && setFound([
           ...t.modules.map((x) => ({ kind: "Training", title: x.title, detail: x.description ?? "", section: "training" as const })),
           ...d.deadlines.map((x) => ({ kind: "Date", title: x.title, detail: [shortDay(x.due_on), x.department].filter(Boolean).join(", "), section: "calendar" as const })),
           ...m.members.filter((x) => x.active).map((x) => ({ kind: "Person", title: x.name, detail: [x.title, x.department].filter(Boolean).join(", "), section: "team" as const })),
         ]),
       )
-      .catch(() => setError(true));
+      .catch(() => live && setError(true));
+    return () => { live = false; };
   }, [allowedKey]);
 
   const start: Hit[] = [
@@ -93,7 +102,7 @@ export function Command({ pages, allowed, go, onClose }: { pages: { id: Section;
         ))}
       </ul>
       <p role="status" className="px-5 pb-4 text-slate-600 empty:hidden">
-        {error ? "People, dates and training couldn't load, so they aren't in these results." : query.trim() && !hits.length ? (found ? `Nothing found for “${query.trim()}”.` : "Searching…") : ""}
+        {error ? "Some results are unavailable under your current permissions or could not load." : query.trim() && !hits.length ? (found ? `Nothing found for “${query.trim()}”.` : "Searching…") : ""}
       </p>
     </dialog>
   );

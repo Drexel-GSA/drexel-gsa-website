@@ -2,6 +2,7 @@
  * Guards every /api/portal/* route: a verified sign-in (Cloudflare Access, password session or localhost dev),
  * an active entry on the board roster, and same-origin JSON for anything that changes data.
  */
+import { assertActionAccess } from "../../../server/action-guard.ts";
 import { assertPageAccess, loadAccess } from "../../../server/portal-permissions.ts";
 import { identify, resolveMember } from "../../../server/auth.ts";
 import { assertSameOrigin, errorResponse, HttpError, json } from "../../../server/http.ts";
@@ -24,6 +25,7 @@ export async function onRequest(ctx: Context<Env, Partial<PortalData>>): Promise
 
     const access = await loadAccess({ ...env, DB: env.DB }, member);
     assertPageAccess(new URL(request.url).pathname, access.pages);
+    assertActionAccess(new URL(request.url).pathname, request.method, access);
     ctx.data.access = access;
     // Record first observed authenticated visit after the optional pilot is enabled.
     if (access.flags.ADVANCED_PORTAL_ENABLED) {

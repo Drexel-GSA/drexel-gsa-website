@@ -1,3 +1,4 @@
+import { requireAction } from "../../../../server/action-guard.ts";
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, idParam, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
 import { REQUEST_STATUSES } from "../../../../server/requests.ts";
@@ -38,6 +39,7 @@ export const onRequestPatch = portal(async (ctx) => {
   if ((next.status === "approved" || next.status === "declined") && !next.decision_note) {
     throw new HttpError(400, "Add a decision note when approving or declining, so the board has a record of why.");
   }
+  if ((next.status !== current.status && ([next.status,current.status].some(v=>["approved","declined","done"].includes(v)))) || next.funding_approved_cents !== current.funding_approved_cents || next.decision_note !== current.decision_note) requireAction(data,"requests","approve");
   const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => current[k] !== v));
   if (!Object.keys(changed).length) return json({ request: current });
 

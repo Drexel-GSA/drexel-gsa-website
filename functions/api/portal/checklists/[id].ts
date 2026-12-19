@@ -1,3 +1,4 @@
+import { requireChecklistScope, pageScope } from "../../../../server/action-guard.ts";
 /**
  * GET  /api/portal/checklists/:memberId?kind=onboard|handover : steps and which are done.
  * POST /api/portal/checklists/:memberId : { kind, key, done, note? } ticks a step.
@@ -16,6 +17,7 @@ const kindOf = (v: unknown) => {
 export const onRequestGet = portal(async (ctx) => {
   const id = idParam(ctx);
   const { env, data, request } = ctx;
+  await requireChecklistScope(env.DB,data,"view",id);
   if (data.member.role !== "admin" && data.member.id !== id) throw new HttpError(403, "You can only see your own checklist.");
   const kind = kindOf(new URL(request.url).searchParams.get("kind") ?? "onboard");
   const person = await env.DB.prepare("SELECT id, name, department FROM members WHERE id = ?1").bind(id).first();
@@ -28,11 +30,13 @@ export const onRequestGet = portal(async (ctx) => {
 export const onRequestPost = portal(async (ctx) => {
   const id = idParam(ctx);
   const { env, data, request } = ctx;
+  await requireChecklistScope(env.DB,data,"edit",id);
   const body = await readJson(request, 2_000);
   const kind = kindOf(body.kind);
   const step = CHECKLISTS[kind].find((s) => s.key === body.key);
   if (!step) throw new HttpError(400, "No such step.");
   const admin = data.member.role === "admin";
+  if (step.by === "admin" && pageScope(data,"manage","manage") !== "all") throw new HttpError(403,"Only full-scope managers can mark administrative access steps.");
   if (!admin && (data.member.id !== id || step.by === "admin")) throw new HttpError(403, step.by === "admin" ? "An admin ticks this one after giving or removing the access." : "You can only tick your own steps.");
   const done = body.done === true;
   const note = str(body, "note", { max: 300 });

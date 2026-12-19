@@ -125,3 +125,9 @@ See [updated project plan](docs/integration/PROJECT_PLAN.md), [changelog](docs/i
 - [ ] Apply migration 0018 to production before deploying; test in the live portal with authorized test accounts.
 - [ ] Approve and gradually enable individual advanced features.
 See [Access Control update](docs/integration/ACCESS_CONTROL_UPDATE.md) for installation, rollout and recovery.
+
+## Organizational access — next release
+See [Organizational access control guide](docs/integration/ORGANIZATIONAL_ACCESS_GUIDE.md).
+The additional role, department and action/scope policy is opt-in; migration 0019 must
+precede code deployment. Preserve existing admin/officer permissions and the protected
+bootstrap identity. Validate with synthetic accounts before activation.

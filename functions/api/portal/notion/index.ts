@@ -1,3 +1,4 @@
+import { requireRootForPolicy } from "../../../../server/action-guard.ts";
 import { initialDenials, superAdmin } from "../../../../server/portal-permissions.ts";
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
@@ -31,6 +32,7 @@ export const onRequestGet = portal(async ({ env, data }) => {
 /** POST /api/portal/notion { page_id } (admin): brings in one person. Nobody becomes an admin this way. */
 export const onRequestPost = portal(async ({ env, request, data }) => {
   requireAdmin(data.member);
+  requireRootForPolicy(data);
   const by = data.member.email;
   const person = toPerson(await getPage(env, (await readJson(request)).page_id));
   const p = plan(person, await loadKnown(env.DB));

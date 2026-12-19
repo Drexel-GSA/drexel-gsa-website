@@ -1,3 +1,4 @@
+import { requireRootForPolicy } from "../../../../../server/action-guard.ts";
 import { audit } from "../../../../../server/advanced/guard.ts";
 import { loadLevels } from "../../../../../server/advanced/calendar.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../../server/advanced/http.ts";
@@ -34,6 +35,7 @@ export const onRequestGet = portal(async ({ env, data }) => {
  */
 export const onRequestPut = portal(async ({ env, request, data }) => {
   requireAdmin(data.member);
+  requireRootForPolicy(data);
   const body = await readJson(request);
   const level = body.level ?? null;
   if (level !== null && !isLevel(level)) throw new HttpError(400, "The level must be view, own or all.");

@@ -11,7 +11,7 @@
  * Local development: when ACCESS_* is not set AND the request is for localhost, DEV_AUTH_EMAIL (or an
  * x-dev-email header) is used as the signed-in email. This path is unreachable on a public hostname.
  */
-import { notionSessionEmail } from "./notion-auth.ts";
+import { notionLogin, notionSessionEmail } from "./notion-auth.ts";
 import { sessionEmail } from "./session.ts";
 import type { D1Database, Env, Identity, Member } from "./types.ts";
 
@@ -101,14 +101,28 @@ export async function verifyAccessJwt(
   return claims.email.trim().toLowerCase();
 }
 
+/** Public capability status only; no keys, workspace identifiers or token values. */
+export function signInModes(env: Env) {
+  const cloudflare = !!env.ACCESS_TEAM_DOMAIN?.trim() && !!env.ACCESS_AUD?.split(",").some(a=>a.trim());
+  const accessIncomplete = !!(env.ACCESS_TEAM_DOMAIN?.trim() || env.ACCESS_AUD?.trim()) && !cloudflare;
+  const notionConfigured = notionLogin(env) !== null;
+  const notion = !accessIncomplete && notionConfigured && (!cloudflare || env.PORTAL_ALLOW_NOTION_WITH_ACCESS === "true");
+  return { cloudflare, accessIncomplete, notionConfigured, notion };
+}
+
 /** Who is making this request, or null if nobody verifiably signed in. Fails closed. */
 export async function identify(request: Request, env: Env, fetcher?: Fetcher): Promise<Identity | null> {
   const teamDomain = env.ACCESS_TEAM_DOMAIN?.trim();
   // Several AUD tags may be listed (comma-separated), e.g. production and preview Access applications.
   const aud = (env.ACCESS_AUD ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+  if (signInModes(env).accessIncomplete) return null;
   if (teamDomain && aud.length) {
     const token = request.headers.get("cf-access-jwt-assertion");
-    if (!token) return null;
+    if (!token) {
+      if (!signInModes(env).notion) return null;
+      const email = await notionSessionEmail(request,env);
+      return email ? {email,via:"notion"} : null;
+    }
     const email = await verifyAccessJwt(token, { teamDomain, aud, fetcher });
     return email ? { email, via: "access" } : null;
   }

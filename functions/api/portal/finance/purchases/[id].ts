@@ -1,3 +1,4 @@
+import { requireAction } from "../../../../../server/action-guard.ts";
 /**
  * PATCH /api/portal/finance/purchases/:id : { status?, actual?, method?, finance_note?, receipt_checks? }
  * Finance and admins can change anything; the requester can cancel a new request and report purchased / receipts in.
@@ -20,6 +21,7 @@ export const onRequestPatch = portal(async (ctx) => {
   const to = oneOf(body, "status", STATUSES);
   if (to && to !== p.status && !canMove(m, p, to)) throw new HttpError(403, "Finance moves requests along. You can cancel a new request, or report it purchased and receipts in.");
   const fin = isFinance(m);
+  if (fin && ((to && to!==p.status && ["approved","declined","reconciled"].includes(to)) || body.finance_note!==undefined || body.actual!==undefined || body.method!==undefined)) requireAction(data,"finance","approve");
   if (!fin && (body.actual !== undefined || body.method !== undefined || body.finance_note !== undefined)) throw new HttpError(403, "Only Finance can change amounts and the payment method.");
   let checks = p.receipt_checks ? (JSON.parse(p.receipt_checks) as Record<string, boolean>) : {};
   if (body.receipt_checks && typeof body.receipt_checks === "object") {

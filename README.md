@@ -66,3 +66,14 @@ Phase 4 covers the final page layouts, mobile navigation, event filters, and tim
 
 ## Main + backend-dev integration candidate
 Start with [integration changelog](docs/integration/CHANGELOG.md) and [deployment guide](docs/integration/DEPLOYMENT_GUIDE.md). New tools are disabled by default and require local/staging validation. Do not apply old backend-dev migration files to main.
+
+### Organizational access
+The optional organizational policy adds position/department templates, per-member exceptions
+and action/scope enforcement. Apply migration 0019 before deploying these functions; the policy
+starts disabled. See [the organizational access guide](docs/integration/ORGANIZATIONAL_ACCESS_GUIDE.md)
+for activation, testing, scope limitations and recovery.
+
+See [the UI consolidation report](docs/integration/UI_CONSOLIDATION.md) for the main/backend-dev
+comparison, new navigation, identity options and remaining data reconciliation. Both Cloudflare
+Access and Notion use the same member roster. The optional PORTAL_ALLOW_NOTION_WITH_ACCESS
+variable defaults false and requires separate staging validation before enabling.

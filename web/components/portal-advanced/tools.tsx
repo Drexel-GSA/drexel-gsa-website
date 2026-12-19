@@ -20,7 +20,7 @@ type ToolData = {
 /** Opens the tool, either as yourself or as someone in one department would see it. */
 function open(tool: string, department?: string) {
   if (department) sessionStorage.setItem(PREVIEW_KEY, department);
-  window.location.hash = tool;
+  window.location.hash = tool === "finance" ? "finance/fiscal" : tool;
 }
 
 const label = (l: ToolLevel) => TOOL_LEVELS.find((x) => x.key === l)!.label;
@@ -34,7 +34,7 @@ export function Tools() {
 
   return (
     <div className="space-y-6">
-      <p className="max-w-prose text-lg text-slate-700">Tools are the parts of the portal a department runs, such as Finance. Give each department a level, then change it for one person when someone is delegated. Admins can always use every tool. Each change is recorded in the activity log.</p>
+      <p className="max-w-prose text-lg text-slate-700">Tools are the parts of the portal a department runs, such as Finance. Give each department a level, then change it for one person when someone is delegated. Admins can always use every tool. Each change is recorded in the activity log. These legacy tool levels cannot bypass portal permissions.</p>
       {d.error && <Notice>{d.error}</Notice>}
       {act.error && <Notice>{act.error}</Notice>}
       {d.data?.tools.map((t) => {

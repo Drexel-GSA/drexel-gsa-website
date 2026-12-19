@@ -4,20 +4,23 @@
  *   POST   /api/session   { email, password } -> sets the session cookie
  *   DELETE /api/session   clears it
  */
-import { resolveMember } from "../../server/auth.ts";
+import { resolveMember, signInModes } from "../../server/auth.ts";
 import { audit, clientKey, overLimit } from "../../server/guard.ts";
 import { assertSameOrigin, errorResponse, HttpError, json, readJson } from "../../server/http.ts";
-import { clearNotionSession, notionLogin } from "../../server/notion-auth.ts";
+import { clearNotionSession } from "../../server/notion-auth.ts";
 import { checkPassword, createSession, passwordLogin, sessionCookie } from "../../server/session.ts";
 import type { Context } from "../../server/types.ts";
 
-export const onRequestGet = async ({ env }: Context) => json({ passwordLogin: passwordLogin(env) !== null, notionLogin: notionLogin(env) !== null });
+export const onRequestGet = async ({ env }: Context) => {
+  const modes=signInModes(env);
+  return json({passwordLogin: !modes.cloudflare&&!modes.accessIncomplete&&passwordLogin(env)!==null,notionLogin:modes.notion,cloudflareAccess:modes.cloudflare,notionConfigured:modes.notionConfigured,accessIncomplete:modes.accessIncomplete});
+};
 
 export async function onRequestPost({ request, env }: Context): Promise<Response> {
   try {
     assertSameOrigin(request);
     const login = passwordLogin(env);
-    if (!login) throw new HttpError(404, "Password sign-in isn't switched on here.");
+    if (signInModes(env).cloudflare || signInModes(env).accessIncomplete || !login) throw new HttpError(404, "Password sign-in isn't switched on here.");
     if (!env.DB) throw new HttpError(503, "The portal database isn't connected yet.");
     if (await overLimit(env.DB, await clientKey(request, env, "login"), 15 * 60, 10)) {
       throw new HttpError(429, "Too many sign-in attempts. Wait 15 minutes and try again.");

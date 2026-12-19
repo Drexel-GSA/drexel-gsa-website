@@ -49,6 +49,8 @@ export interface Env {
   ACCESS_TEAM_DOMAIN?: string;
   /** Audience (AUD) tag of the Access application protecting /portal and /api/portal. Comma-separate several. */
   ACCESS_AUD?: string;
+  /** Explicit opt-in: accept a verified Notion session if no Access JWT is present. */
+  PORTAL_ALLOW_NOTION_WITH_ACCESS?: string;
   /** Local development only: the signed-in email when the site runs on localhost. Ignored anywhere else. */
   DEV_AUTH_EMAIL?: string;
   /** Comma-separated emails that become portal admins on first sign-in (setup only). */

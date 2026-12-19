@@ -1,3 +1,4 @@
+import { pageScope, requireMemberScope } from "../../../../../../server/action-guard.ts";
 import { audit } from "../../../../../../server/guard.ts";
 import { HttpError, idParam, json, portal } from "../../../../../../server/http.ts";
 import { MAX_FILE, mayEdit, sniff, type FileKind } from "../../../../../../server/profile.ts";
@@ -13,7 +14,9 @@ function kindParam(ctx: PortalContext): FileKind {
 export const onRequestGet = portal(async (ctx) => {
   const id = idParam(ctx);
   const kind = kindParam(ctx);
-  if (kind === "resume" && !mayEdit(ctx.data.member, id)) throw new HttpError(403, "Only the person and portal admins can open a resume.");
+  const scope = pageScope(ctx.data,"team");
+  await requireMemberScope(ctx.env.DB,ctx.data,scope,id);
+  if (kind === "resume" && (!mayEdit(ctx.data.member, id) || (scope !== "all" && ctx.data.member.id !== id))) throw new HttpError(403, "Only the person and portal admins can open a resume.");
   const f = await ctx.env.DB.prepare("SELECT type, name, data, version FROM member_files WHERE member_id = ?1 AND kind = ?2")
     .bind(id, kind)
     .first<{ type: string; name: string | null; data: number[]; version: string }>();
@@ -35,6 +38,9 @@ export const onRequestPut = portal(async (ctx) => {
   const { env, request, data } = ctx;
   const id = idParam(ctx);
   const kind = kindParam(ctx);
+  const scope = pageScope(data,"team","edit");
+  await requireMemberScope(env.DB,data,scope,id);
+  if (scope !== "all" && id !== data.member.id) throw new HttpError(403,"Only you can change your private files.");
   if (!mayEdit(data.member, id)) throw new HttpError(403, "You can only change your own profile.");
   const target = await env.DB.prepare("SELECT * FROM members WHERE id = ?1").bind(id).first<Member>();
   if (!target?.active) throw new HttpError(404, "Not found.");
@@ -66,6 +72,9 @@ export const onRequestDelete = portal(async (ctx) => {
   const { env, data } = ctx;
   const id = idParam(ctx);
   const kind = kindParam(ctx);
+  const scope = pageScope(data,"team","edit");
+  await requireMemberScope(env.DB,data,scope,id);
+  if (scope !== "all" && id !== data.member.id) throw new HttpError(403,"Only you can change your private files.");
   if (!mayEdit(data.member, id)) throw new HttpError(403, "You can only change your own profile.");
   await env.DB.batch([
     env.DB.prepare("DELETE FROM member_files WHERE member_id = ?1 AND kind = ?2").bind(id, kind),

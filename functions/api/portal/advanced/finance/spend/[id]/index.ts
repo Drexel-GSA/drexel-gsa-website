@@ -1,3 +1,4 @@
+import { requireAction } from "../../../../../../../server/action-guard.ts";
 import { audit } from "../../../../../../../server/advanced/guard.ts";
 import { budgetFor, financeLevel } from "../../../../../../../server/advanced/finance.ts";
 import { HttpError, idParam, json, portal, readJson } from "../../../../../../../server/advanced/http.ts";
@@ -22,6 +23,7 @@ export const onRequestPatch = portal(async (ctx) => {
   const { level, s } = await spendOf(ctx);
   const body = await readJson(request);
   const manage = level === "manage";
+  if (manage && ("status" in body || Object.keys(financeFields(body)).length)) requireAction(data,"advanced-finance","approve");
   if (!manage) {
     if (level !== "record") throw new HttpError(403, "You can only look at this budget.");
     if (s.status !== "requested") throw new HttpError(409, "Finance has already decided on this. Ask Finance to change it.");

@@ -37,6 +37,7 @@ test("real SQL migration, permission writes, audit and runtime reads",async()=>{
   const sqlite=new DatabaseSync(":memory:");
   sqlite.exec(readFileSync(new URL("../migrations/0001_init.sql",import.meta.url),"utf8"));
   sqlite.exec(readFileSync(new URL("../migrations/0018_portal_permissions.sql",import.meta.url),"utf8"));
+  sqlite.exec(readFileSync(new URL("../migrations/0019_department_role_permissions.sql",import.meta.url),"utf8"));
   for(const member of [root,admin,officer]) sqlite.prepare("INSERT INTO members(id,email,name,role) VALUES(?,?,?,?)").run(member.id,member.email,member.name,member.role);
   type Stmt={run:()=>Promise<unknown>;all:()=>Promise<unknown>};
   const db={prepare(sql:string){

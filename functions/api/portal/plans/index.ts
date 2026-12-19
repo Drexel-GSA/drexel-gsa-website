@@ -1,3 +1,4 @@
+import { pageScope, scopeMatches, requireScope } from "../../../../server/action-guard.ts";
 /**
  * GET  /api/portal/plans : every event plan with its steps, owners and due dates, plus the SL lead-time setting.
  * POST /api/portal/plans : { title, event_date, level, department?, lead_member_id?, needs_purchase?, site_event_id?, notes? }
@@ -9,7 +10,8 @@ import { readLead, schedule, today, SL_LEAD_KEY, type Level, type Plan, type Ste
 import { notifyWhere } from "../../../../server/notify.ts";
 import { bool, date, int, str } from "../../../../server/validate.ts";
 
-export const onRequestGet = portal(async ({ env }) => {
+export const onRequestGet = portal(async ({ env, data }) => {
+  const scope = pageScope(data,"plans");
   const [plans, steps, setting, members] = await Promise.all([
     env.DB.prepare("SELECT * FROM event_plans ORDER BY (status = 'planning') DESC, event_date ASC LIMIT 300").all<Plan & { notes: string | null; site_event_id: string | null; created_by: string }>(),
     env.DB.prepare("SELECT * FROM event_plan_steps").all<StepState & { plan_id: number }>(),
@@ -25,8 +27,8 @@ export const onRequestGet = portal(async ({ env }) => {
     today: t,
     slLead: lead,
     leadConfirmed: Boolean(setting),
-    members: members.results,
-    plans: plans.results.map((p) => ({ ...p, lead_name: p.lead_member_id ? (names.get(p.lead_member_id) ?? null) : null, steps: schedule(p, byPlan.get(p.id) ?? [], lead, t) })),
+    members: members.results.filter(m=>scopeMatches(data,scope,{department:m.department,memberId:m.id})),
+    plans: plans.results.filter(p=>scopeMatches(data,scope,{department:p.department,email:p.created_by})).map((p) => ({ ...p, lead_name: p.lead_member_id ? (names.get(p.lead_member_id) ?? null) : null, steps: schedule(p, byPlan.get(p.id) ?? [], lead, t) })),
   });
 });
 
@@ -38,6 +40,7 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
   const level = int(body, "level", { min: 1, max: 3, required: true })! as Level;
   const department = str(body, "department", { max: 80 }) ?? m.department ?? "";
   if (!department) throw new HttpError(400, "Pick the department running the event.");
+  requireScope(data,pageScope(data,"plans","create"),{department,email:m.email});
   if (m.role !== "admin" && department !== m.department) throw new HttpError(403, "You can start plans for your own department. Ask an admin for others.");
   const leadId = int(body, "lead_member_id", { min: 1, max: 1e9 });
   if (leadId && !(await env.DB.prepare("SELECT id FROM members WHERE id = ?1 AND active = 1").bind(leadId).first())) throw new HttpError(404, "That lead isn't on the roster.");

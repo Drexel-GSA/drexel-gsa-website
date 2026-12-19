@@ -1,3 +1,4 @@
+import { pageScope, scopeMatches } from "../../../../server/action-guard.ts";
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
 import { QUESTS } from "../../../../server/quests.ts";
@@ -22,7 +23,10 @@ export const onRequestGet = portal(async ({ env, data }) => {
       env.DB.prepare("SELECT id, name, department FROM members WHERE active = 1 ORDER BY department, name"),
       env.DB.prepare("SELECT member_id, module_id, completed_at FROM training_completions"),
     ]);
-    matrix = { members: members.results, completions: done.results };
+    const scope=pageScope(data,"training");
+    const visible=(members.results as {id:number;name:string;department:string|null}[]).filter(m=>scopeMatches(data,scope,{department:m.department,memberId:m.id as number}));
+    const ids=new Set(visible.map(m=>m.id));
+    matrix=scope==="own"?null:{members:visible,completions:(done.results as {member_id:number;module_id:number;completed_at:string}[]).filter(r=>ids.has(r.member_id))};
   }
   const quests = new Set(QUESTS.map((q) => q.slug));
   const { results: progress } = await env.DB.prepare("SELECT slug, passed FROM quest_progress WHERE member_id = ?1").bind(data.member.id).all<{ slug: string; passed: number }>();

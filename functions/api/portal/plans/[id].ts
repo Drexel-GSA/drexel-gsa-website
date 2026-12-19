@@ -1,3 +1,4 @@
+import { pageScope, requireScope } from "../../../../server/action-guard.ts";
 /**
  * PATCH  /api/portal/plans/:id : change title, date, level, lead, purchase need, status or notes.
  * DELETE /api/portal/plans/:id : admins only (cancel with status instead to keep the record).
@@ -10,8 +11,9 @@ import { bool, date, int, oneOf, str } from "../../../../server/validate.ts";
 export const onRequestPatch = portal(async (ctx) => {
   const id = idParam(ctx);
   const { env, request, data } = ctx;
-  const p = await env.DB.prepare("SELECT * FROM event_plans WHERE id = ?1").bind(id).first<Plan & { notes: string | null }>();
+  const p = await env.DB.prepare("SELECT * FROM event_plans WHERE id = ?1").bind(id).first<Plan & { notes: string | null; created_by: string }>();
   if (!p) throw new HttpError(404, "Not found.");
+  requireScope(data,pageScope(data,"plans","edit"),{department:p.department,email:p.created_by});
   if (!canEditPlan(data.member, p)) throw new HttpError(403, "Only the running department, the lead or an admin can change this plan.");
   const body = await readJson(request, 6_000);
   const next = {
@@ -38,6 +40,9 @@ export const onRequestDelete = portal(async (ctx) => {
   const id = idParam(ctx);
   const { env, data } = ctx;
   requireAdmin(data.member);
+  const target = await env.DB.prepare("SELECT department,created_by FROM event_plans WHERE id=?1").bind(id).first<{department:string;created_by:string}>();
+  if (!target) throw new HttpError(404,"Not found.");
+  requireScope(data,pageScope(data,"plans","manage"),{department:target.department,email:target.created_by});
   const r = await env.DB.prepare("DELETE FROM event_plans WHERE id = ?1").bind(id).run();
   if (!r.meta.changes) throw new HttpError(404, "Not found.");
   await env.DB.batch([env.DB.prepare("DELETE FROM event_plan_steps WHERE plan_id = ?1").bind(id), audit(env.DB, data.member.email, "delete", "event_plan", id)]);

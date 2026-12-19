@@ -41,3 +41,10 @@ This is an integration candidate, not a complete production rollout of all dev b
 - Added per-member page visibility and API authorization, constrained admin delegation, and audit records.
 - Added 0018_portal_permissions.sql and a dedicated test suite, without changing previous migrations.
 - Kept applications and receipts locked. Existing role and department constraints remain enforced.
+
+## 2026-12-19 — consolidated portal
+- Navigation now groups both versions by functional area; direct Documents/Votes, no separate Advanced tools menu.
+- Added role/department/member action policies with temporary exceptions, server enforcement and audit, inactive by default (migration 0019).
+- Joined sign-in provider management and external-access register in Access control; explicit alternative Notion OAuth configuration, off by default under Cloudflare.
+- Added list-mode directory and permission-aware dashboard summaries; sensitive fields and locked features unchanged.
+- Existing stores are not merged. No live deployment or data changes. See UI_CONSOLIDATION.md.

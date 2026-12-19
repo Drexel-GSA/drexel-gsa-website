@@ -1,3 +1,4 @@
+import { pageScope, scopeMatches, requireRootForPolicy } from "../../../../server/action-guard.ts";
 import { initialDenials, superAdmin } from "../../../../server/portal-permissions.ts";
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
@@ -5,18 +6,19 @@ import type { Member } from "../../../../server/types.ts";
 import { email, oneOf, str } from "../../../../server/validate.ts";
 
 /** GET /api/portal/members: the board roster (active first), with the profile fields the whole board can see. */
-export const onRequestGet = portal(async ({ env }) => {
+export const onRequestGet = portal(async ({ env, data }) => {
   const { results } = await env.DB.prepare(
     "SELECT m.id, m.email, m.name, m.role, m.department, m.title, m.active, m.offboarded_at, p.college, p.level, p.graduation, " +
       "(SELECT version FROM member_files f WHERE f.member_id = m.id AND f.kind = 'photo') AS photo " +
       "FROM members m LEFT JOIN member_profiles p ON p.member_id = m.id ORDER BY m.active DESC, m.department, m.name",
   ).all<Member>();
-  return json({ members: results });
+  return json({ members: results.filter(m=>scopeMatches(data,pageScope(data,"team"),{department:m.department,memberId:m.id})) });
 });
 
 /** POST /api/portal/members (admin): add someone to the roster so they can sign in. */
 export const onRequestPost = portal(async ({ env, request, data }) => {
   requireAdmin(data.member);
+  requireRootForPolicy(data);
   const body = await readJson(request);
   const values = {
     email: email(body, "email", true)!,

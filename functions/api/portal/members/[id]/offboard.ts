@@ -1,3 +1,4 @@
+import { requireRootForPolicy } from "../../../../../server/action-guard.ts";
 import { superAdmin } from "../../../../../server/portal-permissions.ts";
 import { audit } from "../../../../../server/guard.ts";
 import { HttpError, idParam, json, portal, requireAdmin } from "../../../../../server/http.ts";
@@ -16,6 +17,7 @@ import { openLoans } from "../../../../../server/inventory.ts";
 export const onRequestPost = portal(async (ctx) => {
   const { env, data } = ctx;
   requireAdmin(data.member);
+  requireRootForPolicy(data);
   const id = idParam(ctx);
   const target = await env.DB.prepare("SELECT * FROM members WHERE id = ?1").bind(id).first<Member>();
   if (!target) throw new HttpError(404, "Not found.");

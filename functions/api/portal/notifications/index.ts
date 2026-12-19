@@ -1,3 +1,4 @@
+import { pageScope } from "../../../../server/action-guard.ts";
 /**
  * GET  /api/portal/notifications : my latest notifications, the unread count, and (for publishers) drafts waiting.
  * POST /api/portal/notifications : { ids?: number[] } marks those (or all) as read.
@@ -7,9 +8,11 @@ import { prune } from "../../../../server/notify.ts";
 import { canPublish } from "../../../../server/sanity.ts";
 
 export const onRequestGet = portal(async ({ env, data, waitUntil }) => {
-  const allowed=data.access?.pages??[];
+  const scoped = data.access?.policyEnabled && !data.access.superAdmin;
+  // Stored notifications have no record provenance, so suppress scoped sections rather than leak another department's content.
+  const allowed=(data.access?.pages??[]).filter(p=>!scoped||pageScope(data,p)==="all");
   const placeholders=allowed.map((_,i)=>'?'+(i+2)).join(",")||"NULL";
-  const filter=` AND (section IS NULL OR section IN (${placeholders}))`;
+  const filter=` AND (${scoped?"":"section IS NULL OR "}section IN (${placeholders}))`;
   const [list, unread] = await env.DB.batch([
     env.DB.prepare("SELECT id, kind, title, body, section, created_at, read_at FROM notifications WHERE member_id = ?1"+filter+" ORDER BY id DESC LIMIT 40").bind(data.member.id,...allowed),
     env.DB.prepare("SELECT count(*) AS n FROM notifications WHERE member_id = ?1 AND read_at IS NULL"+filter).bind(data.member.id,...allowed),

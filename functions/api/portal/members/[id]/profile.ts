@@ -1,3 +1,4 @@
+import { pageScope, requireMemberScope } from "../../../../../server/action-guard.ts";
 import { audit } from "../../../../../server/guard.ts";
 import { HttpError, idParam, json, portal, readJson } from "../../../../../server/http.ts";
 import { loadProfile, mayEdit, readProfile, saveProfile } from "../../../../../server/profile.ts";
@@ -6,13 +7,18 @@ import type { Member } from "../../../../../server/types.ts";
 /** GET /api/portal/members/:id/profile: everything for the person and admins, the shared part for the rest of the board. */
 export const onRequestGet = portal(async (ctx) => {
   const id = idParam(ctx);
-  return json(await loadProfile(ctx.env.DB, id, mayEdit(ctx.data.member, id)));
+  const scope = pageScope(ctx.data,"team");
+  await requireMemberScope(ctx.env.DB,ctx.data,scope,id);
+  return json(await loadProfile(ctx.env.DB, id, mayEdit(ctx.data.member, id) && (scope === "all" || ctx.data.member.id === id)));
 });
 
 /** PATCH /api/portal/members/:id/profile: the person themselves, or an admin. The log names the fields, never their contents. */
 export const onRequestPatch = portal(async (ctx) => {
   const { env, request, data } = ctx;
   const id = idParam(ctx);
+  const scope = pageScope(data,"team","edit");
+  await requireMemberScope(env.DB,data,scope,id);
+  if (scope !== "all" && data.member.id !== id) throw new HttpError(403,"Only you can change your private profile.");
   if (!mayEdit(data.member, id)) throw new HttpError(403, "You can only change your own profile.");
   const target = await env.DB.prepare("SELECT * FROM members WHERE id = ?1").bind(id).first<Member>();
   if (!target) throw new HttpError(404, "Not found.");

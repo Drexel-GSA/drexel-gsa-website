@@ -75,3 +75,14 @@ test("the session identifies the person; forged, expired or unconfigured session
   // Access still wins when it is configured.
   assert.equal(await identify(req(cookieValue(set)), { ...env, ACCESS_TEAM_DOMAIN: "t.cloudflareaccess.com", ACCESS_AUD: "aud" }), null);
 });
+
+test("combined identity providers require explicit opt-in; invalid Access headers never fall back", async () => {
+  const login=notionLogin(env)!;
+  const cookie=cookieValue(await sessionCookieFor(new Request(ORIGIN),login,"officer@drexel.edu"));
+  const cf={...env,ACCESS_TEAM_DOMAIN:"team.cloudflareaccess.com",ACCESS_AUD:"aud"};
+  const request=new Request(ORIGIN,{headers:{cookie}});
+  assert.equal(await identify(request,cf),null);
+  assert.deepEqual(await identify(request,{...cf,PORTAL_ALLOW_NOTION_WITH_ACCESS:"true"}),{email:"officer@drexel.edu",via:"notion"});
+  assert.equal(await identify(new Request(ORIGIN,{headers:{cookie,"cf-access-jwt-assertion":"invalid"}}),{...cf,PORTAL_ALLOW_NOTION_WITH_ACCESS:"true"}),null);
+  assert.equal(await identify(request,{...env,ACCESS_TEAM_DOMAIN:"team.cloudflareaccess.com"}),null);
+});

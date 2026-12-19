@@ -1,3 +1,4 @@
+import { requireRootForPolicy } from "../../../../server/action-guard.ts";
 import { superAdmin } from "../../../../server/portal-permissions.ts";
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, idParam, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
@@ -10,6 +11,7 @@ import { bool, oneOf, str } from "../../../../server/validate.ts";
 export const onRequestPatch = portal(async (ctx) => {
   const { env, request, data } = ctx;
   requireAdmin(data.member);
+  requireRootForPolicy(data);
   const id = idParam(ctx);
   const current = await env.DB.prepare("SELECT * FROM members WHERE id = ?1").bind(id).first<Member>();
   if (!current) throw new HttpError(404, "Not found.");

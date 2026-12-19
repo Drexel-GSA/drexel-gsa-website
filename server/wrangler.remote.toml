@@ -8,6 +8,6 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "gsa-portal"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "5bfb622d-7140-4779-86f9-1844413d2192"
 migrations_dir = "migrations"
 

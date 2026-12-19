@@ -28,7 +28,21 @@ import { Inventory } from "./inventory";
 import { Notice, Panel } from "./ui";
 
 import { AccessControl } from "./access-control";
-import { AdvancedTools } from "./advanced-tools";
+import { ConsolidatedSection, type ModuleTab } from "./consolidated-section";
+import { Finance as FiscalFinance } from "../portal-advanced/finance";
+import { Calendar as PlanningCalendar } from "../portal-advanced/calendar";
+import { CalendarControl } from "../portal-advanced/calendar-control";
+import { Checklists as TransitionChecklists } from "../portal-advanced/checklists";
+import { Departments as DepartmentHandbook } from "../portal-advanced/departments";
+import { Training as Lessons } from "../portal-advanced/training";
+import { Library } from "../portal-advanced/library";
+import { Votes } from "../portal-advanced/votes";
+import { Advisors, SendToAdvisor } from "../portal-advanced/advisors";
+import { Office } from "../portal-advanced/office";
+import { Tools } from "../portal-advanced/tools";
+import { Invite } from "../portal-advanced/invite";
+import { Awards } from "../portal-advanced/awards";
+import { OperationsSummary } from "./operations-summary";
 
 const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "home", label: "Home" },
@@ -42,25 +56,39 @@ const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "training", label: "Training" },
   { id: "website", label: "Website" },
   { id: "emails", label: "Emails" },
-  { id: "advanced", label: "Advanced tools", admin: true },
+  { id: "library", label: "Documents", admin: true },
+  { id: "votes", label: "Votes", admin: true },
   { id: "manage", label: "Manage", admin: true },
   { id: "access-control", label: "Access control", admin: true },
 ];
 /** Requests and reports are left out of the menu for now but still work. Old addresses keep working too. */
 const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "requests", "reports"]);
-const OLD: Record<string, Section> = { overview: "home", deadlines: "calendar", people: "team", audit: "manage" };
+const OLD: Record<string, Section> = { overview: "home", deadlines: "calendar", people: "team", audit: "manage", advanced: "manage", office: "manage", checklists: "manage", advisors: "manage", send: "manage", invite: "team", "calendar-control": "calendar", tools: "access-control" };
+const LEGACY_SUB: Record<string,string> = {advanced:"", office:"office",checklists:"transition",advisors:"advisors",send:"send",invite:"invites","calendar-control":"access",tools:"tools"};
 const PREVIEW_DEPARTMENT = "Student Life";
+type PortalAccess = {
+  pages: string[];
+  superAdmin: boolean;
+  flags: Record<string, boolean>;
+  policyEnabled?: boolean;
+  position?: string;
+  grants?: Record<string, { actions: string[]; scope: string }>;
+};
 
 export function PortalApp() {
   const [me, setMe] = useState<Me | null>(null);
-  const [access, setAccess] = useState<{pages:string[];superAdmin:boolean;flags:Record<string,boolean>} | null>(null);
+  const [access, setAccess] = useState<PortalAccess | null>(null);
   const [via, setVia] = useState("dev");
   const [problem, setProblem] = useState<{ status: number; message: string } | null>(null);
   const [tab, setTab] = useState<Section>("home");
+  const [sub, setSub] = useState("");
   const [preview, setPreview] = useState(false);
   const [searching, setSearching] = useState(false);
   const more = useRef<HTMLDialogElement>(null);
-  const notes = useNotifications();
+  // Reload mounted views (including search and notifications) if authority changes,
+  // even if the list of visible pages stays the same.
+  const accessKey = JSON.stringify([me?.id, me?.role, me?.department, access?.pages, access?.flags, access?.policyEnabled, access?.position, access?.grants]);
+  const notes = useNotifications(accessKey);
 
   const refreshAccess = () => api<{ member: Me; signedInVia: string; access: NonNullable<typeof access> }>("/me")
       .then(r => {setMe({...r.member,superAdmin:r.access.superAdmin});setAccess(r.access);setVia(r.signedInVia);});
@@ -76,9 +104,9 @@ export function PortalApp() {
     const timer = setInterval(poll,30_000);
     document.addEventListener("visibilitychange",poll);
     const fromHash = () => {
-      const raw = window.location.hash.slice(1);
-      const h = raw === "library" || raw.startsWith("library/") ? "advanced" : OLD[raw] ?? (raw || "home");
-      if (SECTIONS.has(h)) setTab(h as Section);
+      const [raw, ...rest] = window.location.hash.slice(1).split("/");
+      const h = OLD[raw] ?? (raw || "home");
+      if (SECTIONS.has(h)) { setTab(h as Section); setSub(raw === "departments" && rest[1] === "funding" ? "awards" : LEGACY_SUB[raw] ?? rest[0] ?? ""); }
     };
     fromHash();
     window.addEventListener("hashchange", fromHash);
@@ -123,23 +151,42 @@ export function PortalApp() {
   if (!me || !access) return <div data-portal className="grid min-h-dvh place-items-center bg-drexel-navy text-lg text-slate-200"><p role="status">Opening the board portal…</p></div>;
 
   // What an admin sees when checking a chair's view. Display only: the server still decides what each person may do.
-  const view: Me = preview ? { ...me, role: "officer", department: PREVIEW_DEPARTMENT, title: "Chair" } : me;
+  const view: Me = preview && !access.policyEnabled ? { ...me, role: "officer", department: PREVIEW_DEPARTMENT, title: "Chair" } : me;
   const admin = view.role === "admin";
-  const can = (id: Section) => id === "home" || (access.pages.includes(id) && (!["manage","advanced","access-control"].includes(id) || admin) && (id !== "advanced" || !!access.flags.ADVANCED_PORTAL_ENABLED));
+  const has = (page:string) => access.pages.includes(page);
+  const pilot = (page:string) => admin && has("advanced") && has("advanced-"+page) && !!access.flags.ADVANCED_PORTAL_ENABLED;
+  // Navigation groups do not confer API permissions; each pane has its own original permission.
+  const can = (id: Section) => id === "home" ||
+    (has(id) && (!["manage","access-control"].includes(id) || admin) && id !== "advanced") ||
+    (id==="calendar"&&(pilot("calendar")||pilot("calendar-control"))) ||
+    (id==="finance"&&pilot("finance")) ||
+    (id==="departments"&&(pilot("departments")||(pilot("awards")&&!!access.flags.ADVANCED_AWARDS_ENABLED))) ||
+    (id==="training"&&pilot("training")) ||
+    (id==="team"&&pilot("invites")) ||
+    (id==="library"&&pilot("library")) ||
+    (id==="votes"&&pilot("motions")) ||
+    (id==="manage"&&["checklists","advisors","office"].some(pilot)) ||
+    (id==="access-control"&&pilot("tools"));
   const menu = MENU.filter((m) => can(m.id));
-  const noteData=notes.data?{...notes.data,notifications:notes.data.notifications.filter(n=>!n.section||can(n.section as Section)),waiting:can("website")?notes.data.waiting:[]}:null;
+  const resourcesAllowed = [...access.pages, ...menu.filter(m=>m.id==="library"||m.id==="votes").map(m=>m.id)];
+  const canAction = (page: Section, action: string) => has(page) && (!access.policyEnabled || !!access.grants?.[page]?.actions.includes(action));
+  const visibleNotes = notes.data?.notifications.filter(n=>!n.section||can(n.section as Section)) ?? [];
+  const noteData=notes.data?{...notes.data,notifications:visibleNotes,unread:visibleNotes.filter(n=>!n.read_at).length,waiting:can("website")?notes.data.waiting:[]}:null;
   const current = can(tab) ? tab : "home";
   const go = (id: Section) => {
     if (!can(id)) return;
-    setTab(id);
-    if (id !== tab) history.pushState(null, "", `#${id}`); // a new history entry, so Back returns to the section before
+    setTab(id); setSub("");
+    if (window.location.hash !== `#${id}`) history.pushState(null, "", `#${id}`);
+    window.dispatchEvent(new Event("portal:hash")); // a new history entry, so Back returns to the section before
     window.scrollTo({ top: 0 });
   };
 
   const addDate = () => {
+    if (!canAction("calendar", "create")) return;
     go("calendar");
     setTimeout(() => document.getElementById("new-date-title")?.focus(), 60);
   };
+  const showTabs = (items: ModuleTab[]) => <ConsolidatedSection section={current} initial={sub} tabs={items.filter(t=>t.visible)} onSelect={(key)=>{setSub(key); const hash = key ? `#${current}/${key}` : `#${current}`; if(window.location.hash!==hash)history.pushState(null,"",hash);window.dispatchEvent(new Event("portal:hash"));}}/>;
   const title = MENU.find((m) => m.id === current)?.label ?? (current === "requests" ? "Requests" : "Monthly reports");
   const items = (list: typeof menu, cls: (on: boolean) => string) =>
     list.map((m) => (
@@ -164,7 +211,7 @@ export function PortalApp() {
         <p className="min-w-0 leading-snug"><span className="block truncate font-semibold">{view.name}</span><span className="block truncate text-[0.95rem] text-slate-300">{view.title ?? view.department ?? "Board member"}</span></p>
       </div>
       <div className="mt-2 flex flex-col items-start text-[0.95rem] text-slate-200 [&_*]:hover:text-white [&>*]:min-h-11 [&>*]:items-center [&>*]:gap-2.5 [&>*]:inline-flex">
-        {me.role === "admin" && (
+        {me.role === "admin" && !access.policyEnabled && (
           <button type="button" onClick={() => { more.current?.close(); setPreview(!preview); }}><Icon name="eye" />{preview ? "Back to my view" : "See it as a chair"}</button>
         )}
         <Link href="/"><Icon name="out" />Public site</Link>
@@ -188,7 +235,7 @@ export function PortalApp() {
       </aside>
 
       <div className="min-w-0 pb-20 lg:pb-0">
-        {preview && (
+        {preview && !access.policyEnabled && (
           <p className="flex flex-wrap items-center justify-center gap-x-3 bg-drexel-gold px-5 py-1 text-center font-semibold text-drexel-navy">
             You&apos;re seeing what a {PREVIEW_DEPARTMENT} chair sees.
             <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setPreview(false)}>Back to my view</button>
@@ -204,27 +251,54 @@ export function PortalApp() {
         </header>
         {current === "home" ? (
           <>
-            {!preview && <WaitingCard waiting={noteData?.waiting ?? []} go={go} />}
-            <Home key={view.role+access.pages.join(",")} me={view} go={go} addDate={addDate} allowed={access.pages} />
+            {(!preview || access.policyEnabled) && <WaitingCard waiting={noteData?.waiting ?? []} go={go} />}
+            <Home key={view.role+accessKey} me={view} go={go} addDate={addDate} allowed={resourcesAllowed} canCreateDate={canAction("calendar", "create")} canEditDate={canAction("calendar", "edit")} />
+            {admin&&<OperationsSummary key={accessKey} modules={["checklists","office","motions","finance","calendar","training","awards"].filter(p=>pilot(p)&&(p!=="awards"||!!access.flags.ADVANCED_AWARDS_ENABLED))}/>}
           </>
         ) : (
-          <div className="px-5 py-8 sm:px-8 lg:px-10">
+          <div key={current + (current === "access-control" ? "" : accessKey)} className="px-5 py-8 sm:px-8 lg:px-10">
             <h1 className="mb-7 text-[clamp(2.25rem,1.6rem+2vw,3.25rem)] font-semibold tracking-[-0.03em]! text-drexel-navy">{title}</h1>
-            {current === "calendar" && <Calendar me={view} />}
-            {current === "resources" && <Resources go={go} allowed={access.pages} />}
-            {current === "departments" && <Departments />}
-            {current === "team" && <People me={view} onMyPhoto={(photo) => setMe({ ...me, photo })} />}
-            {current === "training" && <Training me={view} />}
+            {current === "calendar" && showTabs([
+              {key:"",label:"Dates & event tasks",visible:has("calendar"),content:<Calendar me={view}/>},
+              {key:"planning",label:"Planning calendar",visible:pilot("calendar"),content:<PlanningCalendar me={view}/>},
+              {key:"access",label:"Calendar permissions",visible:pilot("calendar-control"),content:<CalendarControl/>},
+            ])}
+            {current === "resources" && <Resources go={go} allowed={resourcesAllowed} />}
+            {current === "departments" && (pilot("departments") ? <DepartmentHandbook me={view} awardsEnabled={pilot("awards")&&!!access.flags.ADVANCED_AWARDS_ENABLED}/> : showTabs([
+              {key:"",label:"Department directory",visible:has("departments"),content:<Departments/>},
+              {key:"awards",label:"Academic Affairs awards",visible:pilot("awards")&&!!access.flags.ADVANCED_AWARDS_ENABLED,content:<Awards me={view}/>},
+            ]))}
+            {current === "team" && showTabs([
+              {key:"",label:"Board roster",visible:has("team"),content:<People me={view} onMyPhoto={(photo) => setMe({ ...me, photo })}/>},
+              {key:"invites",label:"Invitations",visible:pilot("invites"),content:<Invite me={view}/>},
+            ])}
+            {current === "training" && showTabs([
+              {key:"",label:"Required training & quests",visible:has("training"),content:<Training me={view}/>},
+              {key:"lessons",label:"Lessons & builder",visible:pilot("training"),content:<Lessons me={view}/>},
+            ])}
             {current === "website" && <Website me={view} />}
             {current === "emails" && <Emails />}
             {current === "plans" && <Plans me={view} />}
-            {current === "finance" && <Finance me={view} />}
+            {current === "finance" && showTabs([
+              {key:"",label:"Purchases, SORC card & budgets",visible:has("finance"),content:<Finance me={view}/>},
+              {key:"fiscal",label:"Fiscal years, spending & fundraising",visible:pilot("finance"),content:<FiscalFinance me={view}/>},
+            ])}
             {current === "inventory" && <Inventory me={view} />}
             {current === "requests" && <Requests me={view} />}
             {current === "reports" && <Reports me={view} />}
-            {current === "advanced" && admin && <AdvancedTools me={view} allowed={access.pages} key={access.pages.join(",")+String(access.flags.ADVANCED_AWARDS_ENABLED)+String(access.flags.ADVANCED_NOTION_ENABLED)} />}
-            {current === "access-control" && admin && <AccessControl refresh={()=>{void refreshAccess().catch(()=>{});}} />}
-            {current === "manage" && <Manage go={go} me={view} allowed={access.pages} />}
+            {current === "library" && pilot("library") && <Library me={view}/>}
+            {current === "votes" && pilot("motions") && <Votes me={view}/>}
+            {current === "access-control" && showTabs([
+              {key:"",label:"Portal access & sign-in",visible:has("access-control")&&admin,content:<AccessControl refresh={()=>{void refreshAccess().catch(()=>{});}}/>},
+              {key:"tools",label:"Tool permissions",visible:pilot("tools"),content:<Tools/>},
+            ])}
+            {current === "manage" && showTabs([
+              {key:"",label:"Management & audit",visible:has("manage")&&admin,content:<Manage go={go} me={view} allowed={access.pages}/>},
+              {key:"transition",label:"Joining & leaving",visible:pilot("checklists"),content:<TransitionChecklists me={view}/>},
+              {key:"advisors",label:"Advisors",visible:pilot("advisors"),content:<Advisors/>},
+              {key:"send",label:"Send to advisor",visible:pilot("advisors"),content:<SendToAdvisor me={view}/>},
+              {key:"office",label:"Office access",visible:pilot("office"),content:<Office/>},
+            ])}
           </div>
         )}
       </div>
@@ -238,11 +312,11 @@ export function PortalApp() {
       <dialog ref={more} aria-label="More" onClick={(e) => (e.target === e.currentTarget || (e.target as Element).closest("a")) && e.currentTarget.close()} className="mb-0! w-full max-w-none! rounded-t-3xl bg-drexel-navy-dark text-white lg:hidden">
         <div className="p-5">
           <div className="flex justify-end"><button type="button" aria-label="Close" className="grid size-11 place-items-center rounded-full hover:bg-white/10" onClick={() => more.current?.close()}><Icon name="close" /></button></div>
-          {items(menu.filter((m) => ["plans", "finance", "inventory", "resources", "departments", "training", "website", "emails", "manage", "advanced", "access-control"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
+          {items(menu.filter((m) => ["plans", "finance", "inventory", "resources", "departments", "training", "website", "emails", "manage", "library", "votes", "access-control"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
           <div className="mt-4 border-t border-white/15 px-2 pt-5">{account}</div>
         </div>
       </dialog>
-      {searching && <Command pages={menu} allowed={access.pages.filter(p=>can(p as Section))} go={go} onClose={() => setSearching(false)} />}
+      {searching && <Command key={accessKey} pages={menu} allowed={resourcesAllowed.filter(p=>can(p as Section))} go={go} onClose={() => setSearching(false)} />}
     </div>
   );
 }

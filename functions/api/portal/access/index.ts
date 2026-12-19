@@ -1,3 +1,4 @@
+import { pageScope } from "../../../../server/action-guard.ts";
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../server/http.ts";
 import { int, str } from "../../../../server/validate.ts";
@@ -21,7 +22,7 @@ export const SYSTEMS = [
 ] as const;
 
 /** GET /api/portal/access?member_id=&open=1 : the access register. */
-export const onRequestGet = portal(async ({ env, request }) => {
+export const onRequestGet = portal(async ({ env, request, data }) => {
   const url = new URL(request.url);
   const memberId = url.searchParams.get("member_id");
   const openOnly = url.searchParams.get("open") === "1";
@@ -32,6 +33,9 @@ export const onRequestGet = portal(async ({ env, request }) => {
     binds.push(Number(memberId));
     where.push(`g.member_id = ?${binds.length}`);
   }
+  const scope = pageScope(data,"team");
+  if (scope === "own") {binds.push(data.member.id); where.push(`g.member_id = ?${binds.length}`);}
+  if (scope === "department") {binds.push(data.member.department?.trim().toLowerCase()||""); where.push(`lower(trim(m.department)) = ?${binds.length} AND trim(m.department) <> ''`);}
   if (openOnly) where.push("g.revoked_at IS NULL");
   const { results } = await env.DB.prepare(
     "SELECT g.*, m.name AS member_name, m.email AS member_email, m.active AS member_active FROM access_grants g " +

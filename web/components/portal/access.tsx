@@ -5,7 +5,7 @@ import { api, when, type AuditEntry, type Grant, type Member } from "./api";
 import { Button, Field, inputCls, Notice, Panel, td, th, useAction, useLoad } from "./ui";
 
 /** Which outside systems someone was given access to. */
-export function AccessRegister({ person, admin }: { person: Member; admin: boolean }) {
+export function AccessRegister({ person, admin }: { person: Pick<Member,"id">; admin: boolean }) {
   const grants = useLoad(() => api<{ grants: Grant[]; systems: string[] }>(`/access?member_id=${person.id}`), String(person.id));
   const act = useAction();
   return (

@@ -1,3 +1,4 @@
+import { pageScope, requireMemberScope } from "../../../../../server/action-guard.ts";
 import { audit } from "../../../../../server/guard.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../../server/http.ts";
 import { questBySlug } from "../../../../../server/quests.ts";
@@ -17,6 +18,8 @@ async function target(ctx: PortalContext) {
       memberId = other;
     }
   }
+  const scope=pageScope(ctx.data,"training","edit");
+  await requireMemberScope(ctx.env.DB,ctx.data,scope,memberId);
   return { moduleId: mod.id, memberId, slug };
 }
 

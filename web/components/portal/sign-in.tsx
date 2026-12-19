@@ -26,7 +26,7 @@ const NOTION_ERRORS: Record<string, string> = {
 
 /** Shown when nobody is signed in: Notion and/or a password form where those are switched on, otherwise a link back through Cloudflare Access. */
 export function SignIn() {
-  const [modes, setModes] = useState<{ password: boolean; notion: boolean } | null>(null);
+  const [modes, setModes] = useState<{ password: boolean; notion: boolean; cloudflare: boolean; incomplete: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notionError] = useState(() => {
@@ -41,9 +41,9 @@ export function SignIn() {
 
   useEffect(() => {
     fetch("/api/session", { cache: "no-store" })
-      .then((r) => r.json() as Promise<{ passwordLogin?: boolean; notionLogin?: boolean }>)
-      .then((r) => setModes({ password: r.passwordLogin === true, notion: r.notionLogin === true }))
-      .catch(() => setModes({ password: false, notion: false }));
+      .then((r) => r.json() as Promise<{ passwordLogin?: boolean; notionLogin?: boolean; cloudflareAccess?: boolean; accessIncomplete?: boolean }>)
+      .then((r) => setModes({ password: r.passwordLogin === true, notion: r.notionLogin === true, cloudflare: r.cloudflareAccess === true, incomplete:r.accessIncomplete===true }))
+      .catch(() => setModes({ password: false, notion: false, cloudflare: false, incomplete:false }));
   }, []);
 
   if (modes === null) return <p role="status" className="text-slate-600">Loading…</p>;
@@ -64,8 +64,12 @@ export function SignIn() {
     </div>
   ) : null;
 
+  const cloudflare = modes.cloudflare ? <div className="space-y-3 rounded-3xl bg-[#e9eff6] p-7"><p className="text-slate-700">Sign in with Cloudflare Access using your authorized board account.</p>
+    {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+    <a href="/portal/" className="inline-flex rounded-full bg-drexel-navy px-5 py-3 font-semibold text-white">Continue with Cloudflare Access</a></div> : null;
+  if (modes.incomplete) return <Notice>Cloudflare Access configuration is incomplete. Contact the portal administrator.</Notice>;
   if (!password) {
-    if (notion) return notion;
+    if (notion || cloudflare) return <div className="space-y-4">{cloudflare}{notion}</div>;
     return (
       <Notice>
         You aren&apos;t signed in, or your sign-in has expired.{" "}

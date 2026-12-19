@@ -2,12 +2,16 @@
 
 import { useState } from "react";
 import { api } from "./api";
+import { AccessRegister } from "./access";
+import { MemberPolicy, PolicyAudit, RoleDepartmentPermissions, type PolicyData } from "./access-policy-ui";
 import { Button, Field, inputCls, Notice, Panel, useAction, useLoad } from "./ui";
 
 type Person = { id:number; email:string; name:string; role:string; active:boolean; superAdmin:boolean; pages:string[]; editable:string[]; denied:string[] };
-type Data = { superAdmin:boolean; pages:Record<string,string>; features:Record<string,string>; flags:Record<string,boolean>; members:Person[] };
+type Tab = "global" | "roles" | "departments" | "members" | "audit";
+const tabs: { key: Tab; label: string }[] = [{key:"global",label:"Global features"},{key:"roles",label:"Role permissions"},{key:"departments",label:"Department permissions"},{key:"members",label:"Member permissions"},{key:"audit",label:"Audit log"}];
+type Data = { superAdmin:boolean; pages:Record<string,string>; features:Record<string,string>; flags:Record<string,boolean>; signIn?:{cloudflare:boolean;accessIncomplete:boolean;notionConfigured:boolean;notion:boolean}; members:Person[] };
 const descriptions: Record<string,string> = {
-  ADVANCED_PORTAL_ENABLED:"Opens the advanced admin pilot; existing portal features are unaffected.",
+  ADVANCED_PORTAL_ENABLED:"Enables the additional tools inside their corresponding portal sections; existing features stay available.",
   ADVANCED_NOTION_ENABLED:"Allows advanced calendar and document integrations if separate Notion credentials are configured.",
   ADVANCED_AWARDS_ENABLED:"Allows award management when the advanced pilot is enabled.",
   ADVANCED_APPLICATIONS_ENABLED:"Locked until the student application privacy review is complete.",
@@ -21,25 +25,49 @@ function Switch({label,on,disabled,change}:{label:string;on:boolean;disabled:boo
 }
 export function AccessControl({refresh}:{refresh:()=>void}) {
   const loaded=useLoad(()=>api<Data>("/access-control"));
+  const policy=useLoad(()=>api<PolicyData>("/access-control/policy"));
   const act=useAction();
+  const [tab,setTab]=useState<Tab|null>(null);
   const [selected,setSelected]=useState(0);
   const [saved,setSaved]=useState(false);
+  const [modeConfirm,setModeConfirm]=useState(false);
   const d=loaded.data;
   const person=d?.members.find(m=>m.id===selected) ?? d?.members.find(m=>m.active);
-  const save=(body:unknown)=>{setSaved(false);void act.run(()=>api("/access-control",{method:"PATCH",body}),()=>{loaded.reload();refresh();setSaved(true);});};
+  const activeTab=tab??(d?.superAdmin?"global":"members");
+  const p=policy.data;
+  const policyPerson=p?.members.find(m=>m.id===person?.id);
+  const reload=()=>{loaded.reload();policy.reload();};
+  const save=(body:unknown,path="/access-control")=>{setSaved(false);void act.run(()=>api(path,{method:"PATCH",body}),()=>{reload();refresh();setSaved(true);setModeConfirm(false);});};
+  const savePolicy=(body:unknown)=>save(body,"/access-control/policy");
   if(!d) return <Notice>{loaded.error??"Loading access control…"}</Notice>;
   return <div className="space-y-6">
+    <nav aria-label="Access control sections" className="flex flex-wrap gap-2">{tabs.map(t=><Button key={t.key} variant={activeTab===t.key?"primary":"quiet"} aria-current={activeTab===t.key?"page":undefined} onClick={()=>{setTab(t.key);setSaved(false);act.clear();setModeConfirm(false);}}>{t.label}</Button>)}</nav>
     {(loaded.error||act.error)&&<Notice>{act.error??loaded.error}</Notice>}
     {saved&&<Notice kind="ok">Access settings saved.</Notice>}
-    {d.superAdmin&&<Panel title="Global feature switches">
+    {activeTab==="global"&&d.signIn&&<Panel title="Sign-in & identity providers">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl bg-white p-4"><h3 className="font-semibold text-drexel-navy">Cloudflare Access</h3><p className="mt-2 text-sm text-slate-700">{d.signIn.accessIncomplete?"Incomplete configuration":d.signIn.cloudflare?"Configured — verified JWT":"Not configured for this deployment"}</p><a href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-drexel-blue underline">Manage in Cloudflare</a></div>
+        <div className="rounded-2xl bg-white p-4"><h3 className="font-semibold text-drexel-navy">Notion sign-in</h3><p className="mt-2 text-sm text-slate-700">{d.signIn.notion?"Enabled — verified workspace and roster":d.signIn.notionConfigured?"Configured; Cloudflare policy takes precedence":"Not configured"}</p><a href="https://www.notion.so/my-integrations" target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-drexel-blue underline">Manage in Notion</a></div>
+      </div><p className="mt-3 text-sm text-slate-600">Both providers use the same board roster and portal permissions. Provider settings and credentials remain in Cloudflare and Notion. The Notion import/sync connection is separate from Notion sign-in.</p>
+    </Panel>}
+    {activeTab==="global"&&<Panel title="Global feature switches" actions={<Button variant="quiet" onClick={reload}>Refresh</Button>}>
+      {p&&<div className="mb-5 rounded-2xl border border-slate-300 bg-white p-4">
+        <div className="flex items-center justify-between gap-4"><div><p className="font-semibold text-drexel-navy">Organizational permissions</p><p className="text-sm text-slate-600">{p.enabled?"Enforced: role, department and member rules apply.":"Preview: existing access policy remains active."} Only a bootstrap super admin can change this.</p></div><Switch label="Organizational permissions" on={p.enabled} disabled={act.busy||!p.superAdmin} change={()=>p.enabled?savePolicy({kind:"enabled",enabled:false}):setModeConfirm(true)}/></div>
+        {modeConfirm&&<div className="mt-4 space-y-3 rounded-xl bg-amber-50 p-3"><p className="text-sm text-amber-950">Enabling may restrict current board members’ access. Review their permissions and confirm only after testing your department rules. The protected super admin retains access.</p><div className="flex flex-wrap gap-2"><Button disabled={act.busy} onClick={()=>savePolicy({kind:"enabled",enabled:true})}>Enable enforcement</Button><Button variant="quiet" disabled={act.busy} onClick={()=>setModeConfirm(false)}>Cancel</Button></div></div>}
+      </div>}
+      {!p&&<Notice>{policy.error??"Loading organizational policy…"}</Notice>}
       <p className="mb-4 text-sm text-slate-600">Only accounts listed in BOOTSTRAP_ADMINS can change these switches. Changes apply to the next API request without a deployment.</p>
       <ul className="divide-y divide-slate-200">{Object.entries(d.features).map(([key,label])=>{
         const locked=key==="ADVANCED_APPLICATIONS_ENABLED"||key==="ADVANCED_RECEIPTS_ENABLED";
-        return <li key={key} className="flex items-center justify-between gap-4 py-3"><div><p className="font-semibold text-drexel-navy">{label}{locked?" · Locked":""}</p><p className="text-sm text-slate-600">{descriptions[key]}</p></div><Switch label={label} on={!!d.flags[key]} disabled={act.busy||locked} change={()=>save({kind:"feature",feature:key,enabled:!d.flags[key]})}/></li>;
+        return <li key={key} className="flex items-center justify-between gap-4 py-3"><div><p className="font-semibold text-drexel-navy">{label}{locked?" · Locked":""}</p><p className="text-sm text-slate-600">{descriptions[key]}</p></div><Switch label={label} on={!!d.flags[key]} disabled={act.busy||locked||!d.superAdmin} change={()=>save({kind:"feature",feature:key,enabled:!d.flags[key]})}/></li>;
       })}</ul>
     </Panel>}
-    <Panel title="Member permissions" actions={<Button variant="quiet" onClick={loaded.reload}>Refresh</Button>}>
-      <p className="mb-4 text-sm text-slate-600">Choose a board member to see their page access. Turning a page off hides it and blocks its API. Existing role and department rules still apply. Home is always available.</p>
+    {activeTab==="roles"&&(p?<RoleDepartmentPermissions key="roles" data={p} kind="role" busy={act.busy} save={savePolicy}/>:<Notice>{policy.error??"Loading role permissions…"}</Notice>)}
+    {activeTab==="departments"&&(p?<RoleDepartmentPermissions key="departments" data={p} kind="department" busy={act.busy} save={savePolicy}/>:<Notice>{policy.error??"Loading department permissions…"}</Notice>)}
+    {activeTab==="audit"&&(p?<PolicyAudit data={p} reload={policy.reload}/>:<Notice>{policy.error??"Loading audit log…"}</Notice>)}
+    {activeTab==="members"&&<>
+    <Panel title="Member page access" actions={<Button variant="quiet" onClick={reload}>Refresh</Button>}>
+      <p className="mb-4 text-sm text-slate-600">Choose a board member to see their page access. Turning a page off hides it and blocks its API. Turning it on only removes the page restriction; global switches, role templates and other authorization rules still apply. Home is always available.</p>
       <Field label="Board member"><select className={inputCls} value={person?.id??""} onChange={e=>{setSelected(Number(e.target.value));setSaved(false);}}>
         {d.members.map(m=><option key={m.id} value={m.id}>{m.name} · {m.superAdmin?"Super admin":m.role}{!m.active?" (inactive)":""}</option>)}
       </select></Field>
@@ -55,5 +83,8 @@ export function AccessControl({refresh}:{refresh:()=>void}) {
         })}
       </>}
     </Panel>
+    {person&&d.superAdmin&&<Panel title="External access register"><p className="mb-4 text-sm text-slate-600">Track the selected member’s Cloudflare, Notion and other system grants together. These are records of access; actual grants and revocations must be made in the external system.</p><AccessRegister person={person} admin={true}/></Panel>}
+    {p&&policyPerson?<MemberPolicy key={JSON.stringify([policyPerson.id,policyPerson.assignedPosition])} data={p} person={policyPerson} busy={act.busy} save={savePolicy}/>:!p?<Notice>{policy.error??"Loading organizational position and exceptions…"}</Notice>:null}
+    </>}
   </div>;
 }

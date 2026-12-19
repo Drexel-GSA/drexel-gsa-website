@@ -1,12 +1,13 @@
+import { pageScope, scopeMatches, requireScope } from "../../../../server/action-guard.ts";
 import { audit } from "../../../../server/guard.ts";
 import { HttpError, json, portal, readJson } from "../../../../server/http.ts";
 import { cents, int, period, str } from "../../../../server/validate.ts";
 
 /** GET /api/portal/reports?period=YYYY-MM : that month's department reports. */
-export const onRequestGet = portal(async ({ env, request }) => {
+export const onRequestGet = portal(async ({ env, request, data }) => {
   const p = period(new URL(request.url).searchParams.get("period"));
-  const { results } = await env.DB.prepare("SELECT * FROM reports WHERE period = ?1 ORDER BY department").bind(p).all();
-  return json({ period: p, reports: results });
+  const { results } = await env.DB.prepare("SELECT * FROM reports WHERE period = ?1 ORDER BY department").bind(p).all<{department:string;submitted_by:string}>();
+  return json({ period: p, reports: results.filter(row=>scopeMatches(data,pageScope(data,"reports"),{department:row.department,email:row.submitted_by})) });
 });
 
 /**
@@ -18,6 +19,9 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
   const p = period(body.period);
   const department = str(body, "department", { max: 100 }) ?? data.member.department;
   if (!department) throw new HttpError(400, "Your roster entry has no department. Ask an admin to set it, or choose a department.");
+  const scope = pageScope(data,"reports","edit");
+  if (scope === "own") throw new HttpError(403,"Monthly reports are department records; department scope is required to submit.");
+  requireScope(data,scope,{department});
   if (data.member.role !== "admin" && department !== data.member.department) {
     throw new HttpError(403, `You can report for ${data.member.department ?? "your own department"} only.`);
   }

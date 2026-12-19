@@ -1,3 +1,4 @@
+import { requireRootForPolicy } from "../../../../../server/action-guard.ts";
 import { audit } from "../../../../../server/advanced/guard.ts";
 import { loadTool } from "../../../../../server/advanced/finance.ts";
 import { HttpError, json, portal, readJson, requireAdmin } from "../../../../../server/advanced/http.ts";
@@ -34,6 +35,7 @@ export const onRequestGet = portal(async ({ env, data }) => {
 /** PUT (admin) { tool, department, level } or { tool, member_id, level }; level null goes back to the default. */
 export const onRequestPut = portal(async ({ env, request, data }) => {
   requireAdmin(data.member);
+  requireRootForPolicy(data);
   const body = await readJson(request);
   if (!isTool(body.tool)) throw new HttpError(400, "Unknown tool.");
   const level = body.level ?? null;

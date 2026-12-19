@@ -3,7 +3,7 @@
  * Checks the state, asks Notion who signed in, requires the GSA workspace and an active roster entry,
  * then sets the session cookie. Errors send the person back to /portal/ with a short reason code.
  */
-import { resolveMember } from "../../../../server/auth.ts";
+import { resolveMember, signInModes } from "../../../../server/auth.ts";
 import { audit, clientKey, overLimit } from "../../../../server/guard.ts";
 import {
   checkState, clearState, exchangeCode, notionLogin, sessionCookieFor, workspaceAllowed,
@@ -22,7 +22,7 @@ function back(request: Request, reason: string | null, cookies: string[], extra:
 export async function onRequestGet({ request, env }: Context): Promise<Response> {
   const cleared = clearState(request);
   const login = notionLogin(env);
-  if (!login) return back(request, "off", [cleared]);
+  if (!login || !signInModes(env).notion) return back(request, "off", [cleared]);
   if (!env.DB) return back(request, "nodb", [cleared]);
 
   const params = new URL(request.url).searchParams;
