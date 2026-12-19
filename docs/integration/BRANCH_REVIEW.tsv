@@ -1,0 +1,333 @@
+original_path	backend_dev_path	disposition
+.dev.vars.example	.dev.vars.example	main-base file with integration edits
+.github/workflows/check.yml	.github/workflows/check.yml	main retained
+.gitignore	.gitignore	main-base file with integration edits
+BACKEND.md	BACKEND.md	main retained
+BACKEND_PLAN.md	BACKEND_PLAN.md	main-base file with integration edits
+BACKEND_STRUCTURE.md	BACKEND_STRUCTURE.md	main retained
+BACKEND_TODO.md	BACKEND_TODO.md	not imported; see feature disposition
+README.md	README.md	main-base file with integration edits
+fixtures/staging.ndjson	fixtures/staging.ndjson	main retained
+functions/api/apply.ts	functions/api/apply.ts	not imported; see feature disposition
+functions/api/ask.ts	functions/api/ask.ts	main retained
+functions/api/auth/notion/callback.ts	functions/api/auth/notion/callback.ts	main retained
+functions/api/auth/notion/start.ts	functions/api/auth/notion/start.ts	main retained
+functions/api/portal/_middleware.ts	functions/api/portal/_middleware.ts	advanced route adapted; see policy
+functions/api/portal/access/[id].ts	functions/api/portal/access/[id].ts	main retained
+functions/api/portal/access/index.ts	functions/api/portal/access/index.ts	main retained
+functions/api/portal/advisors/[id].ts	functions/api/portal/advisors/[id].ts	advanced route adapted; see policy
+functions/api/portal/advisors/index.ts	functions/api/portal/advisors/index.ts	advanced route adapted; see policy
+functions/api/portal/applications/[id]/index.ts	functions/api/portal/applications/[id]/index.ts	advanced route adapted; see policy
+functions/api/portal/applications/[id]/resume.ts	functions/api/portal/applications/[id]/resume.ts	advanced route adapted; see policy
+functions/api/portal/applications/index.ts	functions/api/portal/applications/index.ts	advanced route adapted; see policy
+functions/api/portal/audit.ts	functions/api/portal/audit.ts	main retained
+functions/api/portal/awards/[id].ts	functions/api/portal/awards/[id].ts	advanced route adapted; see policy
+functions/api/portal/awards/index.ts	functions/api/portal/awards/index.ts	advanced route adapted; see policy
+functions/api/portal/awards/rota.ts	functions/api/portal/awards/rota.ts	advanced route adapted; see policy
+functions/api/portal/awards/settings.ts	functions/api/portal/awards/settings.ts	advanced route adapted; see policy
+functions/api/portal/calendar/index.ts	functions/api/portal/calendar/index.ts	main retained
+functions/api/portal/calendar/leads.ts	functions/api/portal/calendar/leads.ts	main retained
+functions/api/portal/calendar/levels.ts	functions/api/portal/calendar/levels.ts	advanced route adapted; see policy
+functions/api/portal/calendar/notion.ts	functions/api/portal/calendar/notion.ts	advanced route adapted; see policy
+functions/api/portal/calendar/tasks/[id].ts	functions/api/portal/calendar/tasks/[id].ts	main retained
+functions/api/portal/calendar/tasks/index.ts	functions/api/portal/calendar/tasks/index.ts	main retained
+functions/api/portal/checklists/[id].ts	functions/api/portal/checklists/[id].ts	main retained
+functions/api/portal/checklists/finish.ts	functions/api/portal/checklists/finish.ts	advanced route adapted; see policy
+functions/api/portal/checklists/index.ts	functions/api/portal/checklists/index.ts	advanced route adapted; see policy
+functions/api/portal/checklists/marks.ts	functions/api/portal/checklists/marks.ts	advanced route adapted; see policy
+functions/api/portal/checklists/steps/[id].ts	functions/api/portal/checklists/steps/[id].ts	advanced route adapted; see policy
+functions/api/portal/checklists/steps/index.ts	functions/api/portal/checklists/steps/index.ts	advanced route adapted; see policy
+functions/api/portal/deadlines/[id].ts	functions/api/portal/deadlines/[id].ts	main retained
+functions/api/portal/deadlines/index.ts	functions/api/portal/deadlines/index.ts	main retained
+functions/api/portal/emails/ai.ts	functions/api/portal/emails/ai.ts	main retained
+functions/api/portal/finance/budget.ts	functions/api/portal/finance/budget.ts	main retained
+functions/api/portal/finance/budgets/[id].ts	functions/api/portal/finance/budgets/[id].ts	advanced route adapted; see policy
+functions/api/portal/finance/budgets/index.ts	functions/api/portal/finance/budgets/index.ts	advanced route adapted; see policy
+functions/api/portal/finance/card/[id].ts	functions/api/portal/finance/card/[id].ts	main retained
+functions/api/portal/finance/card/index.ts	functions/api/portal/finance/card/index.ts	main retained
+functions/api/portal/finance/event/[id].ts	functions/api/portal/finance/event/[id].ts	advanced route adapted; see policy
+functions/api/portal/finance/index.ts	functions/api/portal/finance/index.ts	main retained
+functions/api/portal/finance/lines/[id].ts	functions/api/portal/finance/lines/[id].ts	advanced route adapted; see policy
+functions/api/portal/finance/lines/index.ts	functions/api/portal/finance/lines/index.ts	advanced route adapted; see policy
+functions/api/portal/finance/orgs/[id].ts	functions/api/portal/finance/orgs/[id].ts	advanced route adapted; see policy
+functions/api/portal/finance/orgs/index.ts	functions/api/portal/finance/orgs/index.ts	advanced route adapted; see policy
+functions/api/portal/finance/purchases/[id].ts	functions/api/portal/finance/purchases/[id].ts	main retained
+functions/api/portal/finance/purchases/index.ts	functions/api/portal/finance/purchases/index.ts	main retained
+functions/api/portal/finance/raised/[id].ts	functions/api/portal/finance/raised/[id].ts	advanced route adapted; see policy
+functions/api/portal/finance/raised/index.ts	functions/api/portal/finance/raised/index.ts	advanced route adapted; see policy
+functions/api/portal/finance/spend/[id]/index.ts	functions/api/portal/finance/spend/[id]/index.ts	advanced route adapted; see policy
+functions/api/portal/finance/spend/[id]/receipt.ts	functions/api/portal/finance/spend/[id]/receipt.ts	advanced route adapted; see policy
+functions/api/portal/finance/spend/index.ts	functions/api/portal/finance/spend/index.ts	advanced route adapted; see policy
+functions/api/portal/finance/years.ts	functions/api/portal/finance/years.ts	advanced route adapted; see policy
+functions/api/portal/inventory/index.ts	functions/api/portal/inventory/index.ts	main retained
+functions/api/portal/inventory/items/[id].ts	functions/api/portal/inventory/items/[id].ts	main retained
+functions/api/portal/inventory/items/index.ts	functions/api/portal/inventory/items/index.ts	main retained
+functions/api/portal/inventory/loans/[id].ts	functions/api/portal/inventory/loans/[id].ts	main retained
+functions/api/portal/inventory/loans/index.ts	functions/api/portal/inventory/loans/index.ts	main retained
+functions/api/portal/library/[id]/file.ts	functions/api/portal/library/[id]/file.ts	advanced route adapted; see policy
+functions/api/portal/library/[id]/index.ts	functions/api/portal/library/[id]/index.ts	advanced route adapted; see policy
+functions/api/portal/library/index.ts	functions/api/portal/library/index.ts	advanced route adapted; see policy
+functions/api/portal/library/sync.ts	functions/api/portal/library/sync.ts	advanced route adapted; see policy
+functions/api/portal/lounge/[id].ts	functions/api/portal/lounge/[id].ts	main retained
+functions/api/portal/lounge/index.ts	functions/api/portal/lounge/index.ts	main retained
+functions/api/portal/me.ts	functions/api/portal/me.ts	main retained
+functions/api/portal/members/[id].ts	functions/api/portal/members/[id].ts	main retained
+functions/api/portal/members/[id]/files/[kind].ts	functions/api/portal/members/[id]/files/[kind].ts	main retained
+functions/api/portal/members/[id]/offboard.ts	functions/api/portal/members/[id]/offboard.ts	main retained
+functions/api/portal/members/[id]/profile.ts	functions/api/portal/members/[id]/profile.ts	main retained
+functions/api/portal/members/index.ts	functions/api/portal/members/index.ts	main retained
+functions/api/portal/members/invites.ts	functions/api/portal/members/invites.ts	advanced route adapted; see policy
+functions/api/portal/members/private.ts	functions/api/portal/members/private.ts	not imported; see feature disposition
+functions/api/portal/motions/[id]/index.ts	functions/api/portal/motions/[id]/index.ts	advanced route adapted; see policy
+functions/api/portal/motions/[id]/vote.ts	functions/api/portal/motions/[id]/vote.ts	advanced route adapted; see policy
+functions/api/portal/motions/index.ts	functions/api/portal/motions/index.ts	advanced route adapted; see policy
+functions/api/portal/notifications/index.ts	functions/api/portal/notifications/index.ts	main retained
+functions/api/portal/notion/file.ts	functions/api/portal/notion/file.ts	main retained
+functions/api/portal/notion/index.ts	functions/api/portal/notion/index.ts	main retained
+functions/api/portal/office/[id].ts	functions/api/portal/office/[id].ts	advanced route adapted; see policy
+functions/api/portal/office/index.ts	functions/api/portal/office/index.ts	advanced route adapted; see policy
+functions/api/portal/org-requests/[id].ts	functions/api/portal/org-requests/[id].ts	main retained
+functions/api/portal/plans/[id].ts	functions/api/portal/plans/[id].ts	main retained
+functions/api/portal/plans/[id]/steps.ts	functions/api/portal/plans/[id]/steps.ts	main retained
+functions/api/portal/plans/index.ts	functions/api/portal/plans/index.ts	main retained
+functions/api/portal/reports/index.ts	functions/api/portal/reports/index.ts	main retained
+functions/api/portal/reports/rollup.ts	functions/api/portal/reports/rollup.ts	main retained
+functions/api/portal/requests/[id].ts	functions/api/portal/requests/[id].ts	main retained
+functions/api/portal/requests/index.ts	functions/api/portal/requests/index.ts	main retained
+functions/api/portal/settings/sl-lead.ts	functions/api/portal/settings/sl-lead.ts	main retained
+functions/api/portal/site/assets.ts	functions/api/portal/site/assets.ts	main retained
+functions/api/portal/site/docs/[id].ts	functions/api/portal/site/docs/[id].ts	main retained
+functions/api/portal/site/docs/[id]/publish.ts	functions/api/portal/site/docs/[id]/publish.ts	main retained
+functions/api/portal/site/docs/[id]/review.ts	functions/api/portal/site/docs/[id]/review.ts	main retained
+functions/api/portal/site/docs/index.ts	functions/api/portal/site/docs/index.ts	main retained
+functions/api/portal/site/options.ts	functions/api/portal/site/options.ts	main retained
+functions/api/portal/site/reviews.ts	functions/api/portal/site/reviews.ts	main retained
+functions/api/portal/site/team/[id].ts	functions/api/portal/site/team/[id].ts	main retained
+functions/api/portal/site/team/index.ts	functions/api/portal/site/team/index.ts	main retained
+functions/api/portal/site/team/publish.ts	functions/api/portal/site/team/publish.ts	main retained
+functions/api/portal/site/team/sync.ts	functions/api/portal/site/team/sync.ts	main retained
+functions/api/portal/site/types.ts	functions/api/portal/site/types.ts	main retained
+functions/api/portal/tools/index.ts	functions/api/portal/tools/index.ts	advanced route adapted; see policy
+functions/api/portal/training/[slug]/check.ts	functions/api/portal/training/[slug]/check.ts	advanced route adapted; see policy
+functions/api/portal/training/[slug]/complete.ts	functions/api/portal/training/[slug]/complete.ts	main retained
+functions/api/portal/training/[slug]/copy.ts	functions/api/portal/training/[slug]/copy.ts	advanced route adapted; see policy
+functions/api/portal/training/[slug]/files.ts	functions/api/portal/training/[slug]/files.ts	advanced route adapted; see policy
+functions/api/portal/training/[slug]/index.ts	functions/api/portal/training/[slug]/index.ts	advanced route adapted; see policy
+functions/api/portal/training/[slug]/progress.ts	functions/api/portal/training/[slug]/progress.ts	advanced route adapted; see policy
+functions/api/portal/training/[slug]/publish.ts	functions/api/portal/training/[slug]/publish.ts	advanced route adapted; see policy
+functions/api/portal/training/[slug]/quest.ts	functions/api/portal/training/[slug]/quest.ts	main retained
+functions/api/portal/training/[slug]/submit.ts	functions/api/portal/training/[slug]/submit.ts	advanced route adapted; see policy
+functions/api/portal/training/files/[id].ts	functions/api/portal/training/files/[id].ts	advanced route adapted; see policy
+functions/api/portal/training/index.ts	functions/api/portal/training/index.ts	main retained
+functions/api/requests.ts	functions/api/requests.ts	main retained
+functions/api/session.ts	functions/api/session.ts	main retained
+functions/api/space-requests/index.ts	functions/api/space-requests/index.ts	main retained
+functions/api/space-requests/options.ts	functions/api/space-requests/options.ts	main retained
+functions/tsconfig.json	functions/tsconfig.json	main retained
+package-lock.json	package-lock.json	main retained
+package.json	package.json	main retained
+scripts/dev-full.mjs	scripts/dev-full.mjs	main retained
+scripts/notion-key.mjs	scripts/notion-key.mjs	main retained
+scripts/portal-password.mjs	scripts/portal-password.mjs	main retained
+scripts/stable.mjs	scripts/stable.mjs	not imported; see feature disposition
+server/advisors.ts	server/advisors.ts	advanced helper adapted/shared
+server/applications.ts	server/applications.ts	advanced helper adapted/shared
+server/auth.ts	server/auth.ts	main retained
+server/awards.ts	server/awards.ts	advanced helper adapted/shared
+server/calendar.ts	server/calendar.ts	advanced helper adapted/shared
+server/checklists.ts	server/checklists.ts	main retained
+server/content-types.ts	server/content-types.ts	main retained
+server/email-ai.ts	server/email-ai.ts	main retained
+server/email-examples.ts	server/email-examples.ts	main retained
+server/event-plans.ts	server/event-plans.ts	main retained
+server/finance-forms.ts	server/finance-forms.ts	advanced helper adapted/shared
+server/finance-orgs.ts	server/finance-orgs.ts	advanced helper adapted/shared
+server/finance.ts	server/finance.ts	main retained
+server/guard.ts	server/guard.ts	main retained
+server/http.ts	server/http.ts	main retained
+server/inventory.ts	server/inventory.ts	main retained
+server/members.ts	server/members.ts	main retained
+server/migrations/0001_init.sql	server/migrations/0001_init.sql	main retained
+server/migrations/0002_seed_training.sql	server/migrations/0002_seed_training.sql	main retained
+server/migrations/0003_deadline_department.sql	server/migrations/0003_deadline_department.sql	main retained
+server/migrations/0004_member_profiles.sql	server/migrations/0004_member_profiles.sql	main retained
+server/migrations/0005_office_access.sql	server/migrations/0005_office_access.sql	migration mapping in guide; original main history retained
+server/migrations/0005_website.sql	server/migrations/0005_website.sql	main retained
+server/migrations/0006_checklists.sql	server/migrations/0006_checklists.sql	migration mapping in guide; original main history retained
+server/migrations/0006_quests_calendar_checklists.sql	server/migrations/0006_quests_calendar_checklists.sql	main retained
+server/migrations/0007_fun_advisors.sql	server/migrations/0007_fun_advisors.sql	migration mapping in guide; original main history retained
+server/migrations/0007_notifications.sql	server/migrations/0007_notifications.sql	main retained
+server/migrations/0008_event_plans.sql	server/migrations/0008_event_plans.sql	main retained
+server/migrations/0008_training_lessons.sql	server/migrations/0008_training_lessons.sql	migration mapping in guide; original main history retained
+server/migrations/0009_finance.sql	server/migrations/0009_finance.sql	main retained
+server/migrations/0009_training_covers.sql	server/migrations/0009_training_covers.sql	migration mapping in guide; original main history retained
+server/migrations/0010_inventory.sql	server/migrations/0010_inventory.sql	main retained
+server/migrations/0010_no_birthdays_progress.sql	server/migrations/0010_no_birthdays_progress.sql	migration mapping in guide; original main history retained
+server/migrations/0011_board_essentials.sql	server/migrations/0011_board_essentials.sql	migration mapping in guide; original main history retained
+server/migrations/0012_calendar.sql	server/migrations/0012_calendar.sql	migration mapping in guide; original main history retained
+server/migrations/0013_notion_calendar.sql	server/migrations/0013_notion_calendar.sql	migration mapping in guide; original main history retained
+server/migrations/0014_tasks.sql	server/migrations/0014_tasks.sql	migration mapping in guide; original main history retained
+server/migrations/0015_invites.sql	server/migrations/0015_invites.sql	migration mapping in guide; original main history retained
+server/migrations/0016_holidays.sql	server/migrations/0016_holidays.sql	migration mapping in guide; original main history retained
+server/migrations/0017_howto_lessons.sql	server/migrations/0017_howto_lessons.sql	migration mapping in guide; original main history retained
+server/migrations/0018_library.sql	server/migrations/0018_library.sql	migration mapping in guide; original main history retained
+server/migrations/0019_library_link.sql	server/migrations/0019_library_link.sql	migration mapping in guide; original main history retained
+server/migrations/0020_votes_applications.sql	server/migrations/0020_votes_applications.sql	migration mapping in guide; original main history retained
+server/migrations/0021_finance.sql	server/migrations/0021_finance.sql	migration mapping in guide; original main history retained
+server/migrations/0022_awards.sql	server/migrations/0022_awards.sql	migration mapping in guide; original main history retained
+server/notify.ts	server/notify.ts	main retained
+server/notion-auth.ts	server/notion-auth.ts	main retained
+server/notion-calendar.ts	server/notion-calendar.ts	advanced helper adapted/shared
+server/notion-docs.ts	server/notion-docs.ts	advanced helper adapted/shared
+server/notion.ts	server/notion.ts	main retained
+server/package.json	server/package.json	main retained
+server/profile.ts	server/profile.ts	main retained
+server/quests.ts	server/quests.ts	main retained
+server/reports.ts	server/reports.ts	main retained
+server/requests.ts	server/requests.ts	main retained
+server/sanity.ts	server/sanity.ts	main retained
+server/session.ts	server/session.ts	main retained
+server/site-docs.ts	server/site-docs.ts	main retained
+server/site-store.ts	server/site-store.ts	main retained
+server/site.ts	server/site.ts	main retained
+server/test/apply.test.ts	server/test/apply.test.ts	advanced tests adapted
+server/test/ask.test.ts	server/test/ask.test.ts	not imported; see feature disposition
+server/test/auth.test.ts	server/test/auth.test.ts	main retained
+server/test/awards.test.ts	server/test/awards.test.ts	advanced tests adapted
+server/test/calendar.test.ts	server/test/calendar.test.ts	advanced tests adapted
+server/test/checklists.test.ts	server/test/checklists.test.ts	advanced tests adapted
+server/test/content.test.ts	server/test/content.test.ts	main retained
+server/test/e2e.mjs	server/test/e2e.mjs	main retained
+server/test/email.test.ts	server/test/email.test.ts	main retained
+server/test/finance.test.ts	server/test/finance.test.ts	main retained
+server/test/home.test.ts	server/test/home.test.ts	main retained
+server/test/ics.test.ts	server/test/ics.test.ts	main retained
+server/test/inventory.test.ts	server/test/inventory.test.ts	main retained
+server/test/invite.test.ts	server/test/invite.test.ts	advanced tests adapted
+server/test/lessons.test.ts	server/test/lessons.test.ts	advanced tests adapted
+server/test/library.test.ts	server/test/library.test.ts	advanced tests adapted
+server/test/logic.test.ts	server/test/logic.test.ts	main retained
+server/test/notify.test.ts	server/test/notify.test.ts	main retained
+server/test/notion-auth.test.ts	server/test/notion-auth.test.ts	main retained
+server/test/notion-calendar.test.ts	server/test/notion-calendar.test.ts	advanced tests adapted
+server/test/office.test.ts	server/test/office.test.ts	advanced tests adapted
+server/test/plans.test.ts	server/test/plans.test.ts	main retained
+server/test/profile.test.ts	server/test/profile.test.ts	main retained
+server/test/quests.test.ts	server/test/quests.test.ts	main retained
+server/test/session.test.ts	server/test/session.test.ts	main retained
+server/test/site.test.ts	server/test/site.test.ts	main retained
+server/test/training.test.ts	server/test/training.test.ts	advanced tests adapted
+server/test/votes.test.ts	server/test/votes.test.ts	advanced tests adapted
+server/training.ts	server/training.ts	advanced helper adapted/shared
+server/types.ts	server/types.ts	advanced helper adapted/shared
+server/validate.ts	server/validate.ts	main retained
+server/votes.ts	server/votes.ts	advanced helper adapted/shared
+server/wrangler.local.toml	server/wrangler.local.toml	main retained
+server/wrangler.remote.toml	server/wrangler.remote.toml	main retained
+studio/schemaTypes/governingDocument.ts	studio/schemaTypes/governingDocument.ts	main retained
+studio/schemaTypes/index.ts	studio/schemaTypes/index.ts	main retained
+studio/schemaTypes/siteSettings.ts	studio/schemaTypes/siteSettings.ts	main retained
+studio/structure.ts	studio/structure.ts	main retained
+web/app/(sections)/[section]/page.tsx	web/app/(sections)/[section]/page.tsx	main retained
+web/app/apply/page.tsx	web/app/apply/page.tsx	not imported; see feature disposition
+web/app/campus-map/base.svg/route.ts	web/app/campus-map/base.svg/route.ts	main retained
+web/app/campus-map/page.tsx	web/app/campus-map/page.tsx	main retained
+web/app/events.ics/route.ts	web/app/events.ics/route.ts	main retained
+web/app/events/page.tsx	web/app/events/page.tsx	main retained
+web/app/gallery/page.tsx	web/app/gallery/page.tsx	main retained
+web/app/globals.css	web/app/globals.css	main retained
+web/app/governance/page.tsx	web/app/governance/page.tsx	main retained
+web/app/layout.tsx	web/app/layout.tsx	main retained
+web/app/page.tsx	web/app/page.tsx	main retained
+web/app/portal/page.tsx	web/app/portal/page.tsx	main retained
+web/app/privacy/page.tsx	web/app/privacy/page.tsx	main retained
+web/app/sitemap.ts	web/app/sitemap.ts	main retained
+web/app/terms/page.tsx	web/app/terms/page.tsx	main retained
+web/components/campus-map/campus-map.tsx	web/components/campus-map/campus-map.tsx	main retained
+web/components/chrome/navigation.ts	web/components/chrome/navigation.ts	main retained
+web/components/chrome/site-footer.tsx	web/components/chrome/site-footer.tsx	main retained
+web/components/chrome/site-header.tsx	web/components/chrome/site-header.tsx	main retained
+web/components/chrome/social-icons.tsx	web/components/chrome/social-icons.tsx	main retained
+web/components/event-detail/add-to-calendar.tsx	web/components/event-detail/add-to-calendar.tsx	main retained
+web/components/forms/apply-form.tsx	web/components/forms/apply-form.tsx	not imported; see feature disposition
+web/components/forms/request-form.tsx	web/components/forms/request-form.tsx	main retained
+web/components/gallery/album-browser.tsx	web/components/gallery/album-browser.tsx	main retained
+web/components/gallery/slideshow.tsx	web/components/gallery/slideshow.tsx	main retained
+web/components/governance/doc-reader.tsx	web/components/governance/doc-reader.tsx	main retained
+web/components/portal/access.tsx	web/components/portal/access.tsx	main retained
+web/components/portal/advisors.tsx	web/components/portal/advisors.tsx	advanced component adapted; main retained
+web/components/portal/api.ts	web/components/portal/api.ts	main retained
+web/components/portal/applications.tsx	web/components/portal/applications.tsx	advanced component adapted; main retained
+web/components/portal/apply-rules.ts	web/components/portal/apply-rules.ts	advanced component adapted; main retained
+web/components/portal/ask-rules.ts	web/components/portal/ask-rules.ts	advanced component adapted; main retained
+web/components/portal/award-rules.ts	web/components/portal/award-rules.ts	advanced component adapted; main retained
+web/components/portal/awards.tsx	web/components/portal/awards.tsx	advanced component adapted; main retained
+web/components/portal/calendar-control.tsx	web/components/portal/calendar-control.tsx	advanced component adapted; main retained
+web/components/portal/calendar-rules.ts	web/components/portal/calendar-rules.ts	advanced component adapted; main retained
+web/components/portal/calendar.tsx	web/components/portal/calendar.tsx	main retained
+web/components/portal/checklist-rules.ts	web/components/portal/checklist-rules.ts	advanced component adapted; main retained
+web/components/portal/checklist.tsx	web/components/portal/checklist.tsx	main retained
+web/components/portal/checklists.tsx	web/components/portal/checklists.tsx	advanced component adapted; main retained
+web/components/portal/command.tsx	web/components/portal/command.tsx	main retained
+web/components/portal/deadlines.tsx	web/components/portal/deadlines.tsx	main retained
+web/components/portal/departments.tsx	web/components/portal/departments.tsx	main retained
+web/components/portal/dept-info.ts	web/components/portal/dept-info.ts	advanced component adapted; main retained
+web/components/portal/emails.tsx	web/components/portal/emails.tsx	main retained
+web/components/portal/finance-charts.tsx	web/components/portal/finance-charts.tsx	advanced component adapted; main retained
+web/components/portal/finance-rules.ts	web/components/portal/finance-rules.ts	advanced component adapted; main retained
+web/components/portal/finance.tsx	web/components/portal/finance.tsx	main retained
+web/components/portal/home-data.ts	web/components/portal/home-data.ts	main-base file with integration edits
+web/components/portal/home.tsx	web/components/portal/home.tsx	main retained
+web/components/portal/horizon.tsx	web/components/portal/horizon.tsx	main retained
+web/components/portal/icons.tsx	web/components/portal/icons.tsx	advanced component adapted; main retained
+web/components/portal/inventory.tsx	web/components/portal/inventory.tsx	main retained
+web/components/portal/invite-rules.ts	web/components/portal/invite-rules.ts	advanced component adapted; main retained
+web/components/portal/invite.tsx	web/components/portal/invite.tsx	advanced component adapted; main retained
+web/components/portal/library-rules.ts	web/components/portal/library-rules.ts	advanced component adapted; main retained
+web/components/portal/library.tsx	web/components/portal/library.tsx	advanced component adapted; main retained
+web/components/portal/look.tsx	web/components/portal/look.tsx	main retained
+web/components/portal/notifications.tsx	web/components/portal/notifications.tsx	main retained
+web/components/portal/notion-import.tsx	web/components/portal/notion-import.tsx	main retained
+web/components/portal/office-rules.ts	web/components/portal/office-rules.ts	advanced component adapted; main retained
+web/components/portal/office.tsx	web/components/portal/office.tsx	advanced component adapted; main retained
+web/components/portal/people.tsx	web/components/portal/people.tsx	main retained
+web/components/portal/person.tsx	web/components/portal/person.tsx	main retained
+web/components/portal/plans.tsx	web/components/portal/plans.tsx	main retained
+web/components/portal/portal-app.tsx	web/components/portal/portal-app.tsx	main-base file with integration edits
+web/components/portal/portal.css	web/components/portal/portal.css	main-base file with integration edits
+web/components/portal/profile-fields.ts	web/components/portal/profile-fields.ts	main retained
+web/components/portal/profile-form.tsx	web/components/portal/profile-form.tsx	main retained
+web/components/portal/quest.tsx	web/components/portal/quest.tsx	main retained
+web/components/portal/reports.tsx	web/components/portal/reports.tsx	main retained
+web/components/portal/requests.tsx	web/components/portal/requests.tsx	main retained
+web/components/portal/resources.tsx	web/components/portal/resources.tsx	main retained
+web/components/portal/sign-in.tsx	web/components/portal/sign-in.tsx	main retained
+web/components/portal/tools.tsx	web/components/portal/tools.tsx	advanced component adapted; main retained
+web/components/portal/training-art.tsx	web/components/portal/training-art.tsx	advanced component adapted; main retained
+web/components/portal/training-builder.tsx	web/components/portal/training-builder.tsx	advanced component adapted; main retained
+web/components/portal/training-player.tsx	web/components/portal/training-player.tsx	advanced component adapted; main retained
+web/components/portal/training-rules.ts	web/components/portal/training-rules.ts	advanced component adapted; main retained
+web/components/portal/training.tsx	web/components/portal/training.tsx	main retained
+web/components/portal/ui.tsx	web/components/portal/ui.tsx	main retained
+web/components/portal/vote-rules.ts	web/components/portal/vote-rules.ts	advanced component adapted; main retained
+web/components/portal/votes.tsx	web/components/portal/votes.tsx	advanced component adapted; main retained
+web/components/portal/website-parts.tsx	web/components/portal/website-parts.tsx	main retained
+web/components/portal/website.tsx	web/components/portal/website.tsx	main retained
+web/components/portal/xlsx.ts	web/components/portal/xlsx.ts	advanced component adapted; main retained
+web/components/sections/legal-page.tsx	web/components/sections/legal-page.tsx	main retained
+web/data/campus-map/icons.json	web/data/campus-map/icons.json	main retained
+web/data/campus-map/osm.json	web/data/campus-map/osm.json	main retained
+web/data/campus-map/places.json	web/data/campus-map/places.json	main retained
+web/lib/campus-map.ts	web/lib/campus-map.ts	main retained
+web/lib/content.ts	web/lib/content.ts	main retained
+web/lib/email-shell.ts	web/lib/email-shell.ts	main retained
+web/lib/email.ts	web/lib/email.ts	main retained
+web/lib/events.ts	web/lib/events.ts	main retained
+web/lib/gallery.ts	web/lib/gallery.ts	main retained
+web/lib/governance.ts	web/lib/governance.ts	main retained
+web/lib/ics.ts	web/lib/ics.ts	main retained
+web/public/_headers	web/public/_headers	main retained
+web/scripts/build-ask-index.mjs	web/scripts/build-ask-index.mjs	main retained
+web/scripts/clean-export.mjs	web/scripts/clean-export.mjs	main retained
+web/scripts/import-campus-map.mjs	web/scripts/import-campus-map.mjs	main retained
+web/tsconfig.json	web/tsconfig.json	main retained

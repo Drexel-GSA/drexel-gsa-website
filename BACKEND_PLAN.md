@@ -111,3 +111,9 @@ We settle what each area contains, and how board members use it, starting with P
 
 Setup and technical details are in [BACKEND.md](BACKEND.md).
 
+
+---
+
+## December 18, 2026 integration update
+
+See [updated project plan](docs/integration/PROJECT_PLAN.md), [changelog](docs/integration/CHANGELOG.md), [migration guide](docs/integration/MIGRATION_GUIDE.md), [deployment guide](docs/integration/DEPLOYMENT_GUIDE.md) and [testing checklist](docs/integration/TESTING_CHECKLIST.md). These supersede older implementation-status claims, but do not replace the underlying vision or approved governance.

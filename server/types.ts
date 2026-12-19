@@ -18,7 +18,27 @@ export interface D1Database {
   batch(statements: D1PreparedStatement[]): Promise<D1Result[]>;
 }
 
+/** The parts of an R2 bucket the portal uses (training files). */
+export interface R2ObjectBody {
+  body: ReadableStream;
+  size: number;
+}
+export interface R2Bucket {
+  put(key: string, value: ArrayBuffer | Uint8Array, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  get(key: string): Promise<R2ObjectBody | null>;
+  delete(keys: string | string[]): Promise<void>;
+}
+
 export interface Env {
+  ADVANCED_PORTAL_ENABLED?: string;
+  ADVANCED_NOTION_ENABLED?: string;
+  ADVANCED_AWARDS_ENABLED?: string;
+  ADVANCED_APPLICATIONS_ENABLED?: string;
+  ADVANCED_RECEIPTS_ENABLED?: string;
+  TRAINING?: R2Bucket;
+  NOTION_WRITE_TOKEN?: string;
+  NOTION_CALENDAR_SOURCE?: string;
+  NOTION_DOCS_SOURCE?: string;
   /** Workers AI (binding "AI"): Ask GSA and the email builder's Ask AI. */
   AI?: { run: (model: string, input: unknown) => Promise<unknown> };
   /** Optional model for the email builder. */

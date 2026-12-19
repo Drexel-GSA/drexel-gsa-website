@@ -36,5 +36,19 @@ body:has([data-portal]) { background: #fff; }
   .portal-axis { transform-origin: left; animation: portal-axis 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
   .portal-ring { animation: portal-ring 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
   [data-portal] dialog[open] { animation: portal-pop 0.18s ease-out; }
+  /* Training player */
+  @keyframes portal-step { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+  @keyframes portal-step-back { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+  @keyframes portal-pulse { 0% { box-shadow: 0 0 0 0 rgb(255 197 23 / 0.75); } 70% { box-shadow: 0 0 0 14px rgb(255 197 23 / 0); } 100% { box-shadow: 0 0 0 0 rgb(255 197 23 / 0); } }
+  @keyframes portal-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+  @keyframes portal-fall { from { transform: translate3d(0, -20vh, 0) rotate(0deg); opacity: 1; } to { transform: translate3d(var(--drift), 105vh, 0) rotate(var(--spin)); opacity: 0.9; } }
+  @keyframes portal-bounce { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+  @keyframes portal-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  .portal-step { animation: portal-step 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .portal-step-back { animation: portal-step-back 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .portal-pulse { animation: portal-pulse 1.8s ease-out infinite; }
+  .portal-shake { animation: portal-shake 0.4s ease-in-out; }
+  .portal-confetti { animation: portal-fall var(--fall) cubic-bezier(0.25, 0.6, 0.4, 1) var(--wait) both; }
+  .portal-bounce { animation: portal-bounce 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .portal-float { animation: portal-float 4s ease-in-out infinite; }
 }
-

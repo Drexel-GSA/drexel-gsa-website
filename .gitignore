@@ -14,3 +14,9 @@ gsa-import/
 
 # Raw past emails (Outlook .msg) used to build server/email-examples.ts; not published
 email-examples/
+
+# Local Cloudflare secrets and D1 state
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/

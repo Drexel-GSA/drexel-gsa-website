@@ -27,6 +27,8 @@ import { Finance } from "./finance";
 import { Inventory } from "./inventory";
 import { Notice, Panel } from "./ui";
 
+import { AdvancedTools } from "./advanced-tools";
+
 const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "home", label: "Home" },
   { id: "calendar", label: "Calendar" },
@@ -39,6 +41,7 @@ const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "training", label: "Training" },
   { id: "website", label: "Website" },
   { id: "emails", label: "Emails" },
+  { id: "advanced", label: "Advanced tools", admin: true },
   { id: "manage", label: "Manage", admin: true },
 ];
 /** Requests and reports are left out of the menu for now but still work. Old addresses keep working too. */
@@ -65,7 +68,7 @@ export function PortalApp() {
       .catch((e: unknown) => setProblem({ status: e instanceof ApiError ? e.status : 0, message: e instanceof Error ? e.message : String(e) }));
     const fromHash = () => {
       const raw = window.location.hash.slice(1);
-      const h = OLD[raw] ?? (raw || "home");
+      const h = raw === "library" || raw.startsWith("library/") ? "advanced" : OLD[raw] ?? (raw || "home");
       if (SECTIONS.has(h)) setTab(h as Section);
     };
     fromHash();
@@ -205,6 +208,7 @@ export function PortalApp() {
             {current === "inventory" && <Inventory me={view} />}
             {current === "requests" && <Requests me={view} />}
             {current === "reports" && <Reports me={view} />}
+            {current === "advanced" && admin && <AdvancedTools me={view} />}
             {current === "manage" && <Manage go={go} me={view} />}
           </div>
         )}

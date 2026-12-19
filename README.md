@@ -63,3 +63,6 @@ _type in ["event", "post", "boardTerm", "resource", "organization", "siteSetting
 Use [EDITORIAL_WORKFLOW.md](EDITORIAL_WORKFLOW.md) for the publishing checklist and the staging fixture import. Existing events created from the technical setup keep their titles, slugs, and summaries. Add the full schedule and logistics when updating their status.
 
 Phase 4 covers the final page layouts, mobile navigation, event filters, and time-dependent registration states.
+
+## Main + backend-dev integration candidate
+Start with [integration changelog](docs/integration/CHANGELOG.md) and [deployment guide](docs/integration/DEPLOYMENT_GUIDE.md). New tools are disabled by default and require local/staging validation. Do not apply old backend-dev migration files to main.

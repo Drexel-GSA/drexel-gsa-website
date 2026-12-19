@@ -21,6 +21,10 @@ export async function onRequest(ctx: Context<Env, Partial<PortalData>>): Promise
 
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) assertSameOrigin(request);
 
+    // Record first observed authenticated visit after the optional pilot is enabled.
+    if (env.ADVANCED_PORTAL_ENABLED === "true") {
+      await env.DB.prepare("UPDATE members SET first_seen_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1 AND first_seen_at IS NULL").bind(member.id).run();
+    }
     ctx.data.identity = identity;
     ctx.data.member = member;
     return await ctx.next();

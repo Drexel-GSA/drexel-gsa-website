@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const wrangler = fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
 const run = (cmd, args, env = {}) => {
-  const r = spawnSync(cmd, args, { cwd: root, stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, ...env } });
+  const r = spawnSync(cmd, args, { cwd: root, stdio: "inherit", shell: false, env: { ...process.env, ...env } });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
 
@@ -19,7 +19,7 @@ if (!existsSync(new URL("../.dev.vars", import.meta.url))) {
 }
 
 run(process.execPath, [wrangler, "d1", "migrations", "apply", "gsa-portal", "--local", "--config", "server/wrangler.local.toml", "--persist-to", ".wrangler/state"], { CI: "1" });
-if (!process.argv.includes("--no-build")) run("npm", ["run", "build"], { NEXT_PUBLIC_REQUESTS_ENABLED: "true" });
+if (!process.argv.includes("--no-build")) run(process.execPath, [process.env.npm_execpath, "run", "build"], { NEXT_PUBLIC_REQUESTS_ENABLED: "true" });
 
 const port = process.env.PORT ?? "8788";
 const child = spawn(
