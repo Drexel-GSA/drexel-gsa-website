@@ -132,3 +132,72 @@ test("manual Notion delivery is opt-in, claims one row, and serializes concurren
     assert.deepEqual(f.sqlite.prepare("SELECT state FROM event_workflow_outbox WHERE target='sanity_draft'").get()?.state,"pending");
   } finally {f.sqlite.close();}
 });
+
+test("scheduled batch archives only public website revisions and deduplicates repeated scans",async()=>{
+  const {runWorkflowBatch}=await import("../workflow-engine.ts");
+  const f=fixture();
+  const env={WORKFLOW_NOTION_WRITE_ENABLED:"true",WORKFLOW_WEBSITE_ARCHIVE_ENABLED:"true",WORKFLOW_NOTION_TOKEN:"dedicated-secret",WORKFLOW_NOTION_EVENTS_SOURCE:"1".repeat(32),WORKFLOW_NOTION_WEBSITE_SOURCE:"2".repeat(32),SANITY_PROJECT_ID:"testproject"};
+  let notionWrites=0, scans=0;
+  const keys=new Map<string,unknown>();
+  let key="";
+  const fake:typeof fetch=async(url,init)=>{
+    if(String(url).includes("sanity.io")) {
+      scans++;
+      assert.equal(new URL(String(url)).searchParams.get("perspective"),"published");
+      assert.equal(new Headers(init?.headers).has("authorization"),false);
+      return Response.json({result:[{_id:"event1",_rev:"revision1",_type:"event",title:"Public event",summary:"Public summary",private_notes:"do not copy",body:[{_type:"block",children:[{_type:"span",text:"Public body",private:"secret"}]}]}]});
+    }
+    const body=JSON.parse(String(init?.body));
+    if(String(url).endsWith("/query")){
+      key=body.filter.property==="Portal ID"?body.filter.rich_text.equals:"";
+      return Response.json({results:keys.has(key)?[keys.get(key)]:[],has_more:false,next_cursor:null});
+    }
+    notionWrites++;
+    assert.doesNotMatch(JSON.stringify(body),/do not copy|private note|secret/);
+    for(const prop of Object.values(body.properties) as Record<string,unknown>[]) prop.type=prop.title?"title":prop.rich_text?"rich_text":"number";
+    const record={id:"9".repeat(32),properties:body.properties};keys.set(key,record);
+    return Response.json(record);
+  };
+  try {
+    assert.equal((await runWorkflowBatch(f.db,{...env,WORKFLOW_NOTION_WRITE_ENABLED:"false"},"test",fake)).state,"disabled");
+    assert.equal(notionWrites,0);
+    await runWorkflowBatch(f.db,env,"test",fake);
+    await runWorkflowBatch(f.db,env,"test",fake);
+    assert.equal(notionWrites,2);
+    assert.equal(scans,2);
+    assert.equal(count(f.sqlite,"workflow_website_outbox"),1);
+    assert.equal(f.sqlite.prepare("SELECT state FROM workflow_website_outbox").get()?.state,"synced");
+    assert.equal(f.sqlite.prepare("SELECT state FROM event_workflow_outbox WHERE target='sanity_draft'").get()?.state,"pending");
+  } finally {f.sqlite.close();}
+});
+
+test("Sanity draft requires explicit opt-in, claims the current revision, never includes private event info or publishes",async()=>{
+  const {createApprovedDraft,draftCandidates}=await import("../workflow-sanity.ts");
+  const f=fixture();
+  try {
+    const candidate=(await draftCandidates(f.db))[0];
+    assert.ok(candidate);
+    let calls=0;
+    const fake:typeof fetch=async(url,init)=>{
+      calls++;
+      assert.equal(init?.redirect,"error");
+      if(String(url).includes("/query/")) return Response.json({result:0});
+      const {mutations}=JSON.parse(String(init?.body));
+      assert.equal(mutations.length,1);
+      const draft=mutations[0].create;
+      assert.match(draft._id,/^drafts\.workflow-/);
+      assert.deepEqual(Object.keys(draft).sort(),["_id","_type","slug","status","title"]);
+      assert.doesNotMatch(JSON.stringify(draft),/private note|host@|2027-04-15/);
+      return Response.json({results:[{id:draft._id,operation:"create"}]});
+    };
+    const env={WORKFLOW_SANITY_DRAFT_ENABLED:"true",SANITY_PROJECT_ID:"testproject",SANITY_WRITE_TOKEN:"test-only"};
+    await assert.rejects(createApprovedDraft(f.db,{},"test",candidate.id,fake),/disabled/);
+    assert.equal(calls,0);
+    assert.equal((await createApprovedDraft(f.db,env,"test",candidate.id,fake)).state,"synced");
+    assert.equal(calls,2);
+    assert.match(String(f.sqlite.prepare("SELECT site_event_id FROM event_plans").get()?.site_event_id),/^workflow-/);
+    assert.equal((await draftCandidates(f.db)).length,0);
+    await assert.rejects(createApprovedDraft(f.db,env,"test",candidate.id,fake),/Candidate changed/);
+    assert.equal(calls,2);
+  }finally{f.sqlite.close();}
+});

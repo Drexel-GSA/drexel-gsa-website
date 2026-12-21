@@ -24,7 +24,7 @@ export type SavePolicy = (body: unknown) => void;
 const ACTION_LABELS: Record<PolicyAction, string> = { view: "View", create: "Create", edit: "Edit", manage: "Manage", approve: "Approve" };
 const SCOPE_LABELS: Record<PolicyScope, string> = { none: "No access", own: "Own records", department: "Own department", all: "All departments" };
 const POSITION_LABELS: Record<string, string> = {
-  president: "President", evp: "Executive Vice President", vp: "Vice President", chair: "Chair", member: "Board member", volunteer: "Volunteer / committee", super_admin: "Super admin",
+  president: "President", evp: "Executive Vice President", vp: "Vice President", chair: "Chair", member: "Board member", volunteer: "Volunteer / committee", advisor: "Advisor", super_admin: "Super admin",
 };
 export const positionLabel = (value: string) => POSITION_LABELS[value] ?? value;
 const emptyGrant: Grant = { actions: [], scope: "none" };

@@ -7,22 +7,23 @@ import { HttpError } from "./http.ts";
 import { pushWorkflowNotion, workflowNotionConfig, workflowNotionInput } from "./workflow-sync.ts";
 import type { D1Database, Env } from "./types.ts";
 
-type Row = {id:number;target:"notion_event"|"notion_task";payload:string;operation:"upsert"|"archive";attempts:number};
-export async function deliverNextNotion(db:D1Database,env:Env,actor:string,fetcher:typeof fetch=fetch) {
-  if (env.WORKFLOW_NOTION_WRITE_ENABLED !== "true") throw new HttpError(409,"Notion delivery is disabled in Cloudflare.");
-  const allowed = (["notion_event","notion_task"] as const).filter(t=>workflowNotionConfig(env,t));
+type Row = {id:number;target:"notion_event"|"notion_task"|"notion_website";payload:string;operation:"upsert"|"archive";attempts:number};
+export async function deliverNextNotion(db:D1Database,env:Env,actor:string,fetcher:typeof fetch=fetch, queue:"events"|"website"="events") {
+  if (env.WORKFLOW_NOTION_WRITE_ENABLED !== "true" || (queue==="website" && env.WORKFLOW_WEBSITE_ARCHIVE_ENABLED!=="true")) throw new HttpError(409,"Notion delivery is disabled in Cloudflare.");
+  const table = queue==="website" ? "workflow_website_outbox" : "event_workflow_outbox";
+  const allowed = (queue==="website" ? ["notion_website"] as const : ["notion_event","notion_task"] as const).filter(t=>workflowNotionConfig(env,t));
   if (!allowed.length) throw new HttpError(409,"Configure separate GSA HQ Notion data sources first.");
-  // A global lock serializes all workflow writes across Cloudflare requests.
+  // A per-queue lock serializes workflow writes across Cloudflare requests.
   // Earlier unresolved rows for the same key prevent out-of-order writes.
-  const row=await db.prepare(`UPDATE event_workflow_outbox SET state='processing', attempts=attempts+1,
+  const row=await db.prepare(`UPDATE ${table} SET state='processing', attempts=attempts+1,
     updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-    WHERE id=(SELECT o.id FROM event_workflow_outbox o
+    WHERE id=(SELECT o.id FROM ${table} o
       WHERE o.state='pending' AND o.target IN (SELECT value FROM json_each(?1))
         AND (o.next_attempt_at IS NULL OR o.next_attempt_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-        AND NOT EXISTS(SELECT 1 FROM event_workflow_outbox p
+        AND NOT EXISTS(SELECT 1 FROM ${table} p
           WHERE p.target=o.target AND p.event_uuid=o.event_uuid AND p.record_key=o.record_key AND p.id<o.id AND p.state!='synced')
       ORDER BY o.id LIMIT 1)
-      AND NOT EXISTS(SELECT 1 FROM event_workflow_outbox WHERE state='processing' AND target IN ('notion_event','notion_task'))
+      AND NOT EXISTS(SELECT 1 FROM ${table} WHERE state='processing' AND target IN (SELECT value FROM json_each(?1)))
     RETURNING id,target,payload,operation,attempts`).bind(JSON.stringify(allowed)).first<Row>();
   if (!row) return {state:"idle",detail:"No eligible pending update. Conflicts or interrupted deliveries require review."};
   let state:"synced"|"pending"|"failed"|"conflict"="conflict";
@@ -42,8 +43,8 @@ export async function deliverNextNotion(db:D1Database,env:Env,actor:string,fetch
   } catch { /* uncertain outcome: keep blocked */ }
   const next=retryAfter===null?null:new Date(Date.now()+retryAfter*1000).toISOString();
   await db.batch([
-    db.prepare("UPDATE event_workflow_outbox SET state=?1,next_attempt_at=?2,last_error=?3,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?4 AND state='processing'").bind(state,next,state==="synced"?null:detail,row.id),
-    audit(db,actor,"workflow_delivery","workflow_outbox",row.id,{state,target:row.target}),
+    db.prepare(`UPDATE ${table} SET state=?1,next_attempt_at=?2,last_error=?3,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?4 AND state='processing'`).bind(state,next,state==="synced"?null:detail,row.id),
+    audit(db,actor,"workflow_delivery",table,row.id,{state,target:row.target}),
   ]);
   return {state,detail};
 }

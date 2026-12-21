@@ -135,3 +135,12 @@ bootstrap identity. Validate with synthetic accounts before activation.
 ## Shared-context event workflow pilot (Dec 20, 2026)
 
 See [AI event swarm and workflow implementation](docs/integration/AI_EVENT_SWARM.md) for migration 0020, shared event revisions, departmental task planning and permission safeguards, the preview-only integration foundation, deployment instructions and remaining phases. Production remains unchanged.
+
+## Advisor & synchronization update — Dec 20, 2026
+- [x] Implement Advisor organizational role and Team form option (migration 0021).
+- [x] Include public chrome exclusion on /portal; locally verified static export.
+- [x] Build bounded sync runner, published CMS revision archive queue, and standalone scheduled Worker.
+- [x] Require explicit super-admin approval before creating a public-dataset Sanity draft.
+- [ ] Apply migration 0021 and deploy update on main; validate Advisor identity/permissions on live portal.
+- [ ] Verify private Notion sources, test one benign event/task and archive scan, enable scheduler after manual test.
+- [ ] Full disaster-recovery exports, exact historical revision capture, inbound sync and automatic linked-event updates still require further design/approval.

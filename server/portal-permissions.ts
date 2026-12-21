@@ -66,8 +66,9 @@ export function memberAccess(env:Env, member:Member, permissions:PermissionRow[]
   const root=superAdmin(env,member), position=policyPosition(member,snapshot), legacy=allowedPages(env,member,permissions);
   const grants=Object.fromEntries((Object.keys(PAGES) as Page[]).map(page=>[page,!legacy.includes(page)?emptyGrant():root?{actions:[...ACTIONS],scope:"all"}:effectiveGrant(member,position,page,snapshot.rules,now)])) as Record<Page,Grant>;
   if (!grants.advanced.actions.includes("view")) for(const page of Object.keys(PAGES) as Page[]) if(page.startsWith("advanced-")) grants[page]=emptyGrant();
-  const pages=snapshot.enabled ? legacy.filter(p=>grants[p].actions.includes("view")) : legacy;
-  return {superAdmin:root,pages,flags,policyEnabled:snapshot.enabled,position:root?"super_admin":position,grants};
+  const policyEnabled=snapshot.enabled || position==="advisor";
+  const pages=policyEnabled ? legacy.filter(p=>grants[p].actions.includes("view")) : legacy;
+  return {superAdmin:root,pages,flags,policyEnabled,position:root?"super_admin":position,grants};
 }
 export async function loadAccess(env: Env & { DB: NonNullable<Env["DB"]> }, member: Member): Promise<AccessState> {
   const data = await env.DB.batch([

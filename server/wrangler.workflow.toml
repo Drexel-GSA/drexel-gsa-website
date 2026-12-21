@@ -1,0 +1,26 @@
+# Separate Worker; never use this config to deploy the main Pages site.
+name = "drexel-gsa-workflow"
+main = "workers/workflow.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gsa-portal"
+database_id = "5bfb622d-7140-4779-86f9-1844413d2192"
+migrations_dir = "migrations"
+
+[vars]
+WORKFLOW_AUTO_SYNC_ENABLED = "false"
+WORKFLOW_NOTION_WRITE_ENABLED = "false"
+WORKFLOW_WEBSITE_ARCHIVE_ENABLED = "false"
+WORKFLOW_NOTION_EVENTS_SOURCE = "43d86f61-1f3f-80f9-872c-000bab98a04e"
+WORKFLOW_NOTION_TASKS_SOURCE = "6e286f61-1f3f-839c-9633-07581f4296b6"
+WORKFLOW_NOTION_WEBSITE_SOURCE = "8db86f61-1f3f-8310-9c1e-8765598f3690"
+SANITY_PROJECT_ID = "zqv1zro7"
+SANITY_DATASET = "production"
+# Add WORKFLOW_NOTION_TOKEN as a Worker secret, never as text.

@@ -120,7 +120,7 @@ export function ProfileForm({ person, loaded, admin, departments, onDirty, onSav
               <Field label="Department">
                 <select name="department" value={department} onChange={(e) => setDepartment(e.target.value)} className={inputCls}><option value="">Not set</option>{departments.map((d) => <option key={d}>{d}</option>)}</select>
               </Field>
-              <Field label="Position"><input name="title" defaultValue={person?.title ?? ""} maxLength={100} placeholder="Chair, Student Life" className={inputCls} /></Field>
+              <Field label="Position"><input name="title" defaultValue={person?.title ?? ""} maxLength={100} placeholder="Chair, Student Life" list="team-positions" className={inputCls} /><datalist id="team-positions">{["President","Executive Vice President","Vice President","Chair","Board Member","Volunteer","Advisor"].map(t=><option key={t} value={t}/>)}</datalist></Field>
             </fieldset>
           </Group>
 

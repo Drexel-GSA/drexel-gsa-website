@@ -5,7 +5,7 @@
  */
 import type { Member } from "./types.ts";
 
-export const ORG_ROLES = ["president", "evp", "vp", "chair", "member", "volunteer"] as const;
+export const ORG_ROLES = ["president", "evp", "vp", "chair", "member", "volunteer", "advisor"] as const;
 export type OrgRole = typeof ORG_ROLES[number];
 export const ACTIONS = ["view", "create", "edit", "manage", "approve"] as const;
 export type Action = typeof ACTIONS[number];
@@ -30,7 +30,7 @@ type PolicyMember = Pick<Member, "id" | "role" | "active" | "title" | "departmen
 
 export const ROLE_LABELS: Record<OrgRole, string> = {
   president: "President", evp: "Executive Vice President", vp: "Vice President",
-  chair: "Chair", member: "Board member", volunteer: "Volunteer",
+  chair: "Chair", member: "Board member", volunteer: "Volunteer", advisor: "Advisor",
 };
 
 export const isOrgRole = (value: unknown): value is OrgRole =>
@@ -60,6 +60,7 @@ export function inferOrgRole(member: Pick<Member, "role" | "title">): OrgRole {
   if (/^(?:gsa )?(?:executive[ -]+vice[ -]+president|executive[ -]+vp|evp)(?:$|[ ,:–-])/.test(title)) return member.role === "admin" ? "evp" : "member";
   if (/^(?:gsa )?(?:vice[ -]+president|vp)(?:$|[ ,:–-])/.test(title) || /^(?:academic affairs|student life|student governance|student government|finance|communications) (?:vice president|vp)$/.test(title)) return "vp";
   if (/^(?:gsa )?(?:co[ -]?)?chair(?:$|[ ,:–-])/.test(title) || /(?:^|\s)(?:co[ -]?)?chair$/.test(title)) return "chair";
+  if (/^(?:gsa )?advis[oe]r(?:$|[ ,:–-])/.test(title)) return "advisor";
   if (/^(?:volunteer|committee member)(?:$|[ ,:–-])/.test(title)) return "volunteer";
   return "member";
 }
@@ -93,6 +94,7 @@ function withDepartment(member: PolicyMember, ...actions: Action[]): Grant {
 /** Secure built-in templates. A custom rule can replace these defaults page by page. */
 export function defaultGrant(member: PolicyMember, position: OrgRole, page: string): Grant {
   if (!member.active || !isOrgRole(position)) return denyGrant();
+  if (position === "advisor") return ["team", "calendar", "resources", "departments"].includes(page) ? grant("all", "view") : denyGrant();
   const dep = normalizedDepartment(member.department);
   if ((position === "president" || position === "evp") && member.role === "admin")
     return grant("all", ...ACTIONS);

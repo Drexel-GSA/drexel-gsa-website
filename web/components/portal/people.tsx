@@ -27,7 +27,7 @@ export function People({ me, onMyPhoto }: { me: Me; onMyPhoto: (photo: string | 
   const members = roster.data ?? [];
   const active = members.filter((m) => m.active);
   const former = members.filter((m) => !m.active);
-  const order = [...DEPARTMENTS, ...new Set(active.flatMap((m) => (m.department && !DEPARTMENTS.includes(m.department) ? [m.department] : [])))];
+  const order = [...DEPARTMENTS, "Advisors", ...new Set(active.flatMap((m) => (m.department && !DEPARTMENTS.includes(m.department) && m.department !== "Advisors" ? [m.department] : [])))];
   const groups = order.filter((d) => active.some((m) => m.department === d));
   // Presidents and vice presidents first, then everyone else by name.
   const rank = (m: Member) => (/^president\b/i.test(m.title ?? "") ? 0 : /president/i.test(m.title ?? "") ? 1 : 2);
