@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { api, DEPARTMENTS, type Me } from "./api";
 import { Button, Field, inputCls, Notice, Panel, Sheet, useAction, useLoad } from "./ui";
+import { EventSwarm } from "./event-swarm";
+import { WorkflowTasks } from "./workflow-tasks";
 
 type Step = { key: string; title: string; help: string; owner: string; link: boolean; due: string; state: "todo" | "done" | "na"; url: string | null; note: string | null; done_by: string | null; done_at: string | null; late: boolean; soon: boolean };
-type Plan = { id: number; title: string; event_date: string; level: 1 | 2 | 3; department: string; lead_member_id: number | null; lead_name: string | null; needs_purchase: number; status: "planning" | "done" | "canceled"; notes: string | null; steps: Step[] };
-type Data = { today: string; slLead: Record<1 | 2 | 3, number>; leadConfirmed: boolean; members: { id: number; name: string; department: string | null }[]; plans: Plan[] };
+type Plan = { id: number; title: string; event_date: string; level: 1 | 2 | 3; department: string; lead_member_id: number | null; lead_name: string | null; needs_purchase: number; status: "planning" | "done" | "canceled"; notes: string | null; steps: Step[]; collaboration_only?: boolean };
+type Data = { swarmEnabled?: boolean; today: string; slLead: Record<1 | 2 | 3, number>; leadConfirmed: boolean; members: { id: number; name: string; department: string | null }[]; plans: Plan[] };
 
 // Use the level Drexel Student Life assigns in DragonLink. Level 2 and up adds President and EVP approval.
 const LEVELS: Record<1 | 2 | 3, string> = { 1: "Level 1", 2: "Level 2 (adds President and EVP approval)", 3: "Level 3 (adds President and EVP approval)" };
@@ -16,6 +18,7 @@ export function Plans({ me }: { me: Me }) {
   const { data, error, reload } = useLoad(() => api<Data>("/plans"));
   const [open, setOpen] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
+  const [planningWarning, setPlanningWarning] = useState("");
   const [show, setShow] = useState<"planning" | "all">("planning");
   if (error) return <Notice>{error}</Notice>;
   if (!data) return <p className="text-slate-600">Loading…</p>;
@@ -37,6 +40,7 @@ export function Plans({ me }: { me: Me }) {
         <Button variant="quiet" onClick={() => setShow(show === "all" ? "planning" : "all")}>{show === "all" ? "Show active only" : "Show done and canceled too"}</Button>
       </div>
 
+      {planningWarning && <Notice>{planningWarning}</Notice>}
       {mine.length > 0 && (
         <Panel title="Your steps">
           <ul className="divide-y divide-slate-200">
@@ -81,7 +85,7 @@ export function Plans({ me }: { me: Me }) {
       )}
 
       {me.role === "admin" && <LeadSetting value={data.slLead} confirmed={data.leadConfirmed} onSaved={reload} />}
-      {creating && <NewPlan me={me} members={data.members} onClose={() => setCreating(false)} onSaved={(id) => { setCreating(false); reload(); setOpen(id); }} />}
+      {creating && <NewPlan me={me} swarmEnabled={!!data.swarmEnabled} members={data.members} onClose={() => setCreating(false)} onSaved={(id, warning) => { setPlanningWarning(warning ?? ""); setCreating(false); reload(); setOpen(id); }} />}
       {current && <PlanSheet me={me} plan={current} members={data.members} onClose={() => setOpen(null)} onSaved={reload} />}
     </div>
   );
@@ -93,10 +97,20 @@ function Due({ s }: { s: Step }) {
   return <span className={`rounded-full px-3 py-1 text-sm font-semibold ${cls}`}>{text}</span>;
 }
 
-function NewPlan({ me, members, onClose, onSaved }: { me: Me; members: Data["members"]; onClose: () => void; onSaved: (id: number) => void }) {
+function NewPlan({ me, swarmEnabled, members, onClose, onSaved }: { me: Me; swarmEnabled: boolean; members: Data["members"]; onClose: () => void; onSaved: (id: number, warning?: string) => void }) {
   const act = useAction();
   const [f, setF] = useState({ title: "", event_date: "", level: 1, department: me.department ?? "", lead_member_id: me.id, needs_purchase: true, notes: "" });
-  const save = () => act.run(async () => onSaved((await api<{ id: number }>("/plans", { method: "POST", body: f })).id));
+  const [generate, setGenerate] = useState(swarmEnabled);
+  const [hints, setHints] = useState({ category: "other", publicity: true, volunteers: true, equipment: false, partnerships: false });
+  const save = () => act.run(async () => {
+    const { id } = await api<{ id: number }>("/plans", { method: "POST", body: f });
+    let warning: string | undefined;
+    if (swarmEnabled && generate) {
+      try { await api(`/plans/${id}/swarm`, { method: "POST", body: { action: "plan", hints } }); }
+      catch { warning = "Event created. The task proposal could not be generated; open the event to retry. No additional tasks were assigned."; }
+    }
+    onSaved(id, warning);
+  });
   return (
     <Sheet label="New event plan" onClose={onClose}>
       <div className="space-y-5 p-6 sm:p-8">
@@ -122,8 +136,14 @@ function NewPlan({ me, members, onClose, onSaved }: { me: Me; members: Data["mem
         </div>
         <label className="flex items-center gap-3"><input type="checkbox" className="size-5" checked={f.needs_purchase} onChange={(e) => setF({ ...f, needs_purchase: e.target.checked })} /> Needs a purchase (food, supplies, tickets, vendors)</label>
         <Field label="Notes (optional, no personal data)"><textarea className={`${inputCls} min-h-24`} maxLength={2000} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
+        {swarmEnabled && <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={generate} onChange={e => setGenerate(e.target.checked)} /> Generate departmental task proposals after creation</label>
+          {generate && <><Field label="Event category"><select className={inputCls} value={hints.category} onChange={e => setHints({...hints,category:e.target.value})}><option value="other">General</option><option value="social">Social</option><option value="academic">Academic</option><option value="advocacy">Advocacy</option><option value="service">Service</option></select></Field>
+          {([["publicity","Publicity"],["volunteers","Volunteers"],["equipment","Equipment"],["partnerships","External partnerships"]] as const).map(([key,label])=><label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hints[key]} onChange={e=>setHints({...hints,[key]:e.target.checked})}/>{label}</label>)}
+          <p className="text-sm text-slate-600">Review proposals in the plan before assigning tasks. Existing mandatory steps stay in place.</p></>}
+        </div>}
         {act.error && <Notice>{act.error}</Notice>}
-        <Button disabled={act.busy || !f.title.trim() || !f.event_date} onClick={save}>Create plan</Button>
+        <Button disabled={act.busy || !f.title.trim() || !f.event_date} onClick={save}>{act.busy ? "Creating plan…" : "Create plan"}</Button>
         <p className="text-sm text-slate-600">Student Life is told right away so the DragonLink event form is not missed{f.needs_purchase ? ", and Finance about the purchase request" : ""}.</p>
       </div>
     </Sheet>
@@ -132,7 +152,8 @@ function NewPlan({ me, members, onClose, onSaved }: { me: Me; members: Data["mem
 
 function PlanSheet({ me, plan: p, members, onClose, onSaved }: { me: Me; plan: Plan; members: Data["members"]; onClose: () => void; onSaved: () => void }) {
   const act = useAction();
-  const canEdit = me.role === "admin" || me.department === p.department || me.id === p.lead_member_id;
+  const canEdit = !p.collaboration_only && (me.role === "admin" || me.department === p.department || me.id === p.lead_member_id);
+  const [taskRefresh, setTaskRefresh] = useState(0);
   const [links, setLinks] = useState<Record<string, string>>(() => Object.fromEntries(p.steps.map((s) => [s.key, s.url ?? ""])));
   const tick = (s: Step, state: Step["state"]) => act.run(() => api(`/plans/${p.id}/steps`, { method: "POST", body: { step: s.key, state, link: links[s.key] || null } }), onSaved);
   const patch = (body: Record<string, unknown>) => act.run(() => api(`/plans/${p.id}`, { method: "PATCH", body }), onSaved);
@@ -177,6 +198,8 @@ function PlanSheet({ me, plan: p, members, onClose, onSaved }: { me: Me; plan: P
             </li>
           ))}
         </ol>
+        <WorkflowTasks planId={p.id} refreshKey={String(taskRefresh)+p.event_date+p.status} onSaved={onSaved} />
+        {!p.collaboration_only && canEdit && <EventSwarm key={p.id} plan={p} canEdit={canEdit} onSaved={()=>{setTaskRefresh(v=>v+1);onSaved();}} />}
         {canEdit && (
           <Panel title="Change the plan">
             <div className="grid gap-4 sm:grid-cols-2">

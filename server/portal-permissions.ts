@@ -15,6 +15,7 @@ export const PAGES = {
 } as const;
 export type Page = keyof typeof PAGES;
 export const FEATURES = {
+  EVENT_SWARM_ENABLED:"Event planning · shared-context workflow", EVENT_SWARM_AI_ENABLED:"Event planning · specialist AI agents",
   ADVANCED_PORTAL_ENABLED:"Additional portal modules", ADVANCED_NOTION_ENABLED:"Notion calendar and document sync",
   ADVANCED_AWARDS_ENABLED:"Awards", ADVANCED_APPLICATIONS_ENABLED:"Applications", ADVANCED_RECEIPTS_ENABLED:"Receipts",
 } as const;

@@ -1,0 +1,107 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { readdirSync,readFileSync } from "node:fs";
+import type { D1Database,D1PreparedStatement,D1Result } from "../types.ts";
+import { getWorkflowEvent, getPlannerRun, savePlannerRun, acceptPlannerRun } from "../event-workflow-store.ts";
+import { planEventSwarm, type EventSwarmTask } from "../event-swarm.ts";
+import { DEFAULT_SL_LEAD } from "../event-plans.ts";
+
+function fixture(){
+  const sqlite=new DatabaseSync(":memory:");
+  for(const file of readdirSync(new URL("../migrations/",import.meta.url)).filter(f=>f.endsWith(".sql")).sort()){
+    sqlite.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
+  }
+  const db={
+    prepare(sql:string){
+      const stmt=(args:SQLInputValue[]=[]):D1PreparedStatement=>({
+        bind:(...v:unknown[])=>stmt(v as SQLInputValue[]),
+        first:async <T>()=>(sqlite.prepare(sql).get(...args)??null) as T|null,
+        all:async <T>()=>{
+          const results=sqlite.prepare(sql).all(...args) as T[];
+          const meta=sqlite.prepare("SELECT changes() changes,last_insert_rowid() last_row_id").get() as {changes:number;last_row_id:number};
+          return {success:true,results,meta};
+        },
+        run:async()=>{const out=sqlite.prepare(sql).run(...args);return {success:true,results:[],meta:{changes:Number(out.changes),last_row_id:Number(out.lastInsertRowid)}};},
+      });return stmt();
+    },
+    batch:async(stmts:D1PreparedStatement[])=>{
+      sqlite.exec("BEGIN");
+      try{const out:D1Result[]=[];for(const stmt of stmts)out.push(await stmt.all());sqlite.exec("COMMIT");return out;}
+      catch(e){sqlite.exec("ROLLBACK");throw e;}
+    },
+  } satisfies D1Database;
+  sqlite.prepare("INSERT INTO members(email,name,role,department) VALUES(?,?,?,?)").run("life@drexel.edu","Life","officer","Student Life");
+  const id=Number(sqlite.prepare("INSERT INTO event_plans(title,department,event_date,level,needs_purchase,created_by,notes) VALUES(?,?,?,?,?,?,?)")
+    .run("Winter activity","Communications","2027-04-15",2,1,"host@drexel.edu","private note").lastInsertRowid);
+  return {sqlite,db,id};
+}
+const count=(s:DatabaseSync,table:string)=>(s.prepare(`SELECT count(*) AS n FROM ${table}`).get() as {n:number}).n;
+async function generate(f:ReturnType<typeof fixture>){
+  const plan=(await getWorkflowEvent(f.db,f.id))!;
+  const result=await planEventSwarm(plan,DEFAULT_SL_LEAD,{now:"2027-01-01"});
+  return {plan,result,run:await savePlannerRun(f.db,{planId:plan.id,revision:plan.workflow_revision,context:result.context,agentResults:result.agents,tasks:result.tasks,mode:result.mode,actor:"host@drexel.edu"})};
+}
+const lifeTasks = (tasks:EventSwarmTask[])=>tasks.filter(t=>t.department==="Student Life"&&!t.mandatory).map(t=>t.key);
+
+test("planner stores immutable structured snapshots, accepts optional tasks once across runs, and sends outbox records",async()=>{
+  const f=fixture();
+  try{
+    const {plan,run}=await generate(f);
+    assert.match(plan.event_uuid,/^[0-9a-f]{32}$/);
+    assert.equal(run.status,"ready");
+    assert.ok(run.tasks.some(t=>t.mandatory));
+    assert.equal(count(f.sqlite,"advanced_deadlines"),0);
+    assert.equal(count(f.sqlite,"event_workflow_outbox"),2);
+    assert.doesNotMatch(JSON.stringify(f.sqlite.prepare("SELECT payload FROM event_workflow_outbox").all()),/private note/);
+    const ids=lifeTasks(run.tasks);
+    const mandatory=run.tasks.find(t=>t.mandatory)!;
+    const accept=(runId:string,taskIds:string[])=>acceptPlannerRun(f.db,{planId:f.id,runId,taskIds,actor:"host@drexel.edu"});
+    await assert.rejects(accept(run.id,[mandatory.key]),/optional/);
+    const dependent=run.tasks.find(t=>!t.mandatory&&t.dependsOn.some(k=>k.startsWith("swarm.")))!;
+    await assert.rejects(accept(run.id,[dependent.key]),/prerequisite/);
+    const accepted=await accept(run.id,ids);
+    assert.equal(accepted.status,"accepted");
+    assert.equal(count(f.sqlite,"advanced_deadlines"),ids.length+1);
+    assert.equal(count(f.sqlite,"event_workflow_outbox"),ids.length+2);
+    const notifications=count(f.sqlite,"notifications");
+    assert.equal(notifications,ids.length);
+    await accept(run.id,ids);
+    assert.equal(count(f.sqlite,"advanced_deadlines"),ids.length+1);
+    assert.equal(count(f.sqlite,"notifications"),notifications);
+    const rerun=(await generate(f)).run;
+    assert.ok(rerun.tasks.filter(t=>ids.includes(t.key)).every(t=>t.acceptedAt&&t.deadlineId));
+    await accept(rerun.id,ids);
+    assert.equal(count(f.sqlite,"notifications"),notifications);
+    assert.equal(count(f.sqlite,"event_workflow_outbox"),ids.length+2);
+    assert.equal((await getPlannerRun(f.db,f.id))!.id,rerun.id);
+  }finally{f.sqlite.close();}
+});
+
+test("rescheduling preserves completed work, shifts open due dates, and invalidates stale snapshots",async()=>{
+  const f=fixture();
+  try{
+    const {run,plan,result}=await generate(f);
+    const ids=lifeTasks(run.tasks);
+    await acceptPlannerRun(f.db,{planId:f.id,runId:run.id,taskIds:ids,actor:"host"});
+    f.sqlite.prepare("UPDATE advanced_deadlines SET status='done',done_at='2027-01-02' WHERE workflow_task_key=?").run(ids[0]);
+    const completeJobs=f.sqlite.prepare("SELECT revision,payload FROM event_workflow_outbox WHERE target='notion_task' AND record_key=? ORDER BY revision").all(ids[0]) as {revision:number;payload:string}[];
+    assert.equal(completeJobs.length,2);
+    assert.equal(completeJobs[1].revision,2);
+    assert.equal(JSON.parse(completeJobs[1].payload).status,"done");
+    const before=f.sqlite.prepare("SELECT workflow_task_key,due_on FROM advanced_deadlines WHERE kind='task' ORDER BY workflow_task_key").all() as {workflow_task_key:string;due_on:string}[];
+    f.sqlite.prepare("UPDATE event_plans SET event_date='2027-04-22' WHERE id=?").run(f.id);
+    const revised=(await getWorkflowEvent(f.db,f.id))!;
+    assert.equal(revised.event_uuid,plan.event_uuid);
+    assert.equal(revised.workflow_revision,plan.workflow_revision+1);
+    const after=f.sqlite.prepare("SELECT workflow_task_key,due_on,workflow_review_required FROM advanced_deadlines WHERE kind='task' ORDER BY workflow_task_key").all() as {workflow_task_key:string;due_on:string;workflow_review_required:number}[];
+    for(const row of after){
+      const old=before.find(t=>t.workflow_task_key===row.workflow_task_key)!;
+      if(row.workflow_task_key===ids[0])assert.equal(row.due_on,old.due_on);
+      else{assert.equal(Date.parse(row.due_on)-Date.parse(old.due_on),7*864e5);assert.equal(row.workflow_review_required,1);}
+    }
+    await assert.rejects(acceptPlannerRun(f.db,{planId:f.id,runId:run.id,taskIds:ids,actor:"host"}),/changed/);
+    await assert.rejects(savePlannerRun(f.db,{planId:f.id,revision:plan.workflow_revision,context:result.context,agentResults:result.agents,tasks:result.tasks,mode:result.mode,actor:"host"}),/changed/);
+    assert.equal(count(f.sqlite,"event_planner_runs"),1);
+  }finally{f.sqlite.close();}
+});

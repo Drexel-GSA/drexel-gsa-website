@@ -6,7 +6,7 @@ import { pageScope, requireScope } from "../../../../../server/action-guard.ts";
  */
 import { audit } from "../../../../../server/guard.ts";
 import { HttpError, idParam, json, portal, readJson } from "../../../../../server/http.ts";
-import { canTick, stepsFor, type Plan } from "../../../../../server/event-plans.ts";
+import { canTick, ownerOf, stepsFor, type Plan } from "../../../../../server/event-plans.ts";
 import { notifyWhere } from "../../../../../server/notify.ts";
 import { oneOf, str } from "../../../../../server/validate.ts";
 
@@ -18,7 +18,13 @@ export const onRequestPost = portal(async (ctx) => {
   const body = await readJson(request, 3_000);
   const def = stepsFor(p).find((s) => s.key === body.step);
   if (!def) throw new HttpError(400, "Unknown step.");
-  requireScope(data,pageScope(data,"plans","edit"),{department:p.department,email:p.created_by});
+  // This is a step mutation, not a mutation of the host department's plan.
+  // Fixed-owner steps belong to their designated department. Do not treat the
+  // event creator/lead as the owner of another department's step.
+  requireScope(data,pageScope(data,"plans","edit"),{
+    department:ownerOf(def,p),
+    ...(def.owner === "plan" ? {email:p.created_by, memberId:p.lead_member_id} : {}),
+  });
   if (!canTick(data.member, p, def)) throw new HttpError(403, `This step belongs to ${def.owner === "plan" ? p.department : def.owner}.`);
   const state = oneOf(body, "state", ["todo", "done", "na"] as const, true)!;
   const link = str(body, "link", { max: 500 });

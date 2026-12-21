@@ -11,6 +11,8 @@ type Tab = "global" | "roles" | "departments" | "members" | "audit";
 const tabs: { key: Tab; label: string }[] = [{key:"global",label:"Global features"},{key:"roles",label:"Role permissions"},{key:"departments",label:"Department permissions"},{key:"members",label:"Member permissions"},{key:"audit",label:"Audit log"}];
 type Data = { superAdmin:boolean; pages:Record<string,string>; features:Record<string,string>; flags:Record<string,boolean>; signIn?:{cloudflare:boolean;accessIncomplete:boolean;notionConfigured:boolean;notion:boolean}; members:Person[] };
 const descriptions: Record<string,string> = {
+  EVENT_SWARM_ENABLED:"Enables shared event planning, task proposals and reviewed departmental assignments. Apply migration 0020 first.",
+  EVENT_SWARM_AI_ENABLED:"Allows bounded specialist AI calls using the event snapshot. When off, planning uses deterministic templates; no AI calls are made.",
   ADVANCED_PORTAL_ENABLED:"Enables the additional tools inside their corresponding portal sections; existing features stay available.",
   ADVANCED_NOTION_ENABLED:"Allows advanced calendar and document integrations if separate Notion credentials are configured.",
   ADVANCED_AWARDS_ENABLED:"Allows award management when the advanced pilot is enabled.",
@@ -50,6 +52,7 @@ export function AccessControl({refresh}:{refresh:()=>void}) {
         <div className="rounded-2xl bg-white p-4"><h3 className="font-semibold text-drexel-navy">Notion sign-in</h3><p className="mt-2 text-sm text-slate-700">{d.signIn.notion?"Enabled — verified workspace and roster":d.signIn.notionConfigured?"Configured; Cloudflare policy takes precedence":"Not configured"}</p><a href="https://www.notion.so/my-integrations" target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-drexel-blue underline">Manage in Notion</a></div>
       </div><p className="mt-3 text-sm text-slate-600">Both providers use the same board roster and portal permissions. Provider settings and credentials remain in Cloudflare and Notion. The Notion import/sync connection is separate from Notion sign-in.</p>
     </Panel>}
+    {activeTab==="global"&&d.superAdmin&&<WorkflowConnections/>}
     {activeTab==="global"&&<Panel title="Global feature switches" actions={<Button variant="quiet" onClick={reload}>Refresh</Button>}>
       {p&&<div className="mb-5 rounded-2xl border border-slate-300 bg-white p-4">
         <div className="flex items-center justify-between gap-4"><div><p className="font-semibold text-drexel-navy">Organizational permissions</p><p className="text-sm text-slate-600">{p.enabled?"Enforced: role, department and member rules apply.":"Preview: existing access policy remains active."} Only a bootstrap super admin can change this.</p></div><Switch label="Organizational permissions" on={p.enabled} disabled={act.busy||!p.superAdmin} change={()=>p.enabled?savePolicy({kind:"enabled",enabled:false}):setModeConfirm(true)}/></div>
@@ -87,4 +90,19 @@ export function AccessControl({refresh}:{refresh:()=>void}) {
     {p&&policyPerson?<MemberPolicy key={JSON.stringify([policyPerson.id,policyPerson.assignedPosition])} data={p} person={policyPerson} busy={act.busy} save={savePolicy}/>:!p?<Notice>{policy.error??"Loading organizational position and exceptions…"}</Notice>:null}
     </>}
   </div>;
+}
+
+type WorkflowStatus = {counts:{target:string;state:string;count:number}[];notion:{events:boolean;tasks:boolean;website:boolean};ai:boolean;sanity:boolean;delivery:string};
+function WorkflowConnections() {
+  const {data,error,reload}=useLoad(()=>api<WorkflowStatus>("/access-control/workflow"));
+  return <Panel title="Workflow connections & sync" actions={<Button variant="quiet" onClick={reload}>Refresh</Button>}>
+    <p className="text-sm text-slate-700">Cloudflare D1 records event changes. Delivery to GSA HQ and Sanity is not active in this release; queued updates are preserved for the next integration phase.</p>
+    {error&&<Notice>{error}</Notice>}
+    {data&&<div className="mt-3 space-y-3">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {([["Cloudflare AI",data.ai],["Sanity CMS",data.sanity],["GSA HQ Events",data.notion.events],["GSA HQ Tasks",data.notion.tasks],["GSA HQ Website Archive",data.notion.website]] as const).map(([label,ready])=><div key={label} className="rounded-lg border border-slate-200 bg-white p-3"><p className="font-semibold text-drexel-navy">{label}</p><p className="text-sm text-slate-600">{ready?"Configuration present — not verified":"Not configured"}</p></div>)}
+      </div>
+      {data.counts.length?<ul className="divide-y divide-slate-200">{data.counts.map(row=><li key={row.target+row.state} className="flex justify-between gap-3 py-2 text-sm"><span>{row.target.replaceAll("_"," ")} · {row.state}</span><strong>{row.count}</strong></li>)}</ul>:<p className="text-sm text-slate-600">No queued workflow changes.</p>}
+    </div>}
+  </Panel>;
 }

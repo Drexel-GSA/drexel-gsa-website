@@ -13,6 +13,12 @@ import { onRequestPatch as patchRequest } from "../../functions/api/portal/reque
 import { onRequestPatch as patchMember } from "../../functions/api/portal/members/[id].ts";
 import { onRequestGet as getReports, onRequestPost as postReport } from "../../functions/api/portal/reports/index.ts";
 import { loadAccess } from "../portal-permissions.ts";
+import { pushEntry, syncCalendar } from "../advanced/notion-calendar.ts";
+import { onRequestPatch as legacyCalendarPatch, onRequestDelete as legacyCalendarDelete } from "../../functions/api/portal/advanced/deadlines/[id].ts";
+import { onRequestGet as getPlans } from "../../functions/api/portal/plans/index.ts";
+import { onRequestPost as postStep } from "../../functions/api/portal/plans/[id]/steps.ts";
+import { onRequestGet as getWorkflowTasks, onRequestPost as postWorkflowTask } from "../../functions/api/portal/plans/[id]/workflow-tasks.ts";
+import { onRequestPatch as patchPlan } from "../../functions/api/portal/plans/[id].ts";
 
 const root = "root@drexel.edu";
 const vp = "vp@drexel.edu";
@@ -85,7 +91,7 @@ function fixture() {
     await mustPolicy({kind:"rule",subject_type:"member",subject_key:String(member_id),page,actions,scope,...(expires_at ? {expires_at} : {})});
   }
   const access = async (email:string) => loadAccess(env,(await env.DB.prepare("SELECT * FROM members WHERE email=?1").bind(email).first()) as PortalData["member"]);
-  return {sqlite, request, policy, mustPolicy, rule, access};
+  return {sqlite, db, request, policy, mustPolicy, rule, access};
 }
 
 test("upgrade keeps legacy page denials, keeps policy off by default, and protects bootstrap mode control",async()=>{
@@ -226,5 +232,159 @@ test("delegated admin cannot use a legacy page toggle or override removal to res
     await f.mustPolicy({kind:"rule",subject_type:"member",subject_key:"3",page:"calendar",actions:["view"],scope:"department"});
     const removed=await f.policy(vp,{kind:"remove_rule",subject_type:"member",subject_key:"3",page:"calendar"});
     assert.equal(removed.status,403,await removed.text());
+  } finally { f.sqlite.close(); }
+});
+
+test("assigned cross-department steps expose limited event context and cannot edit the host plan",async()=>{
+  const f=fixture();
+  try {
+    f.sqlite.prepare("INSERT INTO event_plans(id,title,event_date,level,department,lead_member_id,needs_purchase,site_event_id,notes,created_by) VALUES(1,'Test event','2026-12-31',2,'Communications',3,1,'private-draft','host-only note',?)").run(chair);
+    f.sqlite.prepare("INSERT INTO event_plan_steps(plan_id,step,state,note,link,done_by) VALUES(1,'proposal','done','confidential step note','https://example.com/internal',?)").run(chair);
+    f.sqlite.prepare("INSERT INTO event_plans(id,title,event_date,level,department,lead_member_id,needs_purchase,notes,created_by) VALUES(2,'No finance work','2026-12-31',1,'Communications',3,0,'host-only note',?)").run(chair);
+    await f.mustPolicy({kind:"enabled",enabled:true});
+    const list = () => f.request(other,"GET","/api/portal/plans",undefined,getPlans);
+    const step = (actor:string,key:string) => f.request(actor,"POST","/api/portal/plans/1/steps",{step:key,state:"done"},postStep,{id:"1"});
+    const r=await list();
+    assert.equal(r.status,200,await r.clone().text());
+    const {plans}=await r.json();
+    assert.deepEqual(plans.map((p:{id:number}) => p.id),[1]);
+    assert.equal(plans[0].collaboration_only,true);
+    assert.equal(plans[0].title,"Test event");
+    assert.equal(plans[0].notes,null);
+    assert.equal(plans[0].site_event_id,null);
+    assert.equal(plans[0].lead_member_id,null);
+    assert.equal(plans[0].created_by,"");
+    assert.deepEqual(plans[0].steps.map((s:{key:string}) => s.key),["purchase_sorc"]);
+    assert.equal((await step(other,"proposal")).status,403);
+    assert.equal((await step(other,"approval")).status,403);
+    assert.equal((await step(other,"event_form")).status,403);
+    const edit=await step(other,"purchase_sorc");
+    assert.equal(edit.status,200,await edit.text());
+    assert.equal(f.sqlite.prepare("SELECT state FROM event_plan_steps WHERE plan_id=1 AND step='purchase_sorc'").get()?.state,"done");
+    assert.equal((await f.request(other,"PATCH","/api/portal/plans/1",{title:"Not allowed"},patchPlan,{id:"1"})).status,403);
+    assert.equal((await step(chair,"purchase_sorc")).status,403);
+    const host=await f.request(chair,"GET","/api/portal/plans",undefined,getPlans);
+    assert.equal(host.status,200);
+    const hostPlan=(await host.json()).plans.find((p:{id:number})=>p.id===1);
+    assert.equal(hostPlan.collaboration_only,false);
+    assert.equal(hostPlan.notes,"host-only note");
+    assert.ok(hostPlan.steps.some((s:{key:string})=>s.key==="proposal"));
+    // Explicit view-only and deny rules must still be enforced.
+    await f.rule(4,"plans",["view"],"department");
+    assert.equal((await step(other,"purchase_sorc")).status,403);
+    await f.rule(4,"plans",[],"none");
+    assert.equal((await list()).status,403);
+  } finally { f.sqlite.close(); }
+});
+
+test("own scope does not borrow the host creator's identity for fixed department steps", async()=>{
+  const f=fixture();
+  try {
+    f.sqlite.prepare("INSERT INTO event_plans(id,title,event_date,level,department,lead_member_id,needs_purchase,created_by) VALUES(1,'Test event','2026-12-31',2,'Communications',4,1,?)").run(other);
+    await f.mustPolicy({kind:"enabled",enabled:true});
+    await f.rule(4,"plans",["view","edit"],"own");
+    const r=await f.request(other,"POST","/api/portal/plans/1/steps",{step:"purchase_sorc",state:"done"},postStep,{id:"1"});
+    assert.equal(r.status,403);
+    assert.equal(f.sqlite.prepare("SELECT count(*) n FROM event_plan_steps").get()?.n,0);
+  } finally { f.sqlite.close(); }
+});
+
+
+test("reviewed optional tasks appear for their department and are writable only within scope", async()=>{
+  const f=fixture();
+  try {
+    f.sqlite.prepare("INSERT INTO event_plans(id,title,event_date,level,department,lead_member_id,needs_purchase,notes,created_by) VALUES(1,'Shared event','2027-01-15',1,'Communications',3,0,'Host notes',?)").run(chair);
+    const uid=f.sqlite.prepare("SELECT event_uuid FROM event_plans WHERE id=1").get()!.event_uuid as string;
+    const task=f.sqlite.prepare("INSERT INTO advanced_deadlines(id,title,kind,category,due_on,department,status,created_by,workflow_event_uuid,workflow_task_key,workflow_due_original) VALUES(?,'Review task','task','events','2027-01-10',?,'todo',?,?,?,'2027-01-10')");
+    task.run(501,"Finance",chair,uid,"finance-test");
+    task.run(502,"Communications",chair,uid,"comms-test");
+    await f.mustPolicy({kind:"enabled",enabled:true});
+    const list=()=>f.request(other,"GET","/api/portal/plans",undefined,getPlans);
+    const get=(actor:string)=>f.request(actor,"GET","/api/portal/plans/1/workflow-tasks",undefined,getWorkflowTasks,{id:"1"});
+    const post=(actor:string,taskId:number,status:string)=>f.request(actor,"POST","/api/portal/plans/1/workflow-tasks",{taskId,status},postWorkflowTask,{id:"1"});
+    const result=await list();
+    assert.equal(result.status,200,await result.clone().text());
+    const {plans,swarmEnabled}=await result.json();
+    assert.equal(swarmEnabled,false,"tasks remain visible when generating new plans is disabled");
+    assert.equal(plans.length,1);
+    assert.equal(plans[0].collaboration_only,true);
+    assert.equal(plans[0].notes,null);
+    assert.deepEqual(plans[0].steps,[]);
+    const finance=await get(other);
+    assert.equal(finance.status,200,await finance.clone().text());
+    const rows=(await finance.json()).tasks;
+    assert.deepEqual(rows.map((r:{id:number})=>r.id),[501]);
+    assert.equal(rows[0].can_status,true);
+    const host=await get(chair);
+    assert.equal(host.status,200);
+    assert.equal((await host.json()).tasks.length,2);
+    assert.equal((await post(other,502,"done")).status,404);
+    assert.equal((await post(chair,501,"done")).status,403);
+    assert.equal((await post(other,501,"done")).status,200);
+    assert.equal(f.sqlite.prepare("SELECT status FROM advanced_deadlines WHERE id=501").get()?.status,"done");
+    assert.equal(f.sqlite.prepare("SELECT count(*) n FROM audit_log WHERE action='workflow_status'").get()?.n,1);
+    await f.rule(4,"plans",["view"],"department");
+    assert.equal((await post(other,501,"todo")).status,403);
+    await f.rule(4,"plans",["view","edit"],"department");
+    f.sqlite.prepare("UPDATE event_plans SET status='canceled' WHERE id=1").run();
+    assert.equal((await post(other,501,"todo")).status,403);
+  } finally {f.sqlite.close();}
+});
+
+test("legacy two-way calendar sync and editor cannot modify workflow-owned rows",async()=>{
+  const f=fixture();
+  try {
+    f.sqlite.prepare("INSERT INTO event_plans(id,title,event_date,level,department,needs_purchase,created_by) VALUES(1,'Event','2027-01-15',1,'Communications',0,?)").run(root);
+    const uid=f.sqlite.prepare("SELECT event_uuid FROM event_plans WHERE id=1").get()!.event_uuid as string;
+    f.sqlite.prepare("INSERT INTO advanced_deadlines(id,title,kind,category,due_on,department,status,created_by,workflow_event_uuid,workflow_task_key) VALUES(501,'Original','task','events','2027-01-10','Finance','todo',?,?,'finance-test')").run(root,uid);
+    const env={ADVANCED_NOTION_ENABLED:"true",NOTION_WRITE_TOKEN:"fake-token",NOTION_CALENDAR_SOURCE:"fake-db"};
+    let calls=0;
+    const fetcher:typeof fetch=async()=>{
+      calls++;
+      return Response.json({results:[{id:"external-page",last_edited_time:"2026-12-19",properties:{Name:{type:"title",title:[{plain_text:"Untrusted change"}]},"Portal ID":{type:"number",number:501},When:{type:"date",date:{start:"2027-01-11",end:null}}}}],has_more:false,next_cursor:null});
+    };
+    await pushEntry(env,f.db,501,[],fetcher);
+    assert.equal(calls,0);
+    const out=await syncCalendar(env,f.db,fetcher);
+    assert.equal(calls,1,"query only, no push or trash");
+    assert.equal(out.added,0);
+    assert.equal(out.from_notion,0);
+    assert.equal(f.sqlite.prepare("SELECT title FROM advanced_deadlines WHERE id=501").get()?.title,"Original");
+    assert.equal((await f.request(root,"PATCH","/api/portal/advanced/deadlines/501",{title:"Wrong entry"},legacyCalendarPatch,{id:"501"})).status,409);
+    assert.equal((await f.request(root,"DELETE","/api/portal/advanced/deadlines/501",undefined,legacyCalendarDelete,{id:"501"})).status,409);
+  } finally {f.sqlite.close();}
+});
+
+test("shared-context swarm requires enabled feature, host edit access, and reviewed optional tasks",async()=>{
+  const {onRequestGet:getSwarm,onRequestPost:postSwarm}=await import("../../functions/api/portal/plans/[id]/swarm.ts");
+  const f=fixture();
+  try {
+    f.sqlite.prepare("INSERT INTO event_plans(id,title,event_date,level,department,lead_member_id,needs_purchase,notes,created_by) VALUES(1,'Swarm event','2027-04-15',2,'Communications',3,1,'private note',?)").run(chair);
+    const get=(actor:string)=>f.request(actor,"GET","/api/portal/plans/1/swarm",undefined,getSwarm,{id:"1"});
+    const post=(actor:string,body:unknown)=>f.request(actor,"POST","/api/portal/plans/1/swarm",body,postSwarm,{id:"1"});
+    assert.equal((await (await get(chair)).json()).enabled,false);
+    assert.equal((await post(chair,{action:"plan"})).status,403);
+    f.sqlite.prepare("INSERT INTO portal_feature_switches(feature,enabled) VALUES('EVENT_SWARM_ENABLED',1)").run();
+    await f.mustPolicy({kind:"enabled",enabled:true});
+    assert.equal((await get(other)).status,403);
+    assert.equal((await post(other,{action:"plan"})).status,403);
+    assert.equal((await post(chair,{action:"plan",hints:{private:"not allowed"}})).status,400);
+    const r=await post(chair,{action:"plan",hints:{category:"academic",partnerships:true}});
+    assert.equal(r.status,200,await r.clone().text());
+    const {run}=await r.json();
+    assert.equal(run.mode,"templates");
+    assert.ok(run.agents.every((agent:{status:string})=>!!agent.status));
+    assert.ok(run.tasks.some((t:{department:string})=>t.department==="Academic Affairs"));
+    assert.doesNotMatch(JSON.stringify(run),/private note/);
+    const mandatory=run.tasks.find((t:{mandatory:boolean})=>t.mandatory);
+    assert.equal((await post(chair,{action:"accept",runId:run.id,taskIds:[mandatory.id]})).status,400);
+    const taskIds=run.tasks.filter((t:{mandatory:boolean})=>!t.mandatory).map((t:{id:string})=>t.id);
+    const approved=await post(chair,{action:"accept",runId:run.id,taskIds});
+    assert.equal(approved.status,200,await approved.clone().text());
+    assert.ok((await approved.json()).run.tasks.filter((t:{mandatory:boolean})=>!t.mandatory).every((t:{accepted:boolean})=>t.accepted));
+    const count=f.sqlite.prepare("SELECT COUNT(*) n FROM advanced_deadlines WHERE kind='task'").get()?.n;
+    assert.equal(count,taskIds.length);
+    f.sqlite.prepare("UPDATE event_plans SET event_date='2027-04-22' WHERE id=1").run();
+    assert.equal((await post(chair,{action:"accept",runId:run.id,taskIds})).status,409);
   } finally { f.sqlite.close(); }
 });

@@ -15,3 +15,15 @@ ADVANCED_RECEIPTS_ENABLED=false
 # Optional: allow verified Notion OAuth sessions alongside Cloudflare Access.
 # Keep false until both login providers and edge policies are reviewed in staging.
 PORTAL_ALLOW_NOTION_WITH_ACCESS=false
+
+# Shared-context event planner (migration 0020 required); AI remains optional.
+EVENT_SWARM_ENABLED=false
+EVENT_SWARM_AI_ENABLED=false
+# EVENT_SWARM_MODEL=
+
+# Reserved for the future approved sync worker; no live delivery in this release.
+WORKFLOW_NOTION_WRITE_ENABLED=false
+# WORKFLOW_NOTION_TOKEN=
+# WORKFLOW_NOTION_EVENTS_SOURCE=
+# WORKFLOW_NOTION_TASKS_SOURCE=
+# WORKFLOW_NOTION_WEBSITE_SOURCE=

@@ -101,7 +101,7 @@ export async function checkAssignees(db: D1Database, ids: number[]) {
 /** Checks that a task's event exists and is an event. */
 export async function checkEvent(db: D1Database, eventId: number | null) {
   if (eventId === null) return;
-  const row = await db.prepare("SELECT kind FROM advanced_deadlines WHERE id = ?1").bind(eventId).first<{ kind: string }>();
+  const row = await db.prepare("SELECT kind FROM advanced_deadlines WHERE id = ?1 AND workflow_event_uuid IS NULL").bind(eventId).first<{ kind: string }>();
   if (row?.kind !== "event") throw new HttpError(400, "A task can only belong to an event.");
 }
 

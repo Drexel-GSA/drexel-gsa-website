@@ -33,7 +33,7 @@ type Prop =
   | { type: "relation"; relation: { id: string }[] }
   | { type: string };
 export type CalendarPage = { id: string; last_edited_time: string; in_trash?: boolean; archived?: boolean; properties: Record<string, Prop> };
-export type Row = Entry & { updated_at: string | null; notion_page_id: string | null; notion_hash: string | null; notion_synced_at: string | null };
+export type Row = Entry & { workflow_event_uuid?:string|null; updated_at: string | null; notion_page_id: string | null; notion_hash: string | null; notion_synced_at: string | null };
 
 export function calendarSetup(env: Env) {
   const token = env.ADVANCED_NOTION_ENABLED === "true" ? env.NOTION_WRITE_TOKEN?.trim() : undefined;
@@ -180,7 +180,7 @@ export async function matchPeople(db: D1Database, assigned: string | null): Prom
 /** The portal event a "For event" page is, if it is one. */
 async function eventFor(db: D1Database, page: string | null): Promise<number | null> {
   if (!page) return null;
-  const row = await db.prepare("SELECT id FROM advanced_deadlines WHERE kind = 'event' AND replace(notion_page_id, '-', '') = ?1").bind(page.replace(/-/g, "")).first<{ id: number }>();
+  const row = await db.prepare("SELECT id FROM advanced_deadlines WHERE kind = 'event' AND workflow_event_uuid IS NULL AND replace(notion_page_id, '-', '') = ?1").bind(page.replace(/-/g, "")).first<{ id: number }>();
   return row?.id ?? null;
 }
 
@@ -200,7 +200,7 @@ const unknownNote = (title: string, unknown: string[]) => `"${title}": ${unknown
 export async function pushEntry(env: Env, db: D1Database, id: number, touched: string[] = [], fetcher: typeof fetch = fetch) {
   if (!calendarSetup(env)) return;
   let row = await db.prepare("SELECT * FROM advanced_deadlines WHERE id = ?1").bind(id).first<Row>();
-  if (!row) return;
+  if (!row || row.workflow_event_uuid) return;
   if (row.notion_page_id) {
     const current = await call<CalendarPage>(env, "GET", `pages/${row.notion_page_id}`, null, fetcher).catch((e: unknown) => (e instanceof HttpError && e.status === 404 ? null : Promise.reject(e)));
     if (!current || current.in_trash || current.archived) {
@@ -218,7 +218,7 @@ export async function pushEntry(env: Env, db: D1Database, id: number, touched: s
   await db.prepare("UPDATE advanced_deadlines SET notion_page_id = ?1, notion_hash = ?2, notion_synced_at = ?3 WHERE id = ?4").bind(page.id, fromPage(page).hash, now(), id).run();
   // A new event page: its tasks can now link to it.
   if (isNew && row.kind === "event") {
-    const tasks = (await db.prepare("SELECT id FROM advanced_deadlines WHERE event_id = ?1 AND notion_page_id IS NOT NULL LIMIT 20").bind(id).all<{ id: number }>()).results;
+    const tasks = (await db.prepare("SELECT id FROM advanced_deadlines WHERE event_id = ?1 AND workflow_event_uuid IS NULL AND notion_page_id IS NOT NULL LIMIT 20").bind(id).all<{ id: number }>()).results;
     for (const t of tasks) await pushEntry(env, db, t.id, [], fetcher);
   }
 }
@@ -238,6 +238,7 @@ export function changedInNotion(previousHash: string | null, parsed: Parsed): { 
 
 /** Brings Notion's changed details into the portal, except any in `skip`. Returns the updated row. */
 async function applyNotion(db: D1Database, row: Row, parsed: Parsed, skip: Set<string>, problems: string[] = []): Promise<Row | null> {
+  if (row.workflow_event_uuid) return row;
   const changed = changedInNotion(row.notion_hash, parsed);
   if (skip.has("assignees")) skip.add("assigned");
   if (skip.has("event_id")) skip.add("event_page");
@@ -266,7 +267,7 @@ async function applyNotion(db: D1Database, row: Row, parsed: Parsed, skip: Set<s
     .bind(...COLS.map((c) => v[c]), ACTOR, t, parsed.hash, done === null ? null : done ? 1 : 0, row.id)
     .first<Row>();
   if (people) await db.batch(setAssignees(db, row.id, people));
-  if (row.kind === "event" && v.kind !== "event") await db.prepare("UPDATE advanced_deadlines SET event_id = NULL WHERE event_id = ?1").bind(row.id).run();
+  if (row.kind === "event" && v.kind !== "event") await db.prepare("UPDATE advanced_deadlines SET event_id = NULL WHERE event_id = ?1 AND workflow_event_uuid IS NULL").bind(row.id).run();
   const fields = Object.keys(changed.body).filter((k) => k !== "event_page" && k !== "assigned").concat(people ? ["assignees"] : [], changed.done === null ? [] : ["done"]);
   await audit(db, ACTOR, "update", "deadline", row.id, { title: v.title, from: "notion", fields }).run();
   return updated;
@@ -344,6 +345,10 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
       const linked = byId.get(parsed.portalId);
       // Its page id wasn't saved last time: link it again, but only if it is the same date (another database's
       // Portal IDs can point at unrelated dates here).
+      if (linked?.workflow_event_uuid) {
+        out.problems.push("A Notion page references a workflow-managed task or event; it was skipped.");
+        continue;
+      }
       if (linked && !linked.notion_page_id && sameTitle(linked.title, parsed.body.title)) row = linked;
       else if (!linked && (await deletedHere(db, parsed.portalId))) {
         // Deleted in the portal while Notion was out of reach.
@@ -378,6 +383,7 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
       continue;
     }
     seen.add(row.id);
+    if(row.workflow_event_uuid) continue;
     const diff = parsed.hash === row.notion_hash ? null : changedInNotion(row.notion_hash, parsed);
     const notionChanged = Boolean(diff && (Object.keys(diff.body).length || diff.done !== null));
     if (diff && !notionChanged) {
@@ -409,7 +415,7 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
   // Dates the portal has that Notion didn't list.
   const linkedCount = rows.filter((r) => r.notion_page_id).length;
   for (const row of rows) {
-    if (seen.has(row.id)) continue;
+    if (row.workflow_event_uuid || seen.has(row.id)) continue;
     if (budget <= 0) break;
     if (!row.notion_page_id) {
       await pushEntry(env, db, row.id, [], fetcher);
@@ -427,7 +433,7 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
     if (page && (page.in_trash || page.archived)) {
       await db.batch([
         db.prepare("DELETE FROM task_assignees WHERE entry_id = ?1").bind(row.id),
-        db.prepare("UPDATE advanced_deadlines SET event_id = NULL WHERE event_id = ?1").bind(row.id),
+        db.prepare("UPDATE advanced_deadlines SET event_id = NULL WHERE event_id = ?1 AND workflow_event_uuid IS NULL").bind(row.id),
         db.prepare("DELETE FROM advanced_deadlines WHERE id = ?1").bind(row.id),
         audit(db, ACTOR, "delete", "deadline", row.id, { title: row.title, due_on: row.due_on, from: "notion" })]);
       out.deleted++;

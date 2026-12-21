@@ -131,3 +131,7 @@ See [Organizational access control guide](docs/integration/ORGANIZATIONAL_ACCESS
 The additional role, department and action/scope policy is opt-in; migration 0019 must
 precede code deployment. Preserve existing admin/officer permissions and the protected
 bootstrap identity. Validate with synthetic accounts before activation.
+
+## Shared-context event workflow pilot (Dec 20, 2026)
+
+See [AI event swarm and workflow implementation](docs/integration/AI_EVENT_SWARM.md) for migration 0020, shared event revisions, departmental task planning and permission safeguards, the preview-only integration foundation, deployment instructions and remaining phases. Production remains unchanged.

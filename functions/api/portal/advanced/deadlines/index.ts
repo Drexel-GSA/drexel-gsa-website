@@ -22,10 +22,10 @@ export const onRequestGet = portal(async ({ env, request, data }) => {
     env.DB.prepare("SELECT id, name, email, department FROM members WHERE active = 1 ORDER BY name").all<Person & { department: string | null }>(),
   ]);
   const me = { id: data.member.id, email: data.member.email };
-  const deadlines = rows.results.map(({ notion_hash: _h, ...d }: Entry & { notion_hash?: unknown }) => {
+  const deadlines = rows.results.map(({ notion_hash: _h, ...d }: Entry & { notion_hash?: unknown; workflow_event_uuid?:string|null }) => {
     const entry = d.kind === "task" ? { ...d, assignees: assigned.get(d.id) ?? [] } : d;
-    const can = canChange(level, data.member.department, d.department);
-    return { ...entry, can, can_status: can || (d.kind === "task" && assignedTo(entry, me)) };
+    const can = !d.workflow_event_uuid && canChange(level, data.member.department, d.department);
+    return { ...entry, can, can_status: !d.workflow_event_uuid && (can || (d.kind === "task" && assignedTo(entry, me))) };
   });
   return json({ deadlines, categories: CATEGORIES, level, department: data.member.department, me: data.member.id, people: people.results });
 });

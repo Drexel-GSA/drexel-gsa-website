@@ -30,6 +30,9 @@ export interface R2Bucket {
 }
 
 export interface Env {
+  EVENT_SWARM_ENABLED?: string;
+  EVENT_SWARM_AI_ENABLED?: string;
+  EVENT_SWARM_MODEL?: string;
   ADVANCED_PORTAL_ENABLED?: string;
   ADVANCED_NOTION_ENABLED?: string;
   ADVANCED_AWARDS_ENABLED?: string;

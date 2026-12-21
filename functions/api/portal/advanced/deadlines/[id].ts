@@ -9,6 +9,7 @@ import { ASSIGNEE_FIELDS, canChange, type Entry } from "../../../../../web/compo
 async function load(db: D1Database, id: number) {
   const row = await db.prepare("SELECT * FROM advanced_deadlines WHERE id = ?1").bind(id).first<Entry>();
   if (!row) throw new HttpError(404, "Not found.");
+  if ((row as Entry & {workflow_event_uuid?:string|null}).workflow_event_uuid) throw new HttpError(409,"This event workflow entry is managed in Event Plans.");
   return row;
 }
 
@@ -48,7 +49,7 @@ export const onRequestPatch = portal(async (ctx) => {
     audit(env.DB, data.member.email, done === true ? "complete" : done === false ? "reopen" : "update", "deadline", id, { ...next, ...(assignees ? { assignees } : {}) }),
     ...(assignees ? setAssignees(env.DB, id, assignees) : []),
     // An entry that stops being an event lets go of its tasks.
-    ...(current.kind === "event" && next.kind !== "event" ? [env.DB.prepare("UPDATE advanced_deadlines SET event_id = NULL WHERE event_id = ?1").bind(id)] : []),
+    ...(current.kind === "event" && next.kind !== "event" ? [env.DB.prepare("UPDATE advanced_deadlines SET event_id = NULL WHERE event_id = ?1 AND workflow_event_uuid IS NULL").bind(id)] : []),
   ]);
   await later(ctx, env.DB, () => pushEntry(env, env.DB, id, Object.keys(body)));
   const row = updated.results[0] as Entry;
@@ -65,7 +66,7 @@ export const onRequestDelete = portal(async (ctx) => {
   if (!canChange(level, data.member.department, current.department)) throw new HttpError(403, NO_RIGHTS[level === "view" ? "view" : "own"]);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM task_assignees WHERE entry_id = ?1").bind(id),
-    env.DB.prepare("UPDATE advanced_deadlines SET event_id = NULL WHERE event_id = ?1").bind(id),
+    env.DB.prepare("UPDATE advanced_deadlines SET event_id = NULL WHERE event_id = ?1 AND workflow_event_uuid IS NULL").bind(id),
     env.DB.prepare("DELETE FROM advanced_deadlines WHERE id = ?1").bind(id),
     audit(env.DB, data.member.email, "delete", "deadline", id, { title: current.title, due_on: current.due_on }),
   ]);
