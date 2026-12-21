@@ -92,17 +92,37 @@ export function AccessControl({refresh}:{refresh:()=>void}) {
   </div>;
 }
 
-type WorkflowStatus = {counts:{target:string;state:string;count:number}[];notion:{events:boolean;tasks:boolean;website:boolean};ai:boolean;sanity:boolean;delivery:string};
+type ConnectionCheck = {state:string;detail:string};
+type WorkflowStatus = {counts:{target:string;state:string;count:number}[];notion:{events:boolean;tasks:boolean;website:boolean};ai:boolean;sanity:boolean;delivery:string;checks:null|{notion:{events:ConnectionCheck;tasks:ConnectionCheck;website:ConnectionCheck};sanity:ConnectionCheck;ai:ConnectionCheck}};
 function WorkflowConnections() {
   const {data,error,reload}=useLoad(()=>api<WorkflowStatus>("/access-control/workflow"));
-  return <Panel title="Workflow connections & sync" actions={<Button variant="quiet" onClick={reload}>Refresh</Button>}>
-    <p className="text-sm text-slate-700">Cloudflare D1 records event changes. Delivery to GSA HQ and Sanity is not active in this release; queued updates are preserved for the next integration phase.</p>
-    {error&&<Notice>{error}</Notice>}
+  const act=useAction();
+  const [checked,setChecked]=useState<WorkflowStatus|null>(null);
+  const [confirm,setConfirm]=useState(false);
+  const [deliveryMessage,setDeliveryMessage]=useState("");
+  const verify=()=>{setChecked(null);void act.run(async()=>{setChecked(await api<WorkflowStatus>("/access-control/workflow?verify=1"));});};
+  const send=()=>{setConfirm(false);setDeliveryMessage("");void act.run(async()=>{const r=await api<{state:string;detail:string}>("/access-control/workflow",{method:"POST",body:{action:"deliver-next",confirmed:true}});setDeliveryMessage(r.detail);reload();});};
+  const checks=checked?.checks;
+  const cards = data ? [
+    {name:"Cloudflare AI", ready:data.ai, check:checks?.ai},
+    {name:"Sanity CMS", ready:data.sanity, check:checks?.sanity},
+    {name:"GSA HQ Events", ready:data.notion.events, check:checks?.notion.events},
+    {name:"GSA HQ Tasks", ready:data.notion.tasks, check:checks?.notion.tasks},
+    {name:"GSA HQ Website Archive", ready:data.notion.website, check:checks?.notion.website},
+  ] : [];
+  return <Panel title="Workflow connections & sync" actions={<div className="flex flex-wrap gap-2"><Button variant="quiet" disabled={act.busy} onClick={()=>{setChecked(null);reload();}}>Refresh queue</Button><Button disabled={act.busy} onClick={verify}>{act.busy?"Working…":"Verify connections"}</Button></div>}>
+    <p className="text-sm text-slate-700">Cloudflare D1 is the event and task authority. Verify connections without changing external records.</p>
+    {(error||act.error)&&<Notice>{act.error??error}</Notice>}
     {data&&<div className="mt-3 space-y-3">
       <div className="grid gap-2 sm:grid-cols-2">
-        {([["Cloudflare AI",data.ai],["Sanity CMS",data.sanity],["GSA HQ Events",data.notion.events],["GSA HQ Tasks",data.notion.tasks],["GSA HQ Website Archive",data.notion.website]] as const).map(([label,ready])=><div key={label} className="rounded-lg border border-slate-200 bg-white p-3"><p className="font-semibold text-drexel-navy">{label}</p><p className="text-sm text-slate-600">{ready?"Configuration present — not verified":"Not configured"}</p></div>)}
+        {cards.map(({name,ready,check})=><div key={name} className="rounded-lg border border-slate-200 bg-white p-3"><p className="font-semibold text-drexel-navy">{name}</p><p className={check?.state==="verified"?"text-sm font-semibold text-emerald-800":"text-sm text-slate-600"}>{check?({verified:"Read verified",configured:"Binding present",missing:"Not configured",invalid:"Configuration needs attention",denied:"Access denied",unreachable:"Provider unavailable"}[check.state]??check.state):(ready?"Configuration present — not verified":"Not configured")}</p>{check&&<p className="mt-1 text-xs text-slate-600">{check.detail}</p>}</div>)}
       </div>
+      <div className="flex flex-wrap gap-3 text-sm"><a className="font-semibold underline" href="https://www.notion.so/my-integrations" target="_blank" rel="noreferrer">Manage Notion connections</a><a className="font-semibold underline" href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">Manage Cloudflare variables</a></div>
       {data.counts.length?<ul className="divide-y divide-slate-200">{data.counts.map(row=><li key={row.target+row.state} className="flex justify-between gap-3 py-2 text-sm"><span>{row.target.replaceAll("_"," ")} · {row.state}</span><strong>{row.count}</strong></li>)}</ul>:<p className="text-sm text-slate-600">No queued workflow changes.</p>}
+      <p className="text-sm text-slate-700">{data.delivery==="manual-notion"?"Manual Notion delivery is enabled for event and task snapshots.":"Notion delivery is disabled. Set WORKFLOW_NOTION_WRITE_ENABLED=true only after verifying dedicated HQ sources."} Sanity draft delivery and website archive delivery are not automated here.</p>
+      {data.delivery==="manual-notion"&&<Button disabled={act.busy||!data.counts.some(r=>r.state==="pending"&&["notion_event","notion_task"].includes(r.target))} onClick={()=>setConfirm(true)}>Deliver next Notion update</Button>}
+      {confirm&&<div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3"><p className="text-sm">Send one queued event or task snapshot to the configured GSA HQ source? No public website content will be published.</p><div className="flex gap-2"><Button disabled={act.busy} onClick={send}>Confirm delivery</Button><Button variant="quiet" onClick={()=>setConfirm(false)}>Cancel</Button></div></div>}
+      {deliveryMessage&&<Notice>{deliveryMessage}</Notice>}
     </div>}
   </Panel>;
 }

@@ -21,7 +21,7 @@ EVENT_SWARM_ENABLED=false
 EVENT_SWARM_AI_ENABLED=false
 # EVENT_SWARM_MODEL=
 
-# Reserved for the future approved sync worker; no live delivery in this release.
+# Explicit super-admin manual Notion delivery. Keep false until sources are verified.
 WORKFLOW_NOTION_WRITE_ENABLED=false
 # WORKFLOW_NOTION_TOKEN=
 # WORKFLOW_NOTION_EVENTS_SOURCE=

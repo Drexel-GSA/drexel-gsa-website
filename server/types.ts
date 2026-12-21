@@ -30,6 +30,12 @@ export interface R2Bucket {
 }
 
 export interface Env {
+  /** Dedicated workflow mirror, independent of roster import and Notion OAuth. */
+  WORKFLOW_NOTION_WRITE_ENABLED?: string;
+  WORKFLOW_NOTION_TOKEN?: string;
+  WORKFLOW_NOTION_EVENTS_SOURCE?: string;
+  WORKFLOW_NOTION_TASKS_SOURCE?: string;
+  WORKFLOW_NOTION_WEBSITE_SOURCE?: string;
   EVENT_SWARM_ENABLED?: string;
   EVENT_SWARM_AI_ENABLED?: string;
   EVENT_SWARM_MODEL?: string;

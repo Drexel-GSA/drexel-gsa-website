@@ -105,3 +105,30 @@ test("rescheduling preserves completed work, shifts open due dates, and invalida
     assert.equal(count(f.sqlite,"event_planner_runs"),1);
   }finally{f.sqlite.close();}
 });
+
+test("manual Notion delivery is opt-in, claims one row, and serializes concurrent requests",async()=>{
+  const {deliverNextNotion}=await import("../workflow-delivery.ts");
+  const f=fixture();
+  const env={WORKFLOW_NOTION_WRITE_ENABLED:"true",WORKFLOW_NOTION_TOKEN:"test-token",WORKFLOW_NOTION_EVENTS_SOURCE:"a".repeat(32)};
+  const actor="host@drexel.edu";
+  let release!:()=>void;
+  let entered!:()=>void;
+  const enteredPromise=new Promise<void>(r=>{entered=r});
+  const gate=new Promise<void>(r=>{release=r});
+  let calls=0;
+  const fake:typeof fetch=async(url)=>{
+    calls++;
+    if(String(url).endsWith("/query")) {entered();await gate;return new Response(JSON.stringify({results:[],has_more:false,next_cursor:null}));}
+    return new Response(JSON.stringify({id:"b".repeat(32)}));
+  };
+  try {
+    await assert.rejects(deliverNextNotion(f.db,{...env,WORKFLOW_NOTION_WRITE_ENABLED:"false"},actor,fake),/disabled/);
+    const first=deliverNextNotion(f.db,env,actor,fake);
+    await enteredPromise;
+    try {assert.equal((await deliverNextNotion(f.db,env,actor,fake)).state,"idle");} finally {release();}
+    assert.equal((await first).state,"synced");
+    assert.equal(calls,2);
+    assert.deepEqual(f.sqlite.prepare("SELECT state FROM event_workflow_outbox WHERE target='notion_event'").get()?.state,"synced");
+    assert.deepEqual(f.sqlite.prepare("SELECT state FROM event_workflow_outbox WHERE target='sanity_draft'").get()?.state,"pending");
+  } finally {f.sqlite.close();}
+});

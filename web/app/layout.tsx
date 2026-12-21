@@ -9,6 +9,7 @@ import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/barlow-condensed/700.css";
 import "./globals.css";
 import { SiteNav } from "./site-nav";
+import { PublicChrome } from "./public-chrome";
 import { AskWidget } from "@/components/chat/ask-widget";
 
 export const metadata: Metadata = {
@@ -61,19 +62,21 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         >
           Skip to content
         </a>
-        <SiteNav
+        <PublicChrome><SiteNav
           dragonLink={dragonLink}
           socials={(settings?.socialLinks ?? []).flatMap((l) => {
             const href = publicUrl(l.url);
             return href && l.label?.trim() ? [{ label: l.label.trim(), href }] : [];
           })}
-        />
+        /></PublicChrome>
         <main id="main" tabIndex={-1} className="flex-1">
           {children}
         </main>
-        <SiteFooter dragonLink={dragonLink} email={email} socialLinks={settings?.socialLinks} />
+        <PublicChrome>
+          <SiteFooter dragonLink={dragonLink} email={email} socialLinks={settings?.socialLinks} />
         {/* Ask GSA chatbot: off unless CHAT_ENABLED is "true" (everyone) or "preview" (?ask=preview) in Cloudflare. */}
         {(CHAT_MODE === "true" || CHAT_MODE === "preview") && <AskWidget mode={CHAT_MODE} />}
+        </PublicChrome>
       </body>
     </html>
   );

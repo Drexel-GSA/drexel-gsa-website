@@ -2,7 +2,7 @@
  * Outbound HQ mirror adapter. D1 remains authoritative. This module is inert until
  * a server-side, authorized caller opts into writes and configures a dedicated
  * HQ connection. It cannot publish Sanity content, import Notion edits, or delete
- * Notion pages. A worker must serialize each Portal ID before enabling writes.
+ * Notion pages. The manual delivery service serializes writes before calling this adapter.
  */
 import type { Env } from "./types.ts";
 
@@ -151,7 +151,7 @@ function properties(p: MirrorProjection, checksum: string) {
   };
 }
 
-function setup(env: WorkflowNotionEnv, target: WorkflowNotionTarget) {
+export function workflowNotionConfig(env: WorkflowNotionEnv, target: WorkflowNotionTarget) {
   const source = ({ notion_event: env.WORKFLOW_NOTION_EVENTS_SOURCE, notion_task: env.WORKFLOW_NOTION_TASKS_SOURCE, notion_website: env.WORKFLOW_NOTION_WEBSITE_SOURCE })[target]?.trim();
   const token = env.WORKFLOW_NOTION_TOKEN?.trim();
   if (!source || !ID.test(source) || !token) return null;
@@ -177,7 +177,7 @@ export async function pushWorkflowNotion(
   const projection = previewWorkflowSync(input);
   const result = (status: MirrorStatus, extra: Omit<MirrorResult, "status" | "projection"> = {}): MirrorResult => ({ status, projection, ...extra });
   if (env.WORKFLOW_NOTION_WRITE_ENABLED !== "true" || options.confirmed !== true) return result("preview");
-  const config = setup(env, projection.target);
+  const config = workflowNotionConfig(env, projection.target);
   if (!config) return result("not_configured", { reason: "Configure a dedicated HQ token and separate data sources before writing." });
   const fetcher = options.fetcher ?? fetch;
   // Test injection changes the fetcher, never the credential destination hostname.

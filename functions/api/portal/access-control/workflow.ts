@@ -1,11 +1,23 @@
-/** Super-admin-only integration readiness and outbox status. No provider calls or payloads. */
-import { HttpError, json, portal } from "../../../../server/http.ts";
+/** Super-admin-only integration readiness and safe read-only provider checks. */
+import { HttpError, json, portal, readJson } from "../../../../server/http.ts";
 import { superAdmin } from "../../../../server/portal-permissions.ts";
-import type { WorkflowNotionEnv } from "../../../../server/workflow-sync.ts";
+import { overLimit } from "../../../../server/guard.ts";
+import { deliverNextNotion } from "../../../../server/workflow-delivery.ts";
+import { verifyWorkflowConnections } from "../../../../server/workflow-health.ts";
 
-export const onRequestGet = portal(async ({env,data})=>{
+export const onRequestGet = portal(async ({env,data,request})=>{
   if (!superAdmin(env,data.member)) throw new HttpError(403,"Only the protected super admin can inspect workflow integration status.");
-  const workflowEnv:WorkflowNotionEnv=env;
   const counts=await env.DB.prepare("SELECT target,state,COUNT(*) AS count FROM event_workflow_outbox GROUP BY target,state ORDER BY target,state").all<{target:string;state:string;count:number}>();
-  return json({counts:counts.results,notion:{events:!!(workflowEnv.WORKFLOW_NOTION_TOKEN&&workflowEnv.WORKFLOW_NOTION_EVENTS_SOURCE),tasks:!!(workflowEnv.WORKFLOW_NOTION_TOKEN&&workflowEnv.WORKFLOW_NOTION_TASKS_SOURCE),website:!!(workflowEnv.WORKFLOW_NOTION_TOKEN&&workflowEnv.WORKFLOW_NOTION_WEBSITE_SOURCE)},ai:!!env.AI,sanity:!!(env.SANITY_PROJECT_ID&&env.SANITY_DATASET&&env.SANITY_WRITE_TOKEN),delivery:"preview-only"});
+  const verify=new URL(request.url).searchParams.get("verify")==="1";
+  if (verify && await overLimit(env.DB,"workflow-health:"+data.member.id,60,5)) throw new HttpError(429,"Please wait a minute before checking connections again.");
+  const checks=verify ? await verifyWorkflowConnections(env) : null;
+  return json({counts:counts.results,notion:{events:!!(env.WORKFLOW_NOTION_TOKEN&&env.WORKFLOW_NOTION_EVENTS_SOURCE),tasks:!!(env.WORKFLOW_NOTION_TOKEN&&env.WORKFLOW_NOTION_TASKS_SOURCE),website:!!(env.WORKFLOW_NOTION_TOKEN&&env.WORKFLOW_NOTION_WEBSITE_SOURCE)},ai:!!env.AI,sanity:!!(env.SANITY_PROJECT_ID&&env.SANITY_WRITE_TOKEN),delivery:env.WORKFLOW_NOTION_WRITE_ENABLED==="true"?"manual-notion":"disabled",checks});
+});
+
+export const onRequestPost = portal(async ({env,data,request})=>{
+  if (!superAdmin(env,data.member)) throw new HttpError(403,"Only the protected super admin can deliver workflow updates.");
+  const body=await readJson(request,500);
+  if(body.action!=="deliver-next" || body.confirmed!==true) throw new HttpError(400,"Confirm the Notion delivery first.");
+  if(await overLimit(env.DB,"workflow-delivery:"+data.member.id,60,8)) throw new HttpError(429,"Please wait before sending another update.");
+  return json(await deliverNextNotion(env.DB,env,data.member.email));
 });
