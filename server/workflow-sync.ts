@@ -1,3 +1,4 @@
+// Use manual redirects; non-2xx responses fail closed. Pages/Workers may not support redirect:"error" without a compatibility flag.
 /**
  * Outbound HQ mirror adapter. D1 remains authoritative. This module is inert until
  * a server-side, authorized caller opts into writes and configures a dedicated
@@ -183,7 +184,7 @@ export async function pushWorkflowNotion(
   // Test injection changes the fetcher, never the credential destination hostname.
   const api = (method: string, path: string, body: unknown) => fetcher(`https://api.notion.com/v1/${path}`, {
     method, headers: { authorization: `Bearer ${config.token}`, "notion-version": "2025-09-03", "content-type": "application/json" },
-    body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(15_000),
+    body: JSON.stringify(body), redirect: "manual", signal: AbortSignal.timeout(15_000),
   });
   function failure(res: Response, isCreate = false): MirrorResult {
     if (isCreate && res.status >= 500) return result("conflict", { reason: "Creation outcome uncertain; reconcile the stable Portal ID before retrying." });

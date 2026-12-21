@@ -1,3 +1,4 @@
+// Use manual redirects; non-2xx responses fail closed. Pages/Workers may not support redirect:"error" without a compatibility flag.
 /** Public Sanity -> private Notion archive. Reads only published, known site types.
  * The archive is a textual revision index, not a binary asset backup. */
 import type { D1Database, Env } from "./types.ts";
@@ -49,7 +50,7 @@ export async function scanPublishedWebsite(db:D1Database,env:Env,fetcher:typeof 
     url.searchParams.set("$types",JSON.stringify(types));
     url.searchParams.set("$cursor",JSON.stringify(cursor));
     // Public dataset, no Sanity write credential needed for this reader.
-    const res=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(10_000)});
+    const res=await fetcher(url,{redirect:"manual",signal:AbortSignal.timeout(10_000)});
     if(!res.ok) throw new Error("Read refused");
     const {result}=await res.json() as {result?:Record<string,unknown>[]};
     if(!Array.isArray(result)||result.length>10) throw new Error("Invalid scan");

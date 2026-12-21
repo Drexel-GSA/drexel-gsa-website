@@ -1,3 +1,4 @@
+// Use manual redirects; non-2xx responses fail closed. Pages/Workers may not support redirect:"error" without a compatibility flag.
 /** Read-only probes. Never send workflow rows or return provider bodies, IDs or tokens. */
 import { workflowNotionConfig, type WorkflowNotionTarget } from "./workflow-sync.ts";
 import { sanityConfig, SANITY_API } from "./sanity.ts";
@@ -23,7 +24,7 @@ export async function verifyNotion(env: Env, target: WorkflowNotionTarget, fetch
   if (!c) return check("invalid", "Use separate valid data source IDs and a dedicated HQ token, not roster or calendar credentials.");
   try {
     const res = await fetcher("https://api.notion.com/v1/data_sources/" + encodeURIComponent(c.source), {
-      headers: { authorization: "Bearer " + c.token, "notion-version":"2025-09-03" }, redirect:"error", signal:AbortSignal.timeout(8000),
+      headers: { authorization: "Bearer " + c.token, "notion-version":"2025-09-03" }, redirect:"manual", signal:AbortSignal.timeout(8000),
     });
     if (!res.ok) return providerError(res.status);
     const data = await res.json() as { object?:string; id?:string; archived?:boolean; in_trash?:boolean; properties?:Record<string,{type?:string}> };
@@ -43,7 +44,7 @@ export async function verifySanity(env:Env,fetcher:typeof fetch=fetch):Promise<C
     const url=new URL("https://"+c.projectId+".api.sanity.io/"+SANITY_API+"/data/query/"+encodeURIComponent(c.dataset));
     url.searchParams.set("query","count(*[_id in path('drafts.**')])");
     url.searchParams.set("perspective","raw");
-    const res=await fetcher(url,{headers:{authorization:"Bearer "+c.token},redirect:"error",signal:AbortSignal.timeout(8000)});
+    const res=await fetcher(url,{headers:{authorization:"Bearer "+c.token},redirect:"manual",signal:AbortSignal.timeout(8000)});
     if(!res.ok) return providerError(res.status);
     const data=await res.json() as {result?:unknown};
     if(typeof data.result!=="number") return check("invalid","Unexpected Sanity response.");

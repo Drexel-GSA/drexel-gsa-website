@@ -51,7 +51,7 @@ function emulateNotion() {
     assert.ok(u.startsWith("https://api.notion.com/v1/"));
     const headers=new Headers(init?.headers);
     assert.equal(headers.get("authorization"),"Bearer dedicated-test");
-    assert.equal(init?.redirect,"error");
+    assert.equal(init?.redirect,"manual");
     assert.ok(init?.signal);
     calls.push({url:u,method,body});
     if(u.endsWith("/query")) return json({results:stored?[stored]:[],has_more:false,next_cursor:null});
@@ -100,4 +100,13 @@ test("partial, duplicate, malformed provider response, and uncertain creates are
   const result=await pushWorkflowNotion(env,input,{confirmed:true,fetcher:limited});
   assert.equal(result.status,"retry");
   assert.equal(result.retryAfterSeconds,8);
+});
+test("redirect on Notion lookup stops before any write and is never followed",async()=>{
+ let calls=0;
+ const redirect:typeof fetch=async(_url,init)=>{
+  calls++; assert.equal(init?.redirect,"manual");
+  return new Response(null,{status:307,headers:{location:"https://untrusted.example"}});
+ };
+ assert.equal((await pushWorkflowNotion(env,input,{confirmed:true,fetcher:redirect})).status,"failed");
+ assert.equal(calls,1);
 });

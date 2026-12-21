@@ -17,7 +17,7 @@ test("read-only Notion schema and Sanity queries return safe diagnostics",async(
  const fake:typeof fetch=async(url,init)=>{
   calls++;
   assert.equal(init?.method,undefined);
-  assert.equal(init?.redirect,"error");
+  assert.equal(init?.redirect,"manual");
   if(String(url).startsWith("https://api.notion.com/v1/data_sources/")) {
    assert.equal(new Headers(init?.headers).get("authorization"),"Bearer dedicated-secret");
    return response({object:"data_source",id:source,properties});
@@ -37,4 +37,14 @@ test("schema mismatch, rejected credentials and provider timeouts are distinguis
  assert.equal((await verifyNotion(env,"notion_event",async()=>response({object:"data_source",id:source,properties:{}}))).state,"invalid");
  assert.equal((await verifyNotion(env,"notion_event",async()=>response({},403))).state,"denied");
  assert.equal((await verifySanity(env,async()=>{throw new Error("secret")})).state,"unreachable");
+});
+test("redirect responses fail the read-only checks and are never followed",async()=>{
+ let calls=0;
+ const redirect:typeof fetch=async(_url,init)=>{
+  calls++; assert.equal(init?.redirect,"manual");
+  return new Response(null,{status:302,headers:{location:"https://untrusted.example"}});
+ };
+ assert.equal((await verifyNotion(env,"notion_event",redirect)).state,"unreachable");
+ assert.equal((await verifySanity(env,redirect)).state,"unreachable");
+ assert.equal(calls,2);
 });

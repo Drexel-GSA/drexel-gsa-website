@@ -180,7 +180,7 @@ test("Sanity draft requires explicit opt-in, claims the current revision, never 
     let calls=0;
     const fake:typeof fetch=async(url,init)=>{
       calls++;
-      assert.equal(init?.redirect,"error");
+      assert.equal(init?.redirect,"manual");
       if(String(url).includes("/query/")) return Response.json({result:0});
       const {mutations}=JSON.parse(String(init?.body));
       assert.equal(mutations.length,1);

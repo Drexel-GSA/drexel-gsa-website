@@ -1,3 +1,4 @@
+// Use manual redirects; non-2xx responses fail closed. Pages/Workers may not support redirect:"error" without a compatibility flag.
 /** Explicitly approved draft creation only. A public dataset is not a private backup.
  * No automatic event publication, date guessing, or overwrite of editor-owned content. */
 import { HttpError } from "./http.ts";
@@ -18,7 +19,7 @@ export async function createApprovedDraft(db:D1Database,env:Env,actor:string,id:
   if(!Number.isSafeInteger(id)||id<1) throw new HttpError(400,"Choose a current draft candidate.");
   const p=await db.prepare(candidatesSql+" AND o.id=?").bind(id).first<Candidate>();
   if(!p||!/^[a-f0-9]{32}$/.test(p.event_uuid)||!p.title.trim()||p.title.length>120) throw new HttpError(409,"Candidate changed, is already linked, or needs a public title of at most 120 characters.");
-  const c=sanityConfig(env,(input,init)=>fetcher(input,{...init,redirect:"error",signal:AbortSignal.timeout(15_000)}));
+  const c=sanityConfig(env,(input,init)=>fetcher(input,{...init,redirect:"manual",signal:AbortSignal.timeout(15_000)}));
   if(!/^[a-z0-9_-]+$/.test(c.dataset)) throw new HttpError(409,"Invalid dataset configuration.");
   const docId="workflow-"+p.event_uuid;
   const claim=await db.prepare(`UPDATE event_workflow_outbox SET state='processing',attempts=attempts+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
