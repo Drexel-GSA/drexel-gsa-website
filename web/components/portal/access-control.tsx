@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api } from "./api";
 import { AccessRegister } from "./access";
+import { BackupControls } from "./backup-controls";
 import { MemberPolicy, PolicyAudit, RoleDepartmentPermissions, type PolicyData } from "./access-policy-ui";
 import { Button, Field, inputCls, Notice, Panel, useAction, useLoad } from "./ui";
 
@@ -52,7 +53,7 @@ export function AccessControl({refresh}:{refresh:()=>void}) {
         <div className="rounded-2xl bg-white p-4"><h3 className="font-semibold text-drexel-navy">Notion sign-in</h3><p className="mt-2 text-sm text-slate-700">{d.signIn.notion?"Enabled — verified workspace and roster":d.signIn.notionConfigured?"Configured; Cloudflare policy takes precedence":"Not configured"}</p><a href="https://www.notion.so/my-integrations" target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-drexel-blue underline">Manage in Notion</a></div>
       </div><p className="mt-3 text-sm text-slate-600">Both providers use the same board roster and portal permissions. Provider settings and credentials remain in Cloudflare and Notion. The Notion import/sync connection is separate from Notion sign-in.</p>
     </Panel>}
-    {activeTab==="global"&&d.superAdmin&&<WorkflowConnections/>}
+    {activeTab==="global"&&d.superAdmin&&<><WorkflowConnections/><BackupControls/></>}
     {activeTab==="global"&&<Panel title="Global feature switches" actions={<Button variant="quiet" onClick={reload}>Refresh</Button>}>
       {p&&<div className="mb-5 rounded-2xl border border-slate-300 bg-white p-4">
         <div className="flex items-center justify-between gap-4"><div><p className="font-semibold text-drexel-navy">Organizational permissions</p><p className="text-sm text-slate-600">{p.enabled?"Enforced: role, department and member rules apply.":"Preview: existing access policy remains active."} Only a bootstrap super admin can change this.</p></div><Switch label="Organizational permissions" on={p.enabled} disabled={act.busy||!p.superAdmin} change={()=>p.enabled?savePolicy({kind:"enabled",enabled:false}):setModeConfirm(true)}/></div>

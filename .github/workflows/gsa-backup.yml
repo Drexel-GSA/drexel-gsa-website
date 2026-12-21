@@ -1,0 +1,57 @@
+name: GSA encrypted backup
+on:
+  schedule:
+    - cron: "23 8 * * 1-6" # D1 daily, except Sunday
+    - cron: "23 8 * * 0" # Sunday full Sanity + D1
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Backup target
+        type: choice
+        options: [both, sanity, d1, self-test, b2-test]
+        default: both
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: gsa-encrypted-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    # Refuse manually dispatched runs on unreviewed branches.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Select backup target
+        id: target
+        env:
+          MODE: ${{ inputs.mode }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          if [ -z "$MODE" ]; then
+            if [ "$SCHEDULE" = "23 8 * * 0" ]; then MODE=both; else MODE=d1; fi
+          fi
+          case "$MODE" in both|d1|sanity|self-test|b2-test) ;; *) exit 1 ;; esac
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+      - name: Test recovery and encryption logic (synthetic data)
+        run: python3 scripts/gsa-backup.py --mode self-test
+      - if: steps.target.outputs.mode != 'self-test' && steps.target.outputs.mode != 'b2-test'
+        run: npm ci
+      - name: Export, encrypt, upload, and verify backups
+        if: steps.target.outputs.mode != 'self-test'
+        env:
+          MODE: ${{ steps.target.outputs.mode }}
+          BACKUP_RECIPIENT_CERT_PEM: ${{ secrets.BACKUP_RECIPIENT_CERT_PEM }}
+          B2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          B2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          B2_VERIFY_ACCESS_KEY_ID: ${{ secrets.B2_VERIFY_ACCESS_KEY_ID }}
+          B2_VERIFY_SECRET_ACCESS_KEY: ${{ secrets.B2_VERIFY_SECRET_ACCESS_KEY }}
+          SANITY_BACKUP_TOKEN: ${{ secrets.SANITY_BACKUP_TOKEN }}
+          CLOUDFLARE_D1_BACKUP_TOKEN: ${{ secrets.CLOUDFLARE_D1_BACKUP_TOKEN }}
+        run: python3 scripts/gsa-backup.py --mode "$MODE"
