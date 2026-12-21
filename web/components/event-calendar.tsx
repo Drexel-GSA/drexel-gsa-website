@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 export type CalendarEvent = { slug: string; href?: string; title: string; startsAt: string };
 
@@ -9,7 +9,7 @@ const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }
 const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const timeLabel = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
 const longDay = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
-const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 type Props = {
   events: CalendarEvent[];
@@ -23,6 +23,7 @@ type Props = {
 };
 
 export function EventCalendar({ events, initialMonth, month: controlled, onMonthChange, onDaySelect }: Props) {
+  const calendarTitle = useId();
   const [own, setOwn] = useState(initialMonth);
   const month = controlled ?? own;
   const [sel, setSelected] = useState<string | null>(null);
@@ -56,12 +57,12 @@ export function EventCalendar({ events, initialMonth, month: controlled, onMonth
   const selectedEvents = selected ? byDay.get(selected) ?? [] : [];
 
   return (
-    <section aria-labelledby="calendar-title" className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-4 shadow-sm">
+    <section aria-labelledby={calendarTitle} className="border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={() => shift(-1)} className="inline-flex h-11 w-11 items-center justify-center text-xl hover:bg-slate-100" aria-label="Previous month">
           ‹
         </button>
-        <h2 id="calendar-title" className="text-2xl" aria-live="polite">
+        <h2 id={calendarTitle} className="text-2xl" aria-live="polite">
           {monthLabel.format(first)}
         </h2>
         <button type="button" onClick={() => shift(1)} className="inline-flex h-11 w-11 items-center justify-center text-xl hover:bg-slate-100" aria-label="Next month">
@@ -74,7 +75,7 @@ export function EventCalendar({ events, initialMonth, month: controlled, onMonth
         <thead>
           <tr>
             {WEEKDAYS.map((d) => (
-              <th key={d} scope="col" className="pb-1 font-display text-xs font-semibold tracking-wide text-slate-500 uppercase">{d}</th>
+              <th key={d} scope="col" className="pb-1 font-display text-xs font-semibold tracking-wide text-slate-500 uppercase"><span aria-hidden="true">{d.slice(0, 2)}</span><span className="sr-only">{d}</span></th>
             ))}
           </tr>
         </thead>
@@ -97,7 +98,7 @@ export function EventCalendar({ events, initialMonth, month: controlled, onMonth
                         }}
                         aria-pressed={isSel}
                         aria-label={`${longDay.format(new Date(Date.UTC(y, m - 1, d)))}: ${list.length} event${list.length > 1 ? "s" : ""}`}
-                        className={`relative flex h-10 w-full items-center justify-center font-bold ${
+                        className={`relative flex min-h-11 w-full items-center justify-center font-bold ${
                           isSel ? "bg-drexel-navy text-white" : "bg-drexel-gold/25 text-drexel-navy hover:bg-drexel-gold"
                         }`}
                       >

@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const out = fileURLToPath(new URL("../out/", import.meta.url));
 const MAX = 1400; // characters per section
-const SKIP = [/^404/, /^_not-found/, /^_next/, /^events\/_empty/];
+// Never index authenticated routes, even if their static shell contains no private data.
+const SKIP = [/^404/, /^_not-found/, /^_next/, /^events\/_empty/, /^portal(?:\/|$)/];
 
 async function* htmlFiles(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {

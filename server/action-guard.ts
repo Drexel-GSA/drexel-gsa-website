@@ -14,6 +14,7 @@ const ROUTES: RouteRule[] = [
   ["access-control", "GET", "view", true],
   ["access-control", "PATCH", "manage", true],
   ["access-control/policy", "GET", "view", true],
+  ["access-control/preview", "GET", "view", true],
   ["access-control/workflow", "GET", "manage", true],
   ["access-control/workflow", "POST", "manage", true],
   ["access-control/policy", "PATCH", "manage", true],

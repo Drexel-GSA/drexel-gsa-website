@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, photoUrl, type Me } from "./api";
+import { api, ApiError, type Me } from "./api";
 import { Calendar } from "./calendar";
 import { Checklists } from "./checklist";
 import { Command } from "./command";
@@ -12,7 +12,6 @@ import { Home } from "./home";
 import type { Section } from "./home-data";
 import { Icon, type IconName } from "./icons";
 import { Bell, useNotifications, WaitingCard } from "./notifications";
-import { Avatar } from "./look";
 import { Audit } from "./access";
 import { People } from "./people";
 import { Reports } from "./reports";
@@ -43,6 +42,9 @@ import { Tools } from "../portal-advanced/tools";
 import { Invite } from "../portal-advanced/invite";
 import { Awards } from "../portal-advanced/awards";
 import { OperationsSummary } from "./operations-summary";
+import { DesktopNavigation, MobileNavigation } from "./portal-navigation";
+import { AccountMenu, AccountProfile } from "./account-menu";
+import { RolePreview } from "./role-preview";
 
 const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "home", label: "Home" },
@@ -65,7 +67,6 @@ const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
 const SECTIONS = new Set<string>([...MENU.map((m) => m.id), "requests", "reports"]);
 const OLD: Record<string, Section> = { overview: "home", deadlines: "calendar", people: "team", audit: "manage", advanced: "manage", office: "manage", checklists: "manage", advisors: "manage", send: "manage", invite: "team", "calendar-control": "calendar", tools: "access-control" };
 const LEGACY_SUB: Record<string,string> = {advanced:"", office:"office",checklists:"transition",advisors:"advisors",send:"send",invite:"invites","calendar-control":"access",tools:"tools"};
-const PREVIEW_DEPARTMENT = "Student Life";
 type PortalAccess = {
   pages: string[];
   superAdmin: boolean;
@@ -83,6 +84,7 @@ export function PortalApp() {
   const [tab, setTab] = useState<Section>("home");
   const [sub, setSub] = useState("");
   const [preview, setPreview] = useState(false);
+  const [profile, setProfile] = useState(false);
   const [searching, setSearching] = useState(false);
   const more = useRef<HTMLDialogElement>(null);
   // Reload mounted views (including search and notifications) if authority changes,
@@ -150,8 +152,8 @@ export function PortalApp() {
   }
   if (!me || !access) return <div data-portal className="grid min-h-dvh place-items-center bg-drexel-navy text-lg text-slate-200"><p role="status">Opening the board portal…</p></div>;
 
-  // What an admin sees when checking a chair's view. Display only: the server still decides what each person may do.
-  const view: Me = preview && !access.policyEnabled ? { ...me, role: "officer", department: PREVIEW_DEPARTMENT, title: "Chair" } : me;
+  // Position previews are isolated simulations, never a substitute for the authenticated member.
+  const view = me;
   const admin = view.role === "admin";
   const has = (page:string) => access.pages.includes(page);
   const pilot = (page:string) => admin && has("advanced") && has("advanced-"+page) && !!access.flags.ADVANCED_PORTAL_ENABLED;
@@ -181,6 +183,11 @@ export function PortalApp() {
     window.scrollTo({ top: 0 });
   };
 
+  const navigate = (id: Section) => {
+    go(id);
+    window.requestAnimationFrame(() => document.getElementById("portal-main-content")?.focus({ preventScroll: true }));
+  };
+
   const addDate = () => {
     if (!canAction("calendar", "create")) return;
     go("calendar");
@@ -188,59 +195,14 @@ export function PortalApp() {
   };
   const showTabs = (items: ModuleTab[]) => <ConsolidatedSection section={current} initial={sub} tabs={items.filter(t=>t.visible)} onSelect={(key)=>{setSub(key); const hash = key ? `#${current}/${key}` : `#${current}`; if(window.location.hash!==hash)history.pushState(null,"",hash);window.dispatchEvent(new Event("portal:hash"));}}/>;
   const title = MENU.find((m) => m.id === current)?.label ?? (current === "requests" ? "Requests" : "Monthly reports");
-  const items = (list: typeof menu, cls: (on: boolean) => string) =>
-    list.map((m) => (
-      <a
-        key={m.id}
-        href={`#${m.id}`}
-        aria-current={current === m.id ? "page" : undefined}
-        onClick={(e) => {
-          e.preventDefault();
-          go(m.id);
-        }}
-        className={cls(current === m.id)}
-      >
-        <Icon name={m.id} className="size-[1.4rem]" />
-        {m.label}
-      </a>
-    ));
-  const account = (
-    <>
-      <div className="flex items-center gap-3">
-        <Avatar name={view.name} department={view.department} photo={photoUrl(view)} size={42} />
-        <p className="min-w-0 leading-snug"><span className="block truncate font-semibold">{view.name}</span><span className="block truncate text-[0.95rem] text-slate-300">{view.title ?? view.department ?? "Board member"}</span></p>
-      </div>
-      <div className="mt-2 flex flex-col items-start text-[0.95rem] text-slate-200 [&_*]:hover:text-white [&>*]:min-h-11 [&>*]:items-center [&>*]:gap-2.5 [&>*]:inline-flex">
-        {me.role === "admin" && !access.policyEnabled && (
-          <button type="button" onClick={() => { more.current?.close(); setPreview(!preview); }}><Icon name="eye" />{preview ? "Back to my view" : "See it as a chair"}</button>
-        )}
-        <Link href="/"><Icon name="out" />Public site</Link>
-        {via !== "dev" && <span className="[&_*]:text-slate-200"><SignOut via={via} /></span>}
-      </div>
-    </>
-  );
-  const thumb = (on: boolean) => `flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-[0.8rem] font-semibold ${on ? "text-white" : "text-slate-300"}`;
+  const canPreview = admin && has("access-control") && canAction("access-control", "view");
+  const account = <AccountMenu me={me} via={via} onProfile={() => { more.current?.close(); setProfile(true); }} onPreview={canPreview ? () => { more.current?.close(); setPreview(true); } : undefined} />;
 
   return (
-    <div data-portal className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto bg-drexel-navy-dark p-4 text-white lg:flex">
-        <p className="flex items-center gap-3 px-2 py-2 text-lg leading-tight font-semibold">
-          <Image src="/gsa-seal.png" alt="" width={44} height={44} unoptimized priority />
-          GSA board portal
-        </p>
-        <nav aria-label="Portal sections" className="mt-6 space-y-1">
-          {items(menu, (on) => `flex min-h-12 items-center gap-3.5 rounded-2xl px-3.5 text-[1.05rem] transition-colors ${on ? "bg-white font-semibold text-drexel-navy" : "text-slate-100 hover:bg-white/10"}`)}
-        </nav>
-        <div className="mt-auto px-2 pt-6">{account}</div>
-      </aside>
-
-      <div className="min-w-0 pb-20 lg:pb-0">
-        {preview && !access.policyEnabled && (
-          <p className="flex flex-wrap items-center justify-center gap-x-3 bg-drexel-gold px-5 py-1 text-center font-semibold text-drexel-navy">
-            You&apos;re seeing what a {PREVIEW_DEPARTMENT} chair sees.
-            <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setPreview(false)}>Back to my view</button>
-          </p>
-        )}
+    <div data-portal className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <a href="#portal-main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-lg focus:bg-drexel-gold focus:px-4 focus:py-3 focus:font-semibold focus:text-drexel-navy">Skip to portal content</a>
+      <DesktopNavigation menu={menu} current={current} go={navigate} account={account} />
+      <div id="portal-main-content" tabIndex={-1} className="min-w-0 pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0">
         <header className={`flex items-center gap-3 px-5 pt-4 sm:px-8 lg:px-10 lg:pt-6 ${current === "home" ? "bg-drexel-navy text-white" : "text-drexel-navy"}`}>
           <button type="button" onClick={() => setSearching(true)} className={`flex min-h-12 w-full max-w-xl items-center gap-3 rounded-full px-5 text-left transition-colors ${current === "home" ? "bg-white/12 text-slate-100 hover:bg-white/20" : "bg-[#e9eff6] text-slate-700 hover:bg-[#dbe5f0]"}`}>
             <Icon name="search" />
@@ -251,7 +213,7 @@ export function PortalApp() {
         </header>
         {current === "home" ? (
           <>
-            {(!preview || access.policyEnabled) && <WaitingCard waiting={noteData?.waiting ?? []} go={go} />}
+            <WaitingCard waiting={noteData?.waiting ?? []} go={go} />
             <Home key={view.role+accessKey} me={view} go={go} addDate={addDate} allowed={resourcesAllowed} canCreateDate={canAction("calendar", "create")} canEditDate={canAction("calendar", "edit")} />
             {admin&&<OperationsSummary key={accessKey} modules={["checklists","office","motions","finance","calendar","training","awards"].filter(p=>pilot(p)&&(p!=="awards"||!!access.flags.ADVANCED_AWARDS_ENABLED))}/>}
           </>
@@ -303,19 +265,9 @@ export function PortalApp() {
         )}
       </div>
 
-      {/* Phones and small tablets: the four most used pages within thumb reach, the rest behind More. */}
-      <nav aria-label="Portal sections" className="fixed inset-x-0 bottom-0 z-40 flex bg-drexel-navy-dark px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {items(menu.slice(0, 3), thumb)}
-        {items(menu.filter((m) => m.id === "team"), thumb)}
-        <button type="button" className={thumb(false)} onClick={() => more.current?.showModal()}><Icon name="more" className="size-[1.4rem]" />More</button>
-      </nav>
-      <dialog ref={more} aria-label="More" onClick={(e) => (e.target === e.currentTarget || (e.target as Element).closest("a")) && e.currentTarget.close()} className="mb-0! w-full max-w-none! rounded-t-3xl bg-drexel-navy-dark text-white lg:hidden">
-        <div className="p-5">
-          <div className="flex justify-end"><button type="button" aria-label="Close" className="grid size-11 place-items-center rounded-full hover:bg-white/10" onClick={() => more.current?.close()}><Icon name="close" /></button></div>
-          {items(menu.filter((m) => ["plans", "finance", "inventory", "resources", "departments", "training", "website", "emails", "manage", "library", "votes", "access-control"].includes(m.id)), (on) => `flex min-h-13 items-center gap-4 rounded-2xl px-3 text-lg ${on ? "bg-white font-semibold text-drexel-navy" : ""}`)}
-          <div className="mt-4 border-t border-white/15 px-2 pt-5">{account}</div>
-        </div>
-      </dialog>
+      <MobileNavigation menu={menu} current={current} go={navigate} account={account} dialogRef={more} />
+      {profile && <AccountProfile key={accessKey} me={me} onClose={() => setProfile(false)} onChange={() => { void refreshAccess().catch(() => {}); }} canViewProfile={canAction("team", "view")} canEditProfile={canAction("team", "edit")} canViewAccess={canAction("team", "view")} />}
+      {preview && canPreview && <RolePreview key={accessKey} onClose={() => setPreview(false)} />}
       {searching && <Command key={accessKey} pages={menu} allowed={resourcesAllowed.filter(p=>can(p as Section))} go={go} onClose={() => setSearching(false)} />}
     </div>
   );

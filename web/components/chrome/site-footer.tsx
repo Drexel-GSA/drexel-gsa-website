@@ -53,10 +53,12 @@ export function SiteFooter({
         <nav aria-labelledby="footer-links">
           <h2 id="footer-links" className={heading}>Quick links</h2>
           <ul className="mt-2 grid grid-cols-2 gap-x-4 text-sm">
-            {navigation.map(({ href, label }) => (
+            {[{ href: "/", label: "Home" }, ...navigation].map(({ href, label }) => (
               <li key={href}><Link className={linkClass} href={href}>{label}</Link></li>
             ))}
             <li><Link className={linkClass} href="/contact/">Contact</Link></li>
+            <li><Link className={linkClass} href="/campus-map/">Campus map</Link></li>
+            <li><Link className={linkClass} href="/governance/">Constitution &amp; bylaws</Link></li>
           </ul>
         </nav>
         <section aria-labelledby="footer-connect">
@@ -71,12 +73,13 @@ export function SiteFooter({
         </section>
       </div>
       <div className="border-t border-white/15">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap justify-between gap-x-6 gap-y-2 px-5 py-4 text-xs text-slate-300 sm:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4 text-xs text-slate-300 sm:px-8">
           <p>Graduate Student Association, Drexel University · Philadelphia, PA</p>
-          <p className="flex gap-4">
-            <Link className="hover:text-drexel-gold" href="/privacy/">Privacy</Link>
-            <Link className="hover:text-drexel-gold" href="/terms/">Terms</Link>
-          </p>
+          <nav aria-label="Site information" className="flex flex-wrap gap-4">
+            <Link className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-drexel-gold" href="/portal/">Board portal <span className="ml-1">(members only)</span></Link>
+            <Link className="inline-flex min-h-11 items-center hover:text-drexel-gold" href="/privacy/">Privacy</Link>
+            <Link className="inline-flex min-h-11 items-center hover:text-drexel-gold" href="/terms/">Terms</Link>
+          </nav>
         </div>
       </div>
       <BackToTop />

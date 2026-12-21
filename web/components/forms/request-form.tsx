@@ -12,6 +12,7 @@ const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "";
 type Kind = "cosponsor" | "feedback" | "lounge" | "equipment";
 type Options = { items: { id: number; name: string; category: string | null; quantity: number }[]; busy: { starts_at: string; ends_at: string }[] };
 const SPACE = new Set<Kind>(["lounge", "equipment"]);
+const KINDS: readonly Kind[] = ["cosponsor", "lounge", "equipment", "feedback"];
 const at = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 type State = { status: "idle" | "sending" | "sent" | "error"; message?: string; reference?: string | null };
 
@@ -76,6 +77,20 @@ function Field({ label, hint, children, wide }: { label: string; hint?: string; 
 export function RequestForm({ email }: { email: string }) {
   const [kind, setKind] = useState<Kind>("cosponsor");
   const [state, setState] = useState<State>({ status: "idle" });
+  const sending = useRef(false);
+  useEffect(() => {
+    // Deep links (e.g. Get Involved's "Send feedback") select the corresponding form.
+    const fromHash = () => {
+      const next = KINDS.find((k) => window.location.hash === `#request-${k}`);
+      if (next && !sending.current) {
+        setKind(next);
+        setState({ status: "idle" });
+      }
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, []);
   const [token, setToken] = useState("");
   const [challenge, setChallenge] = useState(0);
   const needsCheck = Boolean(SITE_KEY);
@@ -86,28 +101,44 @@ export function RequestForm({ email }: { email: string }) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
   const [options, setOptions] = useState<Options | null>(null);
   const [qty, setQty] = useState<Record<number, number>>({});
+  const [optionsError, setOptionsError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!SPACE.has(kind) || options) return;
-    fetch("/api/space-requests/options")
-      .then((r) => (r.ok ? (r.json() as Promise<Options>) : { items: [], busy: [] }))
-      .then(setOptions)
-      .catch(() => setOptions({ items: [], busy: [] }));
-  }, [kind, options]);
+    const abort = new AbortController();
+    fetch("/api/space-requests/options", { signal: abort.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error("Availability could not be loaded.");
+        return r.json() as Promise<Options>;
+      })
+      .then((data) => { if (!abort.signal.aborted) { setOptions(data); setOptionsError(false); } })
+      .catch(() => { if (!abort.signal.aborted) setOptionsError(true); });
+    return () => abort.abort();
+  }, [kind, options, attempt]);
   const headingId = useId();
+  const fieldsId = useId();
+  const retryOptions = () => { setOptionsError(false); setAttempt((n) => n + 1); };
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (sending.current) return;
     if (needsCheck && !token) {
       setState({ status: "error", message: "Please complete the human check first." });
       return;
     }
     const form = e.currentTarget;
+    const fields = new FormData(form);
+    if (SPACE.has(kind) && String(fields.get("ends_at") ?? "") <= String(fields.get("starts_at") ?? "")) {
+      setState({ status: "error", message: "Choose an end or return time after the start or pick-up time." });
+      return;
+    }
     const items = Object.entries(qty).filter(([, n]) => n > 0).map(([id, n]) => ({ item_id: Number(id), qty: n }));
     if (kind === "equipment" && !items.length) {
       setState({ status: "error", message: "Pick at least one item to borrow." });
       return;
     }
-    const body = { ...Object.fromEntries(new FormData(form)), kind, turnstile_token: token, ...(kind === "equipment" ? { items } : {}) };
+    const body = { ...Object.fromEntries(fields), kind, turnstile_token: token, ...(kind === "equipment" ? { items } : {}) };
+    sending.current = true;
     setState({ status: "sending" });
     try {
       const res = await fetch(SPACE.has(kind) ? "/api/space-requests" : "/api/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -120,6 +151,8 @@ export function RequestForm({ email }: { email: string }) {
     } catch (err) {
       newChallenge();
       setState({ status: "error", message: err instanceof Error ? err.message : "The form couldn't be sent." });
+    } finally {
+      sending.current = false;
     }
   };
 
@@ -135,31 +168,36 @@ export function RequestForm({ email }: { email: string }) {
     );
   }
 
-  const tab = (k: Kind, label: string) => (
+  const choice = (k: Kind, label: string) => (
     <button
       type="button"
-      role="tab"
-      aria-selected={kind === k}
+      id={`request-${k}`}
+      aria-pressed={kind === k}
+      aria-controls={fieldsId}
+      disabled={state.status === "sending"}
       onClick={() => {
+        if (sending.current) return;
         setKind(k);
         setState({ status: "idle" });
+        if (window.location.hash.startsWith("#request")) history.replaceState(null, "", `#request-${k}`);
       }}
-      className={`min-h-11 border-b-4 px-4 font-display text-lg font-bold tracking-wide uppercase ${kind === k ? "border-drexel-gold text-drexel-navy" : "border-transparent text-slate-600 hover:text-drexel-navy"}`}
+      className={`min-h-11 scroll-mt-28 border-b-4 px-4 font-display text-lg font-bold tracking-wide uppercase focus-visible:outline-2 focus-visible:outline-drexel-blue disabled:opacity-60 ${kind === k ? "border-drexel-gold text-drexel-navy" : "border-transparent text-slate-600 hover:text-drexel-navy"}`}
     >
       {label}
     </button>
   );
 
   return (
-    <form onSubmit={submit} aria-labelledby={headingId} className="relative border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+    <form onSubmit={submit} aria-labelledby={headingId} aria-busy={state.status === "sending"} className="relative border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
       <h3 id={headingId} className="sr-only">Send a request to GSA</h3>
-      <div role="tablist" aria-label="What would you like to send?" className="-mt-2 mb-6 flex flex-wrap gap-2 border-b border-slate-200">
-        {tab("cosponsor", "Co-sponsor an event")}
-        {tab("lounge", "Book the GSA Lounge")}
-        {tab("equipment", "Borrow equipment")}
-        {tab("feedback", "Share feedback")}
+      <div role="group" aria-label="What would you like to send?" className="-mt-2 mb-6 flex flex-wrap gap-2 border-b border-slate-200">
+        {choice("cosponsor", "Co-sponsor an event")}
+        {choice("lounge", "Book the GSA Lounge")}
+        {choice("equipment", "Borrow equipment")}
+        {choice("feedback", "Share feedback")}
       </div>
-
+      <fieldset id={fieldsId} key={kind} disabled={state.status === "sending"}>
+      <legend className="sr-only">Request details</legend>
       {kind === "cosponsor" ? (
         <div className="grid gap-5 sm:grid-cols-2">
           <p className="text-slate-700 sm:col-span-2">
@@ -189,8 +227,15 @@ export function RequestForm({ email }: { email: string }) {
           <Field label="Your name"><input name="contact_name" required maxLength={100} className={input} autoComplete="name" /></Field>
           <Field label="Your Drexel email"><input name="contact_email" type="email" required maxLength={254} className={input} autoComplete="email" /></Field>
           <Field label={kind === "lounge" ? "Expected attendance" : "Number of people at your event"} hint="optional"><input name="attendance" type="number" min={1} max={500} className={input} /></Field>
-          <Field label={kind === "lounge" ? "Starts" : "Pick up"}><input name="starts_at" type="datetime-local" required min={`${today}T00:00`} className={input} /></Field>
-          <Field label={kind === "lounge" ? "Ends" : "Return"}><input name="ends_at" type="datetime-local" required min={`${today}T00:00`} className={input} /></Field>
+          <Field label={kind === "lounge" ? "Starts" : "Pick up"} hint="Philadelphia time (ET)"><input name="starts_at" type="datetime-local" required min={`${today}T00:00`} className={input} /></Field>
+          <Field label={kind === "lounge" ? "Ends" : "Return"} hint="Philadelphia time (ET)"><input name="ends_at" type="datetime-local" required min={`${today}T00:00`} className={input} /></Field>
+          {optionsError && !options && (
+            <div role="alert" className="rounded border border-amber-600 bg-amber-50 p-3 text-sm text-amber-950 sm:col-span-2">
+              Availability could not be loaded. {kind === "lounge" ? "You can still request a time; staff will check whether it is available." : "Please try again before choosing equipment."}{" "}
+              <button type="button" onClick={retryOptions} className="min-h-11 font-semibold text-drexel-blue underline">Retry loading availability</button>
+            </div>
+          )}
+          {kind === "lounge" && !options && !optionsError && <p role="status" className="text-sm text-slate-600 sm:col-span-2">Checking lounge availability…</p>}
           {kind === "lounge" && options && options.busy.length > 0 && (
             <div className="text-sm text-slate-700 sm:col-span-2">
               <p className="font-semibold text-drexel-navy">Already booked</p>
@@ -200,7 +245,7 @@ export function RequestForm({ email }: { email: string }) {
           {kind === "equipment" && (
             <fieldset className="sm:col-span-2">
               <legend className="font-semibold text-drexel-navy">What would you like to borrow?</legend>
-              {!options ? <p className="mt-2 text-slate-600">Loading…</p> : options.items.length === 0 ? <p className="mt-2 text-slate-600">No equipment is listed yet. Email {email} instead.</p> : (
+              {!options ? (!optionsError && <p role="status" className="mt-2 text-slate-600">Loading equipment…</p>) : options.items.length === 0 ? <p className="mt-2 text-slate-600">No equipment is listed yet. Email {email} instead.</p> : (
                 <ul className="mt-2 grid gap-2 sm:grid-cols-2">
                   {options.items.map((i) => (
                     <li key={i.id} className="flex items-center justify-between gap-3 border border-slate-200 px-3 py-2">
@@ -228,6 +273,7 @@ export function RequestForm({ email }: { email: string }) {
           </p>
         </div>
       )}
+      </fieldset>
 
       {/* Bots fill this in; people never see it. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
@@ -243,7 +289,7 @@ export function RequestForm({ email }: { email: string }) {
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <button
           type="submit"
-          disabled={state.status === "sending"}
+          disabled={state.status === "sending" || (kind === "equipment" && (!options || options.items.length === 0))}
           className="inline-flex min-h-12 items-center bg-drexel-navy px-7 font-display text-lg font-bold tracking-wide text-white uppercase hover:bg-drexel-blue disabled:opacity-60"
         >
           {state.status === "sending" ? "Sending…" : kind === "feedback" ? "Send feedback" : "Send request"}

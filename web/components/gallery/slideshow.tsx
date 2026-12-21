@@ -23,6 +23,7 @@ export function Slideshow({ slides, label, autoplay = true, className = "", fit 
   const [paused, setPaused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const reduce = useSyncExternalStore(subscribeMotion, reducedMotion, () => true);
+  const rotationAction = useRef<boolean | null>(null);
   const touchX = useRef<number | null>(null);
   const count = slides.length;
   const playing = autoplay && !paused && !hovered && !reduce && count > 1;
@@ -36,7 +37,8 @@ export function Slideshow({ slides, label, autoplay = true, className = "", fit 
   }, [playing, go]);
 
   if (!count) return null;
-  const current = slides[index];
+  const visibleIndex = Math.min(index, count - 1);
+  const current = slides[visibleIndex];
 
   return (
     <section
@@ -45,21 +47,27 @@ export function Slideshow({ slides, label, autoplay = true, className = "", fit 
       className={`relative overflow-hidden bg-drexel-navy-dark text-white ${className}`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setHovered(true)}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHovered(false)}
+      onFocus={(e) => {
+        // Once focus enters, rotation stays stopped until the visitor explicitly resumes.
+        if (!e.currentTarget.contains(e.relatedTarget)) setPaused(true);
+      }}
       onKeyDown={(e) => {
-        if (e.key === "ArrowRight") go(1);
-        if (e.key === "ArrowLeft") go(-1);
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          setPaused(true);
+          go(e.key === "ArrowRight" ? 1 : -1);
+        }
       }}
       onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
       onTouchEnd={(e) => {
         if (touchX.current === null) return;
         const dx = e.changedTouches[0].clientX - touchX.current;
-        if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
+        if (Math.abs(dx) > 40) { setPaused(true); go(dx < 0 ? 1 : -1); }
         touchX.current = null;
       }}
     >
-      <div className="relative h-full w-full" aria-live={playing ? "off" : "polite"}>
+      <div role="status" aria-live={playing ? "off" : "polite"} className="sr-only">Slide {visibleIndex + 1} of {count}. {current.title || current.alt}</div>
+      <div className="relative h-full w-full">
         {slides.map((s, i) => (
           // Only nearby slides load, the rest wait.
           <figure
@@ -67,12 +75,12 @@ export function Slideshow({ slides, label, autoplay = true, className = "", fit 
             role="group"
             aria-roledescription="slide"
             aria-label={`${i + 1} of ${count}`}
-            aria-hidden={i !== index}
-            className={`absolute inset-0 m-0 motion-safe:transition-opacity motion-safe:duration-700 ${i === index ? "opacity-100" : "pointer-events-none opacity-0"}`}
+            aria-hidden={i !== visibleIndex}
+            className={`absolute inset-0 m-0 motion-safe:transition-opacity motion-safe:duration-700 ${i === visibleIndex ? "opacity-100" : "pointer-events-none opacity-0"}`}
           >
-            {Math.abs(i - index) <= 1 || (index === 0 && i === count - 1) || (index === count - 1 && i === 0) ? (
+            {Math.abs(i - visibleIndex) <= 1 || (visibleIndex === 0 && i === count - 1) || (visibleIndex === count - 1 && i === 0) ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={s.src} alt={s.alt} className={`h-full w-full ${fit === "cover" ? "object-cover" : "object-contain"} ${i === index ? "motion-safe:animate-[ken-burns_9s_ease-out_forwards]" : ""}`} loading={i === index ? "eager" : "lazy"} />
+              <img src={s.src} alt={s.alt} className={`h-full w-full ${fit === "cover" ? "object-cover" : "object-contain"} ${i === visibleIndex ? "motion-safe:animate-[ken-burns_9s_ease-out_forwards]" : ""}`} loading={i === visibleIndex ? "eager" : "lazy"} />
             ) : null}
           </figure>
         ))}
@@ -98,10 +106,14 @@ export function Slideshow({ slides, label, autoplay = true, className = "", fit 
       {count > 1 && (
         <div className="absolute top-3 right-3 z-10 flex items-center gap-2 sm:top-4 sm:right-4">
           <span className="bg-black/50 px-2.5 py-1 text-xs font-semibold tabular-nums" aria-hidden="true">
-            {index + 1} / {count}
+            {visibleIndex + 1} / {count}
           </span>
           {autoplay && !reduce && (
-            <button type="button" onClick={() => setPaused((p) => !p)} className="inline-flex size-11 items-center justify-center bg-black/50 hover:bg-drexel-gold hover:text-drexel-navy" aria-label={paused ? "Play slideshow" : "Pause slideshow"}>
+            <button type="button" onPointerDown={() => { rotationAction.current = !paused; }} onPointerCancel={() => { rotationAction.current = null; }} onClick={() => {
+              const next = rotationAction.current;
+              rotationAction.current = null;
+              setPaused((p) => next ?? !p);
+            }} className="inline-flex size-11 items-center justify-center bg-black/50 hover:bg-drexel-gold hover:text-drexel-navy" aria-label={paused ? "Play slideshow" : "Pause slideshow"}>
               {paused ? (
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
               ) : (
@@ -109,10 +121,10 @@ export function Slideshow({ slides, label, autoplay = true, className = "", fit 
               )}
             </button>
           )}
-          <button type="button" onClick={() => go(-1)} className="inline-flex size-11 items-center justify-center bg-black/50 hover:bg-drexel-gold hover:text-drexel-navy" aria-label="Previous photo">
+          <button type="button" onClick={() => { setPaused(true); go(-1); }} className="inline-flex size-11 items-center justify-center bg-black/50 hover:bg-drexel-gold hover:text-drexel-navy" aria-label="Previous photo">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m15 18-6-6 6-6" /></svg>
           </button>
-          <button type="button" onClick={() => go(1)} className="inline-flex size-11 items-center justify-center bg-black/50 hover:bg-drexel-gold hover:text-drexel-navy" aria-label="Next photo">
+          <button type="button" onClick={() => { setPaused(true); go(1); }} className="inline-flex size-11 items-center justify-center bg-black/50 hover:bg-drexel-gold hover:text-drexel-navy" aria-label="Next photo">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m9 18 6-6-6-6" /></svg>
           </button>
         </div>
@@ -121,7 +133,7 @@ export function Slideshow({ slides, label, autoplay = true, className = "", fit 
       {count > 1 && count <= 15 && (
         <div className="absolute inset-x-0 bottom-2 z-10 flex justify-center gap-1.5 sm:hidden" aria-hidden="true">
           {slides.map((_, i) => (
-            <span key={i} className={`h-1.5 rounded-full ${i === index ? "w-5 bg-drexel-gold" : "w-1.5 bg-white/50"}`} />
+            <span key={i} className={`h-1.5 rounded-full ${i === visibleIndex ? "w-5 bg-drexel-gold" : "w-1.5 bg-white/50"}`} />
           ))}
         </div>
       )}

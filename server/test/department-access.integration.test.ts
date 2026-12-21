@@ -8,6 +8,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import type { D1Database, D1PreparedStatement, D1Result, Env, PortalContext, PortalData } from "../types.ts";
 import { onRequest as gate } from "../../functions/api/portal/_middleware.ts";
 import { onRequestGet as getPolicy, onRequestPatch as patchPolicy } from "../../functions/api/portal/access-control/policy.ts";
+import { onRequestGet as getRolePreview } from "../../functions/api/portal/access-control/preview.ts";
 import { onRequestPatch as patchPage } from "../../functions/api/portal/access-control/index.ts";
 import { onRequestPatch as patchRequest } from "../../functions/api/portal/requests/[id].ts";
 import { onRequestPatch as patchMember } from "../../functions/api/portal/members/[id].ts";
@@ -386,5 +387,35 @@ test("shared-context swarm requires enabled feature, host edit access, and revie
     assert.equal(count,taskIds.length);
     f.sqlite.prepare("UPDATE event_plans SET event_date='2027-04-22' WHERE id=1").run();
     assert.equal((await post(chair,{action:"accept",runId:run.id,taskIds})).status,409);
+  } finally { f.sqlite.close(); }
+});
+
+test("role preview is admin-only, synthetic, department-scoped, and read-only", async()=>{
+  const f=fixture();
+  const path="/api/portal/access-control/preview";
+  try {
+    await f.mustPolicy({kind:"enabled",enabled:true});
+    await f.rule(2,"access-control",["view"],"department");
+    await f.rule(3,"website",[],"none"); // Preview intentionally does not use this member's denial.
+    assert.equal((await f.request(chair,"GET",path,undefined,getRolePreview)).status,403);
+    assert.equal((await f.request(inactive,"GET",path,undefined,getRolePreview)).status,403);
+    assert.equal((await f.request(vp,"GET",path+"?department=Finance",undefined,getRolePreview)).status,400);
+    assert.equal((await f.request(root,"GET",path+"?position=president&role=officer",undefined,getRolePreview)).status,400);
+    assert.equal((await f.request(root,"GET",path+"?position=super_admin",undefined,getRolePreview)).status,400);
+    assert.equal((await f.request(root,"POST",path,{},getRolePreview)).status,405);
+    const before=f.sqlite.prepare("SELECT * FROM members").all();
+    const r=await f.request(vp,"GET",path+"?position=chair&department=Communications",undefined,getRolePreview);
+    assert.equal(r.status,200);
+    assert.equal(r.headers.get("cache-control"),"no-store");
+    const raw=await r.text();
+    const preview=JSON.parse(raw);
+    assert.deepEqual(preview.departments,["Communications"]);
+    assert.ok(preview.currentSections.some((s:{id:string})=>s.id==="website"));
+    assert.ok(!preview.currentSections.some((s:{id:string})=>s.id==="access-control"));
+    assert.ok(!raw.includes(root) && !raw.includes(chair) && !raw.includes(other));
+    assert.deepEqual(f.sqlite.prepare("SELECT * FROM members").all(),before);
+    const advisor=await f.request(root,"GET",path+"?position=advisor",undefined,getRolePreview);
+    assert.equal(advisor.status,200);
+    assert.deepEqual((await advisor.json() as {currentSections:{id:string}[]}).currentSections.map(s=>s.id).sort(),["calendar","departments","home","resources","team"]);
   } finally { f.sqlite.close(); }
 });

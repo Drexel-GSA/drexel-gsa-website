@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Icon } from "./icons";
 
 export const inputCls =
@@ -13,7 +13,7 @@ export function Button({ variant = "primary", className = "", ...props }: Button
       : variant === "danger"
         ? "bg-red-50 text-red-800 hover:bg-red-100"
         : "bg-[#e6eef7] text-drexel-navy hover:bg-[#d3e1f0]";
-  return <button type="button" {...props} className={`inline-flex min-h-11 items-center justify-center rounded-full px-5 text-[0.95rem] font-semibold transition-colors disabled:opacity-50 ${look} ${className}`} />;
+  return <button type="button" {...props} className={`inline-flex min-h-11 items-center justify-center rounded-full px-5 text-[0.95rem] font-semibold transition-colors focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-drexel-blue disabled:opacity-50 ${look} ${className}`} />;
 }
 
 export function Field({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
@@ -113,12 +113,33 @@ export function useAction() {
   return { busy, error, run, clear: () => setError(null) };
 }
 
+/** Keep native dialog focus containment, then return focus to the opener if it still exists. */
+export function useModalFocus(ref: RefObject<HTMLDialogElement | null>) {
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      const active = document.activeElement;
+      const shouldRestore = active === document.body || dialog.contains(active);
+      if (dialog.open) dialog.close();
+      if (shouldRestore && opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [ref]);
+}
+
+/** Backdrop events target the dialog; clicks within its padded area must not dismiss it. */
+export function isDialogBackdrop(e: MouseEvent<HTMLDialogElement>) {
+  if (e.target !== e.currentTarget) return false;
+  const { left, right, top, bottom } = e.currentTarget.getBoundingClientRect();
+  return e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom;
+}
+
 /** A large panel over the page. `guard` may stop it closing, for example while a form has unsaved changes. */
 export function Sheet({ label, onClose, guard, children }: { label: string; onClose: () => void; guard?: () => boolean; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    box.current?.showModal();
-  }, []);
+  useModalFocus(box);
   const close = () => (!guard || guard()) && onClose();
   return (
     <dialog
@@ -129,10 +150,10 @@ export function Sheet({ label, onClose, guard, children }: { label: string; onCl
         e.preventDefault();
         close();
       }}
-      onMouseDown={(e) => e.target === e.currentTarget && close()}
+      onClick={(e) => isDialogBackdrop(e) && close()}
     >
       <div className="sticky top-4 z-10 flex h-0 justify-end pr-4">
-        <button type="button" aria-label="Close" onClick={close} className="grid size-11 place-items-center rounded-full bg-white text-drexel-navy shadow-md hover:bg-slate-100">
+        <button type="button" aria-label={`Close ${label}`} onClick={close} className="grid size-11 place-items-center rounded-full bg-white text-drexel-navy shadow-md hover:bg-slate-100">
           <Icon name="close" />
         </button>
       </div>

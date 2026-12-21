@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 export type LightboxPhoto = { src: string; full: string; alt: string; w: number; h: number };
 
@@ -10,33 +10,30 @@ const btn =
 
 export function PhotoLightbox({ photos }: { photos: LightboxPhoto[] }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLAnchorElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const [index, setIndex] = useState<number | null>(null);
   const touchX = useRef<number | null>(null);
   const count = photos.length;
 
-  const go = useCallback(
-    (delta: number) => setIndex((i) => (i === null ? i : (i + delta + count) % count)),
-    [count],
-  );
+  const go = (delta: number) => setIndex((i) => i === null || !count ? i : (i + delta + count) % count);
 
   const open = (e: MouseEvent<HTMLAnchorElement>, i: number) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
+    opener.current = e.currentTarget;
     setIndex(i);
-    dialogRef.current?.showModal();
   };
 
   const close = () => dialogRef.current?.close();
 
+  const isOpen = index !== null;
   useEffect(() => {
-    if (index === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") go(1);
-      else if (e.key === "ArrowLeft") go(-1);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [index, go]);
+    // Render the photo and controls before showing the modal, so focus never lands in an empty dialog.
+    if (!isOpen || !dialogRef.current || dialogRef.current.open) return;
+    dialogRef.current.showModal();
+    closeButton.current?.focus({ preventScroll: true });
+  }, [isOpen]);
 
   // Preload neighbours.
   useEffect(() => {
@@ -82,7 +79,13 @@ export function PhotoLightbox({ photos }: { photos: LightboxPhoto[] }) {
       <dialog
         ref={dialogRef}
         aria-label="Photo viewer"
-        onClose={() => setIndex(null)}
+        onClose={() => { setIndex(null); opener.current?.focus({ preventScroll: true }); }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            go(e.key === "ArrowRight" ? 1 : -1);
+          }
+        }}
         onClick={(e) => e.target === e.currentTarget && close()}
         onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
         onTouchEnd={(e) => {
@@ -96,10 +99,9 @@ export function PhotoLightbox({ photos }: { photos: LightboxPhoto[] }) {
         {current && index !== null && (
           <>
             <div className="flex items-center justify-between gap-3 px-4 py-2">
-              <p aria-live="polite" className="font-display text-lg font-bold tracking-wide">
-                {index + 1} / {count}
-              </p>
-              <button type="button" onClick={close} className={btn} aria-label="Close photo viewer" autoFocus>
+              <p className="font-display text-lg font-bold tracking-wide" aria-hidden="true">{index + 1} / {count}</p>
+              <p role="status" className="sr-only">Photo {index + 1} of {count}. {current.alt}</p>
+              <button ref={closeButton} type="button" onClick={close} className={btn} aria-label="Close photo viewer">
                 <span aria-hidden="true" className="text-2xl">✕</span>
               </button>
             </div>

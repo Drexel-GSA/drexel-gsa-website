@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Icon } from "./icons";
+import { isDialogBackdrop, useModalFocus } from "../portal/ui";
 
 export const inputCls =
   "mt-1.5 block min-h-11 w-full rounded-xl border border-slate-400/70 bg-white px-3.5 py-2 text-base text-slate-900 placeholder:text-slate-500 hover:border-slate-500 focus:border-drexel-blue focus:outline-2 focus:outline-offset-0 focus:outline-drexel-blue";
@@ -13,7 +14,7 @@ export function Button({ variant = "primary", className = "", ...props }: Button
       : variant === "danger"
         ? "bg-red-50 text-red-800 hover:bg-red-100"
         : "bg-[#e6eef7] text-drexel-navy hover:bg-[#d3e1f0]";
-  return <button type="button" {...props} className={`inline-flex min-h-11 items-center justify-center rounded-full px-5 text-[0.95rem] font-semibold transition-colors disabled:opacity-50 ${look} ${className}`} />;
+  return <button type="button" {...props} className={`inline-flex min-h-11 items-center justify-center rounded-full px-5 text-[0.95rem] font-semibold transition-colors focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-drexel-blue disabled:opacity-50 ${look} ${className}`} />;
 }
 
 export function Field({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
@@ -116,9 +117,7 @@ export function useAction() {
 /** A large panel over the page. `guard` may stop it closing, for example while a form has unsaved changes. */
 export function Sheet({ label, onClose, guard, children }: { label: string; onClose: () => void; guard?: () => boolean; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    box.current?.showModal();
-  }, []);
+  useModalFocus(box);
   const close = () => (!guard || guard()) && onClose();
   return (
     <dialog
@@ -129,10 +128,10 @@ export function Sheet({ label, onClose, guard, children }: { label: string; onCl
         e.preventDefault();
         close();
       }}
-      onMouseDown={(e) => e.target === e.currentTarget && close()}
+      onClick={(e) => isDialogBackdrop(e) && close()}
     >
       <div className="sticky top-4 z-10 flex h-0 justify-end pr-4">
-        <button type="button" aria-label="Close" onClick={close} className="grid size-11 place-items-center rounded-full bg-white text-drexel-navy shadow-md hover:bg-slate-100">
+        <button type="button" aria-label={`Close ${label}`} onClick={close} className="grid size-11 place-items-center rounded-full bg-white text-drexel-navy shadow-md hover:bg-slate-100">
           <Icon name="close" />
         </button>
       </div>

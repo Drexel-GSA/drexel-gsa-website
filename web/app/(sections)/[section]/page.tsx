@@ -200,7 +200,7 @@ function GetInvolved({ page, email, eboard }: { page: Page; email: string; eboar
     { title: "Attend events", text: "Socials, workshops, research showcases and trips all year.", href: "/events/", cta: "See upcoming events" },
     { title: "Join an organization", text: "Find a graduate student organization that fits your field or interests.", href: "/organizations/", cta: "Browse organizations" },
     { title: "Apply for travel funding", text: "Presenting at a conference? Apply for the GSA travel subsidy.", href: findLink(page?.links, /travel/i) ?? "https://drexel.edu/graduatecollege/research-funding/travelsubsidy/", cta: "Travel subsidy details" },
-    { title: "Share feedback", text: "Tell us what graduate students need, or pitch an idea.", href: REQUESTS_ENABLED ? "#request" : `mailto:${email}?subject=${encodeURIComponent("GSA feedback")}`, cta: REQUESTS_ENABLED ? "Send feedback" : "Email GSA" },
+    { title: "Share feedback", text: "Tell us what graduate students need, or pitch an idea.", href: REQUESTS_ENABLED ? "#request-feedback" : `mailto:${email}?subject=${encodeURIComponent("GSA feedback")}`, cta: REQUESTS_ENABLED ? "Send feedback" : "Email GSA" },
   ];
   return (
     <>

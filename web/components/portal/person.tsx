@@ -13,7 +13,7 @@ import { Button, Notice, Sheet, useAction, useLoad } from "./ui";
 export type Loaded = { profile: Profile; resume: { name: string | null; size: number; updated_at: string } | null };
 
 /** One person: what the board sees, what only they and admins see, and their access. */
-export function PersonSheet({ person, me, departments, onChange, onClose }: { person: Member; me: Me; departments: string[]; onChange: () => void; onClose: () => void }) {
+export function PersonSheet({ person, me, departments, onChange, onClose, accountPermissions }: { person: Member; me: Me; departments: string[]; onChange: () => void; onClose: () => void; accountPermissions?: { edit: boolean; access: boolean } }) {
   const details = useLoad(() => api<Loaded>(`/members/${person.id}/profile`));
   const act = useAction();
   const [editing, setEditing] = useState(false);
@@ -21,6 +21,9 @@ export function PersonSheet({ person, me, departments, onChange, onClose }: { pe
   const [checklist, setChecklist] = useState<{ system: string; level: string | null }[] | null>(null);
   const admin = me.role === "admin";
   const mine = admin || me.id === person.id;
+  // The account shortcut is self-service only; organizational security/identity stays in Team.
+  const canEdit = mine && (accountPermissions?.edit ?? true);
+  const manage = admin && !accountPermissions;
   const p = details.data?.profile;
   const stop = () => {
     setEditing(false);
@@ -34,7 +37,7 @@ export function PersonSheet({ person, me, departments, onChange, onClose }: { pe
         <ProfileForm
           person={person}
           loaded={details.data}
-          admin={admin}
+          admin={manage}
           departments={departments}
           onDirty={() => setDirty(true)}
           onCancel={() => guard() && stop()}
@@ -68,7 +71,7 @@ export function PersonSheet({ person, me, departments, onChange, onClose }: { pe
           <p className="mt-1.5 text-xl text-slate-700">{person.title ?? "Position not set"}{person.active ? "" : `, left ${day(person.offboarded_at?.slice(0, 10))}`}</p>
           {mine && Boolean(person.active) && (
             <div className="mt-5 flex flex-wrap gap-2.5">
-              <Button disabled={!details.data} onClick={() => setEditing(true)}>{me.id === person.id ? "Edit my profile" : "Edit profile"}</Button>
+              {canEdit && <Button disabled={!details.data} onClick={() => setEditing(true)}>{me.id === person.id ? "Edit my profile" : "Edit profile"}</Button>}
               {details.data?.resume && <a className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#e6eef7] px-5 text-[0.95rem] font-semibold text-drexel-navy hover:bg-[#d3e1f0]" href={`/api/portal/members/${person.id}/files/resume`}><Icon name="receipt" />Download resume</a>}
             </div>
           )}
@@ -94,9 +97,9 @@ export function PersonSheet({ person, me, departments, onChange, onClose }: { pe
             </section>
           )}
 
-          {(admin || me.id === person.id) && <div className="mt-8"><AccessRegister person={person} admin={admin} /></div>}
+          {(admin || me.id === person.id) && (accountPermissions?.access ?? true) && <div className="mt-8"><AccessRegister person={person} admin={manage} /></div>}
 
-          {admin && (
+          {manage && (
             <section className="mt-9 border-t border-slate-200 pt-6">
               {act.error && <Notice>{act.error}</Notice>}
               {checklist && (
