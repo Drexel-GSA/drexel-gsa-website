@@ -12,7 +12,7 @@ const COND = { good: "Good", worn: "Worn", needs_repair: "Needs repair", retired
 const day = (ymd: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${ymd}T12:00:00Z`));
 const plusDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
-export function Inventory({ me }: { me: Me }) {
+export function Inventory({ me, onRequestChange }: { me: Me; onRequestChange?:()=>void }) {
   const { data, error, reload } = useLoad(() => api<Data>("/inventory"));
   const [tab, setTab] = useState<"items" | "out" | "lounge" | "requests">("items");
   const lounge = useLoad(() => api<LoungeData>("/lounge"));
@@ -85,7 +85,7 @@ export function Inventory({ me }: { me: Me }) {
 
       {tab === "out" && <Loans me={me} data={data} reload={reload} />}
       {tab === "lounge" && (lounge.data ? <Lounge me={me} data={lounge.data} plans={data.plans} reload={lounge.reload} /> : lounge.error ? <Notice>{lounge.error}</Notice> : <p className="text-slate-600">Loading…</p>)}
-      {tab === "requests" && lounge.data && <Requests data={lounge.data} items={data.items} reload={() => { lounge.reload(); reload(); }} />}
+      {tab === "requests" && lounge.data && <Requests data={lounge.data} items={data.items} reload={() => { lounge.reload(); reload(); onRequestChange?.(); }} />}
       {adding && <ItemForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />}
       {current && <ItemSheet me={me} item={current} data={data} onClose={() => setOpen(null)} onSaved={reload} />}
     </div>
@@ -271,7 +271,7 @@ function Lounge({ me, data, plans, reload }: { me: Me; data: LoungeData; plans: 
   );
 }
 
-function Requests({ data, items, reload }: { data: LoungeData; items: Item[]; reload: () => void }) {
+function Requests({ data, items, reload, canDecide=true }: { data: LoungeData; items: Item[]; reload: () => void; canDecide?:boolean }) {
   const act = useAction();
   const [notes, setNotes] = useState<Record<number, string>>({});
   const name = (id: number) => items.find((i) => i.id === id)?.name ?? "an item";
@@ -295,7 +295,7 @@ function Requests({ data, items, reload }: { data: LoungeData; items: Item[]; re
           <p className="mt-2 whitespace-pre-wrap text-slate-700">{r.purpose}</p>
           <p className="mt-2 text-sm">Contact: {r.contact_name}, <a className="text-drexel-blue underline" href={`mailto:${r.contact_email}?subject=${encodeURIComponent(`GSA ${r.kind === "lounge" ? "Lounge" : "equipment"} request SR-${String(r.id).padStart(4, "0")}`)}`}>{r.contact_email}</a></p>
           {r.decision_note && <p className="mt-2 text-sm text-slate-600">Note: {r.decision_note}</p>}
-          {(r.status === "new" || r.status === "approved") && (
+          {canDecide && (r.status === "new" || r.status === "approved") && (
             <div className="mt-4 flex flex-wrap items-end gap-2">
               <Field label="Note (optional, for the board)" className="min-w-64 flex-1"><input className={inputCls} maxLength={500} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} /></Field>
               {r.status === "new" ? (
@@ -315,4 +315,16 @@ function Requests({ data, items, reload }: { data: LoungeData; items: Item[]; re
       ))}
     </div>
   );
+}
+
+/** Same decision UI and endpoints as Inventory; no duplicate request or booking records. */
+export function SpaceRequestInbox({kind,onChange,canDecide}:{kind:"lounge"|"equipment";onChange:()=>void;canDecide:boolean}){
+  const lounge=useLoad(()=>api<LoungeData>("/lounge"));
+  const inventory=useLoad(()=>api<Data>("/inventory"));
+  const [filter,setFilter]=useState("open");
+  if(lounge.error||inventory.error) return <Notice>{lounge.error||inventory.error}</Notice>;
+  if(!lounge.data||!inventory.data) return <p role="status">Loading requests…</p>;
+  if(!lounge.data.manager) return <Notice>Only Student Life and administrators can see organization requests.</Notice>;
+  const list=lounge.data.requests.filter(r=>r.kind===kind&&(filter==="all"||r.status==="new"||(kind==="equipment"&&r.status==="approved")));
+  return <div className="space-y-4"><label className="inline-flex items-center gap-2">Show <select className={inputCls} value={filter} onChange={e=>setFilter(e.target.value)}><option value="open">Outstanding</option><option value="all">Recent and open</option></select></label><Requests data={{...lounge.data,requests:list}} items={inventory.data.items} canDecide={canDecide} reload={()=>{lounge.reload();inventory.reload();onChange();}}/></div>;
 }

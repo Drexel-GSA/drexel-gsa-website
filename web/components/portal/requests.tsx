@@ -7,10 +7,10 @@ import { Button, Chip, Field, inputCls, Notice, Panel, td, th, useAction, useLoa
 const STATUSES: RequestStatus[] = ["new", "triage", "approved", "declined", "done"];
 type History = { at: string; actor_email: string; action: string; detail: string | null };
 
-export function Requests({ me }: { me: Me }) {
+export function Requests({ me, kind, onChange, permissions }: { me: Me; kind?: "cosponsor"|"feedback"; onChange?:()=>void; permissions?:{edit:boolean;approve:boolean;redact:boolean} }) {
   const [filter, setFilter] = useState("open");
   const [openId, setOpenId] = useState<number | null>(null);
-  const list = useLoad(() => api<{ requests: GsaRequest[]; counts: Record<string, number> }>(`/requests${filter === "all" ? "" : `?status=${filter}`}`), filter);
+  const list = useLoad(() => api<{ requests: GsaRequest[]; counts: Record<string, number> }>(`/requests?${new URLSearchParams({...filter==="all"?{}:{status:filter},...kind?{kind}:{}})}`), filter+kind);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
@@ -60,16 +60,17 @@ export function Requests({ me }: { me: Me }) {
           </div>
         )}
       </Panel>
-      {openId !== null && <RequestDetail key={openId} id={openId} me={me} onChange={list.reload} onClose={() => setOpenId(null)} />}
+      {openId !== null && <RequestDetail key={openId} id={openId} me={me} permissions={permissions} onChange={()=>{list.reload();onChange?.();}} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
 
-function RequestDetail({ id, me, onChange, onClose }: { id: number; me: Me; onChange: () => void; onClose: () => void }) {
+function RequestDetail({ id, me, onChange, onClose, permissions }: { id: number; me: Me; onChange: () => void; onClose: () => void; permissions?:{edit:boolean;approve:boolean;redact:boolean} }) {
   const one = useLoad(() => api<{ request: GsaRequest; history: History[] }>(`/requests/${id}`), String(id));
   const save = useAction();
   const [saved, setSaved] = useState(false);
   const r = one.data?.request;
+  const edit=permissions?.edit??true, approve=permissions?.approve??true, redact=permissions?.redact??(me.role==="admin");
 
   const submit = (form: HTMLFormElement) => {
     const f = new FormData(form);
@@ -79,10 +80,9 @@ function RequestDetail({ id, me, onChange, onClose }: { id: number; me: Me; onCh
         api(`/requests/${id}`, {
           method: "PATCH",
           body: {
-            status: f.get("status"),
+            ...(f.has("status")?{status:f.get("status")} : {}),
             owner_email: f.get("owner_email") || null,
-            decision_note: f.get("decision_note") || null,
-            funding_approved: f.get("funding_approved") || null,
+            ...(approve ? {decision_note: f.get("decision_note") || null, funding_approved: f.get("funding_approved") || null} : {}),
           },
         }),
       () => {
@@ -119,20 +119,20 @@ function RequestDetail({ id, me, onChange, onClose }: { id: number; me: Me; onCh
             className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2"
           >
             <Field label="Status">
-              <select name="status" defaultValue={r.status} className={inputCls}>
-                {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+              <select name="status" defaultValue={r.status} className={inputCls} disabled={!edit||(!approve&&["approved","declined","done"].includes(r.status))}>
+                {STATUSES.filter(s=>approve||s===r.status||["new","triage"].includes(s)).map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </Field>
-            <Field label="Owner (email)"><input name="owner_email" type="email" defaultValue={r.owner_email ?? ""} placeholder={me.email} className={inputCls} /></Field>
+            <Field label="Owner (email)"><input disabled={!edit} name="owner_email" type="email" defaultValue={r.owner_email ?? ""} placeholder={me.email} className={inputCls} /></Field>
             {r.kind === "cosponsor" && (
-              <Field label="Funding approved ($)"><input name="funding_approved" type="number" min={0} step="0.01" defaultValue={r.funding_approved_cents != null ? r.funding_approved_cents / 100 : ""} className={inputCls} /></Field>
+              <Field label="Funding approved ($)"><input disabled={!edit||!approve} name="funding_approved" type="number" min={0} step="0.01" defaultValue={r.funding_approved_cents != null ? r.funding_approved_cents / 100 : ""} className={inputCls} /></Field>
             )}
             <Field label="Decision note (required to approve or decline)" className="sm:col-span-2">
-              <textarea name="decision_note" rows={3} defaultValue={r.decision_note ?? ""} className={inputCls} />
+              <textarea disabled={!edit||!approve} name="decision_note" rows={3} defaultValue={r.decision_note ?? ""} className={inputCls} />
             </Field>
             <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-              <Button type="submit" disabled={save.busy}>{save.busy ? "Saving…" : "Save"}</Button>
-              {me.role === "admin" && ["approved", "declined", "done"].includes(r.status) && r.contact_email && (
+              <Button type="submit" disabled={save.busy||!edit}>{save.busy ? "Saving…" : "Save"}</Button>
+              {me.role === "admin" && redact && ["approved", "declined", "done"].includes(r.status) && r.contact_email && (
                 <Button
                   variant="danger"
                   disabled={save.busy}

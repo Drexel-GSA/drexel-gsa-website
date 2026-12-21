@@ -25,7 +25,8 @@ export const onRequestGet = portal(async ({ env, request }) => {
   )
     .bind(...binds)
     .all();
-  const counts = await env.DB.prepare("SELECT status, COUNT(*) AS n FROM requests GROUP BY status").all<{ status: string; n: number }>();
+  const countsQuery=env.DB.prepare("SELECT status, COUNT(*) AS n FROM requests"+(kind?" WHERE kind=?1":"")+" GROUP BY status");
+  const counts = await (kind?countsQuery.bind(kind):countsQuery).all<{ status: string; n: number }>();
   return json({ requests: results, counts: Object.fromEntries(counts.results.map((c) => [c.status, c.n])) });
 });
 

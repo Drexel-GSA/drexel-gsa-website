@@ -56,7 +56,7 @@ export function RolePreview({ onClose }: { onClose: () => void }) {
   const selectedLabel = sections.find(s => s.id === selectedId)?.label ?? "Home";
   const rulesActive = mode === "enforced" || !!ready?.policyEnabled;
   const modulePages: Record<string, string[]> = {
-    team: ["advanced-invites"], calendar: ["advanced-calendar", "advanced-calendar-control"],
+    requests:["inventory"], team: ["advanced-invites"], calendar: ["advanced-calendar", "advanced-calendar-control"],
     departments: ["advanced-departments", "advanced-awards"], finance: ["advanced-finance"],
     training: ["advanced-training"], manage: ["advanced-checklists", "advanced-advisors", "advanced-office", "requests", "reports"],
     "access-control": ["advanced-tools"], library: ["advanced-library"], votes: ["advanced-motions"],

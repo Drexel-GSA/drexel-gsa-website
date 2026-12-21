@@ -22,5 +22,12 @@ export async function runWorkflowBatch(db:D1Database,env:Env,actor:string,fetche
       if(result.state==="idle") break;
     }
   }
+  if(env.WORKFLOW_REQUEST_SYNC_ENABLED==="true" && workflowNotionConfig(env,"notion_request")) {
+    for(let i=0;i<3;i++){
+      const result=await deliverNextNotion(db,env,actor,fetcher,"requests");
+      details.push("Request: "+result.detail);
+      if(result.state==="idle") break;
+    }
+  }
   return {state:"complete",details};
 }

@@ -8,7 +8,8 @@ import { Button } from "./ui";
 
 export type Note = { id: number; kind: string; title: string; body: string | null; section: string | null; created_at: string; read_at: string | null };
 export type Waiting = { id: number; doc_id: string; section: string; title: string; requested_at: string; requested_by: string | null };
-type Data = { notifications: Note[]; unread: number; waiting: Waiting[] };
+export type RequestCounts = {cosponsor?:number;feedback?:number;lounge?:number;equipment?:number;returns?:number};
+type Data = { requestCounts?:RequestCounts; notifications: Note[]; unread: number; waiting: Waiting[] };
 
 /** Polls once a minute while the tab is visible. */
 export function useNotifications(accessKey = "") {

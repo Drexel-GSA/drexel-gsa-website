@@ -110,3 +110,18 @@ test("redirect on Notion lookup stops before any write and is never followed",as
  assert.equal((await pushWorkflowNotion(env,input,{confirmed:true,fetcher:redirect})).status,"failed");
  assert.equal(calls,1);
 });
+
+test("request status mirror omits contact, message, funding and all user-entered text",async()=>{
+  const req=workflowNotionInput("notion_request",{reference:"GSA-00008",kind:"feedback",status:"new",revision:1,details:"private",contact_email:"student@example.invalid",event_title:"private title",funding_requested_cents:123});
+  const p=previewWorkflowSync(req);
+  assert.deepEqual(JSON.parse(p.snapshot),{reference:"GSA-00008",kind:"feedback",status:"new",revision:1});
+  assert.equal(p.key,"request:GSA-00008");
+  assert.equal((await pushWorkflowNotion(env,req,{confirmed:true,fetcher:noFetch})).status,"preview");
+  assert.equal((await pushWorkflowNotion({...env,WORKFLOW_REQUEST_SYNC_ENABLED:"true",WORKFLOW_NOTION_REQUESTS_SOURCE:source},req,{confirmed:true,fetcher:noFetch})).status,"not_configured");
+  const mock=emulateNotion(), e={...env,WORKFLOW_REQUEST_SYNC_ENABLED:"true",WORKFLOW_NOTION_REQUESTS_SOURCE:"f".repeat(32)};
+  assert.equal((await pushWorkflowNotion(e,req,{confirmed:true,fetcher:mock.fetcher})).status,"synced");
+  const update=workflowNotionInput("notion_request",{reference:"GSA-00008",kind:"feedback",status:"done",revision:2});
+  assert.equal((await pushWorkflowNotion(e,update,{confirmed:true,fetcher:mock.fetcher})).status,"synced");
+  assert.equal(mock.calls.filter(c=>c.method==="PATCH").length,1);
+  assert.doesNotMatch(JSON.stringify(mock.calls),/private|student@example.invalid/);
+});

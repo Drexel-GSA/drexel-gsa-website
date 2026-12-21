@@ -32,14 +32,13 @@ export function Home({ me, go, addDate, allowed, canCreateDate, canEditDate }: {
         return fallback;
       }
     };
-    const [deadlines, members, training, access, requests] = await Promise.all([
+    const [deadlines, members, training, access] = await Promise.all([
       allowed.includes("calendar")?optional(api<{ deadlines: Deadline[] }>("/deadlines"), {deadlines: []}):{deadlines:[]},
       allowed.includes("team")?optional(api<{ members: Member[] }>("/members"), {members: []}):allowed.includes("departments")?optional(api<{members:Member[]}>("/directory"), {members: []}):{members:[]},
       allowed.includes("training")?optional(api<TrainingData>("/training"), {modules: [], completed: [], matrix: null}):{modules:[],completed:[],matrix:null} as TrainingData,
       admin && allowed.includes("team") ? optional(api<{ grants: Grant[] }>("/access?open=1"), {grants: []}) : null,
-      admin && allowed.includes("requests") ? optional(api<{ counts: Record<string, number> }>("/requests?status=open"), {counts: {new: 0}}) : null,
     ]);
-    return { limited, deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: requests?.counts.new ?? 0 };
+    return { limited, deadlines: deadlines.deadlines, members: members.members, training, grants: access?.grants ?? [], newRequests: 0 };
   }, me.role);
   const d = data.data;
   const today = easternToday();

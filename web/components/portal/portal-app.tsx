@@ -15,7 +15,7 @@ import { Bell, useNotifications, WaitingCard } from "./notifications";
 import { Audit } from "./access";
 import { People } from "./people";
 import { Reports } from "./reports";
-import { Requests } from "./requests";
+import { RequestInbox } from "./request-inbox";
 import { Resources } from "./resources";
 import { SignIn, SignOut } from "./sign-in";
 import { Training } from "./training";
@@ -50,6 +50,7 @@ const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "home", label: "Home" },
   { id: "calendar", label: "Calendar" },
   { id: "plans", label: "Event plans" },
+  { id: "requests", label: "Requests" },
   { id: "finance", label: "Finance" },
   { id: "inventory", label: "Inventory" },
   { id: "resources", label: "Resources" },
@@ -157,8 +158,14 @@ export function PortalApp() {
   const admin = view.role === "admin";
   const has = (page:string) => access.pages.includes(page);
   const pilot = (page:string) => admin && has("advanced") && has("advanced-"+page) && !!access.flags.ADVANCED_PORTAL_ENABLED;
+  const canViewAll = (page:string) => has(page) && (!access.policyEnabled || access.superAdmin || (access.grants?.[page]?.scope==="all" && !!access.grants[page].actions.includes("view")));
+  const mayWriteAll = (page:string,action:string) => has(page) && (!access.policyEnabled || access.superAdmin || (access.grants?.[page]?.scope==="all" && !!access.grants[page].actions.includes(action)));
+  const generalRequests = canViewAll("requests");
+  const spaceRequests = canViewAll("inventory") && (admin || me.department==="Student Life");
+  const counts = notes.data?.requestCounts;
+  const outstanding = (generalRequests ? (counts?.cosponsor??0)+(counts?.feedback??0) : 0) + (spaceRequests ? (counts?.lounge??0)+(counts?.equipment??0)+(counts?.returns??0) : 0);
   // Navigation groups do not confer API permissions; each pane has its own original permission.
-  const can = (id: Section) => id === "home" ||
+  const can = (id: Section):boolean => id === "requests" ? generalRequests || spaceRequests : id === "home" ||
     (has(id) && (!["manage","access-control"].includes(id) || admin) && id !== "advanced") ||
     (id==="calendar"&&(pilot("calendar")||pilot("calendar-control"))) ||
     (id==="finance"&&pilot("finance")) ||
@@ -169,7 +176,7 @@ export function PortalApp() {
     (id==="votes"&&pilot("motions")) ||
     (id==="manage"&&["checklists","advisors","office"].some(pilot)) ||
     (id==="access-control"&&pilot("tools"));
-  const menu = MENU.filter((m) => can(m.id));
+  const menu = MENU.filter((m) => can(m.id)).map(m=>({...m,count:m.id==="requests"?outstanding:undefined}));
   const resourcesAllowed = [...access.pages, ...menu.filter(m=>m.id==="library"||m.id==="votes").map(m=>m.id)];
   const canAction = (page: Section, action: string) => has(page) && (!access.policyEnabled || !!access.grants?.[page]?.actions.includes(action));
   const visibleNotes = notes.data?.notifications.filter(n=>!n.section||can(n.section as Section)) ?? [];
@@ -213,6 +220,7 @@ export function PortalApp() {
         </header>
         {current === "home" ? (
           <>
+            {can("requests")&&outstanding>0&&<div className="bg-drexel-navy px-5 pt-5 sm:px-8 lg:px-10"><button className="w-full rounded-2xl bg-drexel-gold p-4 text-left font-semibold text-drexel-navy" onClick={()=>go("requests")}>{outstanding} outstanding website request{outstanding===1?"":"s"} · Open request inbox →</button></div>}
             <WaitingCard waiting={noteData?.waiting ?? []} go={go} />
             <Home key={view.role+accessKey} me={view} go={go} addDate={addDate} allowed={resourcesAllowed} canCreateDate={canAction("calendar", "create")} canEditDate={canAction("calendar", "edit")} />
             {admin&&<OperationsSummary key={accessKey} modules={["checklists","office","motions","finance","calendar","training","awards"].filter(p=>pilot(p)&&(p!=="awards"||!!access.flags.ADVANCED_AWARDS_ENABLED))}/>}
@@ -245,8 +253,8 @@ export function PortalApp() {
               {key:"",label:"Purchases, SORC card & budgets",visible:has("finance"),content:<Finance me={view}/>},
               {key:"fiscal",label:"Fiscal years, spending & fundraising",visible:pilot("finance"),content:<FiscalFinance me={view}/>},
             ])}
-            {current === "inventory" && <Inventory me={view} />}
-            {current === "requests" && <Requests me={view} />}
+            {current === "inventory" && <Inventory me={view} onRequestChange={notes.reload} />}
+            {current === "requests" && <RequestInbox me={view} general={generalRequests} space={spaceRequests} counts={counts} onChange={notes.reload} permissions={{edit:mayWriteAll("requests","edit"),approve:mayWriteAll("requests","approve"),redact:mayWriteAll("requests","manage")}} canDecide={mayWriteAll("inventory","approve")}/>}
             {current === "reports" && <Reports me={view} />}
             {current === "library" && pilot("library") && <Library me={view}/>}
             {current === "votes" && pilot("motions") && <Votes me={view}/>}

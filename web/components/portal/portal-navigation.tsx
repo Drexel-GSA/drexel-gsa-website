@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import type { Section } from "./home-data";
 import { Icon, type IconName } from "./icons";
 
-export type NavigationItem = { id: Section & IconName; label: string };
+export type NavigationItem = { id: Section & IconName; label: string; count?:number };
 type NavigationProps = {
   menu: NavigationItem[];
   current: Section;
@@ -14,7 +14,7 @@ type NavigationProps = {
 };
 
 const groups: { label: string; ids: Section[] }[] = [
-  { label: "Workspace", ids: ["home", "calendar", "plans"] },
+  { label: "Workspace", ids: ["home", "calendar", "plans", "requests"] },
   { label: "Team & knowledge", ids: ["team", "departments", "training", "resources", "library"] },
   { label: "Operations", ids: ["finance", "inventory", "website", "emails"] },
   { label: "Administration", ids: ["votes", "manage", "access-control"] },
@@ -42,7 +42,7 @@ function NavigationLinks({ menu, current, go }: Pick<NavigationProps, "menu" | "
               onClick={e => { if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return; e.preventDefault(); go(item.id); }}
               className={`flex min-h-11 items-center gap-3 rounded-xl border-l-[3px] px-3 py-2 text-[1rem] leading-tight transition-colors ${focusRing} ${active ? "border-drexel-gold bg-white font-semibold text-drexel-navy" : "border-transparent text-slate-100 hover:bg-white/10"}`}>
               <Icon name={item.id} className="size-5" />
-              <span className="min-w-0 break-words">{item.label}</span>
+              <span className="min-w-0 break-words">{item.label}</span>{!!item.count&&<span aria-label={item.count+" outstanding"} className="ml-auto rounded-full bg-drexel-gold px-2 py-0.5 text-xs font-bold text-drexel-navy">{item.count}</span>}
             </a>
           </li>;
         })}
@@ -90,7 +90,7 @@ export function MobileNavigation({ menu, current, go, account, dialogRef }: Navi
           </a>
         ))}
         <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-controls="portal-mobile-menu" aria-label={activeMore ? `Menu, current section ${currentLabel}` : "Menu and account"} className={thumb(activeMore || open)} onClick={() => { if (!dialogRef.current?.open) { dialogRef.current?.showModal(); setOpen(true); } }}>
-          <Icon name="more" className="size-5" />Menu
+          <Icon name="more" className="size-5" />Menu{remaining.some(m=>!!m.count)&&<span aria-hidden="true" className="absolute top-1 right-1 rounded-full bg-drexel-gold px-1.5 text-xs text-drexel-navy">{remaining.reduce((sum,m)=>sum+(m.count??0),0)}</span>}
         </button>
       </nav>
       <dialog id="portal-mobile-menu" ref={dialogRef} aria-labelledby="portal-mobile-menu-title" onClose={() => setOpen(false)} onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }} className="mb-0! max-h-[calc(100dvh-1rem)] w-full max-w-none! overflow-y-auto overscroll-contain rounded-t-3xl bg-drexel-navy-dark text-white lg:hidden">

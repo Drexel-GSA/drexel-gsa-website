@@ -7,11 +7,11 @@ import { HttpError } from "./http.ts";
 import { pushWorkflowNotion, workflowNotionConfig, workflowNotionInput } from "./workflow-sync.ts";
 import type { D1Database, Env } from "./types.ts";
 
-type Row = {id:number;target:"notion_event"|"notion_task"|"notion_website";payload:string;operation:"upsert"|"archive";attempts:number};
-export async function deliverNextNotion(db:D1Database,env:Env,actor:string,fetcher:typeof fetch=fetch, queue:"events"|"website"="events") {
-  if (env.WORKFLOW_NOTION_WRITE_ENABLED !== "true" || (queue==="website" && env.WORKFLOW_WEBSITE_ARCHIVE_ENABLED!=="true")) throw new HttpError(409,"Notion delivery is disabled in Cloudflare.");
-  const table = queue==="website" ? "workflow_website_outbox" : "event_workflow_outbox";
-  const allowed = (queue==="website" ? ["notion_website"] as const : ["notion_event","notion_task"] as const).filter(t=>workflowNotionConfig(env,t));
+type Row = {id:number;target:"notion_event"|"notion_task"|"notion_website"|"notion_request";payload:string;operation:"upsert"|"archive";attempts:number};
+export async function deliverNextNotion(db:D1Database,env:Env,actor:string,fetcher:typeof fetch=fetch, queue:"events"|"website"|"requests"="events") {
+  if (env.WORKFLOW_NOTION_WRITE_ENABLED !== "true" || (queue==="website" && env.WORKFLOW_WEBSITE_ARCHIVE_ENABLED!=="true") || (queue==="requests" && env.WORKFLOW_REQUEST_SYNC_ENABLED!=="true")) throw new HttpError(409,"Notion delivery is disabled in Cloudflare.");
+  const table = queue==="website" ? "workflow_website_outbox" : queue==="requests" ? "workflow_request_outbox" : "event_workflow_outbox";
+  const allowed = (queue==="website" ? ["notion_website"] as const : queue==="requests" ? ["notion_request"] as const : ["notion_event","notion_task"] as const).filter(t=>workflowNotionConfig(env,t));
   if (!allowed.length) throw new HttpError(409,"Configure separate GSA HQ Notion data sources first.");
   // A per-queue lock serializes workflow writes across Cloudflare requests.
   // Earlier unresolved rows for the same key prevent out-of-order writes.

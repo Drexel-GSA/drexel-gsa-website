@@ -13,9 +13,10 @@ export type WorkflowNotionEnv = Env & {
   WORKFLOW_NOTION_EVENTS_SOURCE?: string;
   WORKFLOW_NOTION_TASKS_SOURCE?: string;
   WORKFLOW_NOTION_WEBSITE_SOURCE?: string;
+  WORKFLOW_NOTION_REQUESTS_SOURCE?: string;
 };
 
-export type WorkflowNotionTarget = "notion_event" | "notion_task" | "notion_website";
+export type WorkflowNotionTarget = "notion_event" | "notion_task" | "notion_website" | "notion_request";
 type Operation = "upsert" | "archive";
 export type WorkflowNotionInput = { target: WorkflowNotionTarget; payload: Record<string, unknown>; operation: Operation };
 export type MirrorProjection = { target: WorkflowNotionTarget; key: string; revision: number; title: string; snapshot: string };
@@ -94,6 +95,17 @@ export function previewWorkflowSync(input: WorkflowNotionInput): MirrorProjectio
       department: string(p.department, 80, "department"), due: day(p.due),
       status: operation === "archive" ? "archived" : choice(p.status, ["proposed", "assigned", "accepted", "todo", "doing", "in_progress", "blocked", "done", "canceled", "superseded"] as const, "task status") };
     projection = { target, key: `task:${event_uuid}:${taskKey}`, revision, title };
+  } else if (target === "notion_request") {
+    if (operation !== "upsert") throw new Error("Request mirror supports status updates only.");
+    const reference = string(p.reference, 40, "reference");
+    const kind = choice(p.kind, ["cosponsor","feedback","lounge","equipment"] as const,"request kind");
+    const space = kind === "lounge" || kind === "equipment";
+    if (!(space ? /^SR-\d{4,}$/ : /^GSA-\d{5,}$/).test(reference)) throw new Error("Invalid request reference.");
+    const status = space ? choice(p.status, ["new","approved","declined","canceled","returned"] as const,"request status") : choice(p.status, ["new","triage","approved","declined","done"] as const,"request status");
+    const revision = integer(p.revision,1,Number.MAX_SAFE_INTEGER,"request revision");
+    const labels = {cosponsor:"Co-sponsorship", feedback:"Feedback", lounge:"Lounge", equipment:"Equipment"};
+    safe = {reference,kind,status,revision};
+    projection = {target,key:"request:"+reference,revision,title:reference+" · "+labels[kind]+" · "+status};
   } else if (target === "notion_website") {
     // Only reviewed public revisions. Drafts and confidential editorial fields remain in
     // Sanity/D1. Every archived public revision gets its own permanent key and is immutable.
@@ -153,12 +165,12 @@ function properties(p: MirrorProjection, checksum: string) {
 }
 
 export function workflowNotionConfig(env: WorkflowNotionEnv, target: WorkflowNotionTarget) {
-  const source = ({ notion_event: env.WORKFLOW_NOTION_EVENTS_SOURCE, notion_task: env.WORKFLOW_NOTION_TASKS_SOURCE, notion_website: env.WORKFLOW_NOTION_WEBSITE_SOURCE })[target]?.trim();
+  const source = ({ notion_event: env.WORKFLOW_NOTION_EVENTS_SOURCE, notion_task: env.WORKFLOW_NOTION_TASKS_SOURCE, notion_website: env.WORKFLOW_NOTION_WEBSITE_SOURCE, notion_request: env.WORKFLOW_NOTION_REQUESTS_SOURCE })[target]?.trim();
   const token = env.WORKFLOW_NOTION_TOKEN?.trim();
   if (!source || !ID.test(source) || !token) return null;
   // A dedicated source for each kind prevents accidental writes to the Docs or Calendar DB.
   const normalize = (s: string | undefined) => s?.trim().replace(/-/g, "").toLowerCase();
-  const configured = [env.WORKFLOW_NOTION_EVENTS_SOURCE, env.WORKFLOW_NOTION_TASKS_SOURCE, env.WORKFLOW_NOTION_WEBSITE_SOURCE].filter(Boolean).map(normalize);
+  const configured = [env.WORKFLOW_NOTION_EVENTS_SOURCE, env.WORKFLOW_NOTION_TASKS_SOURCE, env.WORKFLOW_NOTION_WEBSITE_SOURCE, env.WORKFLOW_NOTION_REQUESTS_SOURCE].filter(Boolean).map(normalize);
   if (new Set(configured).size !== configured.length ||
       [env.NOTION_DOCS_SOURCE, env.NOTION_CALENDAR_SOURCE, env.NOTION_TEAM_SOURCE].map(normalize).includes(normalize(source)) ||
       token === env.NOTION_WRITE_TOKEN?.trim() || token === env.NOTION_TOKEN?.trim()) return null;
@@ -177,7 +189,7 @@ export async function pushWorkflowNotion(
 ): Promise<MirrorResult> {
   const projection = previewWorkflowSync(input);
   const result = (status: MirrorStatus, extra: Omit<MirrorResult, "status" | "projection"> = {}): MirrorResult => ({ status, projection, ...extra });
-  if (env.WORKFLOW_NOTION_WRITE_ENABLED !== "true" || options.confirmed !== true) return result("preview");
+  if (env.WORKFLOW_NOTION_WRITE_ENABLED !== "true" || (projection.target==="notion_request" && env.WORKFLOW_REQUEST_SYNC_ENABLED!=="true") || options.confirmed !== true) return result("preview");
   const config = workflowNotionConfig(env, projection.target);
   if (!config) return result("not_configured", { reason: "Configure a dedicated HQ token and separate data sources before writing." });
   const fetcher = options.fetcher ?? fetch;

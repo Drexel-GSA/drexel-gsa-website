@@ -3,16 +3,18 @@ import { memberAccess, PAGES, type AccessState, type PolicySnapshot, type Flags,
 import type { Member } from "./types.ts";
 
 export type PreviewSection = { id: string; label: string; group: string };
-/** Matches consolidated portal navigation. Requests/reports are only links in Manage, not menu entries. */
-export function previewSections(access: AccessState, role: Member["role"]): PreviewSection[] {
+/** Matches consolidated portal navigation. The Requests menu respects either authorized request category. */
+export function previewSections(access: AccessState, role: Member["role"], department: string|null = null): PreviewSection[] {
   const has = (page: string) => access.pages.includes(page as Page);
   const admin = role === "admin";
   const pilot = (page: string) => admin && has("advanced") && has("advanced-" + page) && !!access.flags.ADVANCED_PORTAL_ENABLED;
   const base = (id: Page) => has(id) && (!["manage", "access-control"].includes(id) || admin);
+  const viewAll=(page:Page)=>has(page)&&(!access.policyEnabled||access.superAdmin||(access.grants[page].scope==="all"&&access.grants[page].actions.includes("view")));
   const sections: (PreviewSection & { visible: boolean })[] = [
     { id: "home", label: "Home", group: "Workspace", visible: true },
     { id: "calendar", label: "Calendar", group: "Workspace", visible: base("calendar") || pilot("calendar") || pilot("calendar-control") },
     { id: "plans", label: "Event plans", group: "Workspace", visible: base("plans") },
+    { id: "requests", label: "Requests", group: "Workspace", visible: viewAll("requests") || (viewAll("inventory") && (admin || department==="Student Life")) },
     { id: "team", label: "Team", group: "Team & knowledge", visible: base("team") || pilot("invites") },
     { id: "departments", label: "Departments", group: "Team & knowledge", visible: base("departments") || pilot("departments") || (pilot("awards") && !!access.flags.ADVANCED_AWARDS_ENABLED) },
     { id: "training", label: "Training", group: "Team & knowledge", visible: base("training") || pilot("training") },
@@ -44,5 +46,5 @@ export function previewRole(position: OrgRole, department: string | null, role: 
     return { page, label: PAGES[page], visible: access.pages.includes(page) && (!advanced || access.pages.includes("advanced")) && !featureOff, featureOff, grant: access.grants[page] as Grant };
   });
   return { position, department, role: synthetic.role, policyEnabled: current.policyEnabled, enforcementEnabled: policy.enabled, roles: ORG_ROLES,
-    current: rows(current), enforced: rows(enforced), currentSections: previewSections(current, synthetic.role), enforcedSections: previewSections(enforced, synthetic.role) };
+    current: rows(current), enforced: rows(enforced), currentSections: previewSections(current, synthetic.role,department), enforcedSections: previewSections(enforced, synthetic.role,department) };
 }

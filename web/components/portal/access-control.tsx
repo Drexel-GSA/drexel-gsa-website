@@ -93,7 +93,7 @@ export function AccessControl({refresh}:{refresh:()=>void}) {
 }
 
 type ConnectionCheck = {state:string;detail:string};
-type WorkflowStatus = {drafts:{id:number;title:string;event_date:string;revision:number}[];draftEnabled:boolean;archiveEnabled:boolean;scan:{scanned_at:string|null;last_error:string|null}|null;counts:{target:string;state:string;count:number}[];notion:{events:boolean;tasks:boolean;website:boolean};ai:boolean;sanity:boolean;delivery:string;checks:null|{notion:{events:ConnectionCheck;tasks:ConnectionCheck;website:ConnectionCheck};sanity:ConnectionCheck;ai:ConnectionCheck}};
+type WorkflowStatus = {drafts:{id:number;title:string;event_date:string;revision:number}[];draftEnabled:boolean;archiveEnabled:boolean;requestEnabled:boolean;scan:{scanned_at:string|null;last_error:string|null}|null;counts:{target:string;state:string;count:number}[];notion:{events:boolean;tasks:boolean;website:boolean;requests:boolean};ai:boolean;sanity:boolean;delivery:string;checks:null|{notion:{events:ConnectionCheck;tasks:ConnectionCheck;website:ConnectionCheck;requests:ConnectionCheck};sanity:ConnectionCheck;ai:ConnectionCheck}};
 function WorkflowConnections() {
   const {data,error,reload}=useLoad(()=>api<WorkflowStatus>("/access-control/workflow"));
   const act=useAction();
@@ -109,6 +109,7 @@ function WorkflowConnections() {
     {name:"GSA HQ Events", ready:data.notion.events, check:checks?.notion.events},
     {name:"GSA HQ Tasks", ready:data.notion.tasks, check:checks?.notion.tasks},
     {name:"GSA HQ Website Archive", ready:data.notion.website, check:checks?.notion.website},
+    {name:"GSA HQ Requests (private status mirror)", ready:data.notion.requests, check:checks?.notion.requests},
   ] : [];
   return <Panel title="Workflow connections & sync" actions={<div className="flex flex-wrap gap-2"><Button variant="quiet" disabled={act.busy} onClick={()=>{setChecked(null);reload();}}>Refresh queue</Button><Button disabled={act.busy} onClick={verify}>{act.busy?"Working…":"Verify connections"}</Button></div>}>
     <p className="text-sm text-slate-700">Cloudflare D1 is the event and task authority. Verify connections without changing external records.</p>
@@ -119,11 +120,11 @@ function WorkflowConnections() {
       </div>
       <div className="flex flex-wrap gap-3 text-sm"><a className="font-semibold underline" href="https://www.notion.so/my-integrations" target="_blank" rel="noreferrer">Manage Notion connections</a><a className="font-semibold underline" href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">Manage Cloudflare variables</a></div>
       {data.counts.length?<ul className="divide-y divide-slate-200">{data.counts.map(row=><li key={row.target+row.state} className="flex justify-between gap-3 py-2 text-sm"><span>{row.target.replaceAll("_"," ")} · {row.target==="sanity_draft"&&row.state==="pending"?"held for editorial review":row.state}</span><strong>{row.count}</strong></li>)}</ul>:<p className="text-sm text-slate-600">No queued workflow changes.</p>}
-      <p className="text-sm text-slate-700">{data.delivery==="manual-notion"?"Notion delivery is enabled for event and task snapshots.":"Notion delivery is disabled. Set WORKFLOW_NOTION_WRITE_ENABLED=true only after verifying dedicated HQ sources."} Published website archive: {data.archiveEnabled?"enabled":"disabled"}. Scheduled sync requires the separate Workflow Worker.</p>
+      <p className="text-sm text-slate-700">{data.delivery==="manual-notion"?"Notion delivery is enabled for event and task snapshots.":"Notion delivery is disabled. Set WORKFLOW_NOTION_WRITE_ENABLED=true only after verifying dedicated HQ sources."} Published website archive: {data.archiveEnabled?"enabled":"disabled"}. Request status mirror: {data.requestEnabled?"enabled":"disabled"}. Scheduled sync requires the separate Workflow Worker.</p>
       {data.delivery==="manual-notion"&&<Button disabled={act.busy} onClick={()=>setConfirm("batch")}>Run synchronization batch</Button>}
       {data.scan?.scanned_at&&<p className="text-xs text-slate-600">Last website scan: {data.scan.scanned_at}</p>}{data.scan?.last_error&&<Notice>{data.scan.last_error}</Notice>}
       {data.draftEnabled&&<div className="space-y-2"><h3 className="font-semibold">Approve a website draft</h3><p className="text-sm">Only the title will be copied to Sanity after approval. Existing published content is never edited by sync.</p>{data.drafts.length===0?<p className="text-sm">No current unlinked candidates.</p>:data.drafts.map(d=><div key={d.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2"><span>{d.title} · {d.event_date}</span><Button disabled={act.busy} onClick={()=>setConfirm(d.id)}>Approve draft title</Button></div>)}</div>}
-      {confirm!==null&&<div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3"><p className="text-sm">{confirm==="batch"?"Send a bounded batch of event, task and enabled public website archive snapshots to private Notion?":"Send this approved title to a draft in the public Sanity dataset? No internal details or event time will be copied. Publication requires the Website review process."}</p><div className="flex gap-2"><Button disabled={act.busy} onClick={send}>Confirm delivery</Button><Button variant="quiet" onClick={()=>setConfirm(null)}>Cancel</Button></div></div>}
+      {confirm!==null&&<div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3"><p className="text-sm">{confirm==="batch"?"Send a bounded batch of event, task, enabled request status and public website archive snapshots to private Notion?":"Send this approved title to a draft in the public Sanity dataset? No internal details or event time will be copied. Publication requires the Website review process."}</p><div className="flex gap-2"><Button disabled={act.busy} onClick={send}>Confirm delivery</Button><Button variant="quiet" onClick={()=>setConfirm(null)}>Cancel</Button></div></div>}
       {deliveryMessage&&<Notice>{deliveryMessage}</Notice>}
     </div>}
   </Panel>;

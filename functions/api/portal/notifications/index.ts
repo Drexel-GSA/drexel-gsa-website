@@ -5,6 +5,7 @@ import { pageScope } from "../../../../server/action-guard.ts";
  */
 import { json, portal, readJson } from "../../../../server/http.ts";
 import { prune } from "../../../../server/notify.ts";
+import { isManager } from "../../../../server/inventory.ts";
 import { canPublish } from "../../../../server/sanity.ts";
 
 export const onRequestGet = portal(async ({ env, data, waitUntil }) => {
@@ -26,8 +27,20 @@ export const onRequestGet = portal(async ({ env, data, waitUntil }) => {
     ).all();
     waiting = r.results;
   }
+  // Exact counts (not the first 200 rows), with the same view scope as the inbox routes.
+  const requestCounts: {cosponsor?:number;feedback?:number;lounge?:number;equipment?:number;returns?:number} = {};
+  if (allowed.includes("requests")) {
+    const r=await env.DB.prepare("SELECT kind,COUNT(*) AS n FROM requests WHERE status IN ('new','triage') GROUP BY kind").all<{kind:"cosponsor"|"feedback";n:number}>();
+    requestCounts.cosponsor=0;requestCounts.feedback=0;
+    for(const row of r.results) requestCounts[row.kind]=row.n;
+  }
+  if (allowed.includes("inventory") && isManager(data.member)) {
+    const r=await env.DB.prepare("SELECT kind,status,COUNT(*) AS n FROM org_requests WHERE status='new' OR (kind='equipment' AND status='approved') GROUP BY kind,status").all<{kind:"lounge"|"equipment";status:string;n:number}>();
+    requestCounts.lounge=0;requestCounts.equipment=0;requestCounts.returns=0;
+    for(const row of r.results) if(row.status==="approved") requestCounts.returns=row.n; else requestCounts[row.kind]=row.n;
+  }
   if (Math.random() < 0.05) waitUntil?.(prune(env.DB).run());
-  return json({ notifications: list.results, unread: (unread.results[0] as { n: number }).n, waiting });
+  return json({ notifications: list.results, unread: (unread.results[0] as { n: number }).n, waiting, requestCounts });
 });
 
 export const onRequestPost = portal(async ({ env, request, data }) => {

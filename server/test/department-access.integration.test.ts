@@ -419,3 +419,24 @@ test("role preview is admin-only, synthetic, department-scoped, and read-only", 
     assert.deepEqual((await advisor.json() as {currentSections:{id:string}[]}).currentSections.map(s=>s.id).sort(),["calendar","departments","home","resources","team"]);
   } finally { f.sqlite.close(); }
 });
+
+test("request status snapshots queue transactionally and badges are permission filtered",async()=>{
+  const f=fixture();
+  try{
+    const {onRequestGet:getNotes}=await import("../../functions/api/portal/notifications/index.ts");
+    f.sqlite.exec("INSERT INTO requests(kind,details,contact_email) VALUES('feedback','secret feedback','private@example.invalid'),('cosponsor','secret event','private@example.invalid');");
+    f.sqlite.exec("INSERT INTO org_requests(kind,org_name,contact_name,contact_email,starts_at,ends_at,purpose) VALUES('equipment','Secret Org','Private Name','private@example.invalid','2027-01-01T12:00:00Z','2027-01-01T14:00:00Z','private purpose'),('lounge','Secret Org','Private Name','private@example.invalid','2027-01-01T12:00:00Z','2027-01-01T14:00:00Z','private purpose');");
+    f.sqlite.exec("UPDATE org_requests SET status='approved' WHERE kind='equipment'; UPDATE requests SET status='triage' WHERE kind='feedback';");
+    const rows=f.sqlite.prepare("SELECT payload FROM workflow_request_outbox ORDER BY id").all();
+    assert.equal(rows.length,6);assert.doesNotMatch(JSON.stringify(rows),/private|secret/i);
+    assert.deepEqual(JSON.parse(String(rows[5].payload)),{reference:"GSA-00001",kind:"feedback",status:"triage",revision:2});
+    const counts=async(email:string)=>{const r=await f.request(email,"GET","/api/portal/notifications",undefined,getNotes);assert.equal(r.status,200);return (await r.json()).requestCounts;};
+    assert.deepEqual(await counts(root),{cosponsor:1,feedback:1,lounge:1,equipment:0,returns:1});
+    await f.mustPolicy({kind:"enabled",enabled:true});
+    assert.deepEqual(await counts(chair),{});
+    await f.rule(3,"requests",["view"],"all");
+    assert.deepEqual(await counts(chair),{cosponsor:1,feedback:1});
+    await f.rule(3,"requests",["view"],"department");
+    assert.deepEqual(await counts(chair),{});
+  }finally{f.sqlite.close();}
+});

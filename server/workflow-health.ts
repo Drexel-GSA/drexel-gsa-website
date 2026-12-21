@@ -10,6 +10,7 @@ const targets = {
   events: ["notion_event", "WORKFLOW_NOTION_EVENTS_SOURCE"],
   tasks: ["notion_task", "WORKFLOW_NOTION_TASKS_SOURCE"],
   website: ["notion_website", "WORKFLOW_NOTION_WEBSITE_SOURCE"],
+  requests: ["notion_request", "WORKFLOW_NOTION_REQUESTS_SOURCE"],
 } as const;
 const schema = { Name: "title", "Portal ID": "rich_text", "Portal Revision": "number", "Portal Snapshot": "rich_text", "Portal Digest": "rich_text" };
 
@@ -52,9 +53,9 @@ export async function verifySanity(env:Env,fetcher:typeof fetch=fetch):Promise<C
   } catch { return check("unreachable","Could not verify Sanity. No records were changed."); }
 }
 export async function verifyWorkflowConnections(env:Env,fetcher:typeof fetch=fetch) {
-  const [events,tasks,website,sanity]=await Promise.all([
-    verifyNotion(env,"notion_event",fetcher),verifyNotion(env,"notion_task",fetcher),verifyNotion(env,"notion_website",fetcher),verifySanity(env,fetcher)
+  const [events,tasks,website,requests,sanity]=await Promise.all([
+    verifyNotion(env,"notion_event",fetcher),verifyNotion(env,"notion_task",fetcher),verifyNotion(env,"notion_website",fetcher),verifyNotion(env,"notion_request",fetcher),verifySanity(env,fetcher)
   ]);
   const ai=env.AI ? check("configured","Workers AI binding present. Run an event plan to test model access; this check does not invoke AI.") : check("missing","Add Workers AI binding AI in Cloudflare.");
-  return { notion:{events,tasks,website},sanity,ai };
+  return { notion:{events,tasks,website,requests},sanity,ai };
 }
