@@ -268,6 +268,31 @@ test("reviewed training links are evidence, not credit transfers; scheduler lock
   } finally {f.sqlite.close();}
 });
 
+test("finance reconciliation lists qualified spend IDs and records evidence without altering either ledger",async()=>{
+  const {reconciliationReport,recordReconciliation}=await import("../workflow-reconciliation.ts");
+  const f=fixture();
+  try{
+    const member=f.sqlite.prepare("SELECT id FROM members WHERE email=?").get("life@drexel.edu")!.id;
+    assert.deepEqual((await reconciliationReport(f.db,"finance")).legacy,[]);
+    f.sqlite.prepare("INSERT INTO purchases(id,fiscal_year,department,title,amount_cents,actual_cents,requested_by) VALUES(?,?,?,?,?,?,?)").run(11,"FY27","Student Life","Synthetic purchase",1200,1100,member);
+    f.sqlite.prepare("INSERT INTO fin_years(id,label,starts_on,ends_on,created_by) VALUES(?,?,?,?,?)").run(21,"FY27","2026-07-01","2027-06-30","root");
+    f.sqlite.prepare("INSERT INTO fin_budgets(id,year_id,name) VALUES(?,?,?)").run(31,21,"Synthetic budget");
+    f.sqlite.prepare("INSERT INTO fin_spend(id,budget_id,item,amount_cents,requested_by) VALUES(?,?,?,?,?)").run(42,31,"Synthetic purchase",1100,"root");
+    f.sqlite.prepare("INSERT INTO fin_spend(id,budget_id,item,amount_cents,requested_by) VALUES(?,?,?,?,?)").run(41,31,"Other synthetic purchase",900,"root");
+    const report=await reconciliationReport(f.db,"finance");
+    assert.deepEqual(report.legacy.map(r=>r.id),[11]);
+    assert.deepEqual(report.advanced.map(r=>r.id),[41,42]);
+    const snapshot=()=>JSON.stringify([f.sqlite.prepare("SELECT * FROM purchases ORDER BY id").all(),f.sqlite.prepare("SELECT * FROM fin_spend ORDER BY id").all()]);
+    const before=snapshot();
+    await recordReconciliation(f.db,"finance",11,42,"Synthetic reviewed correspondence","root");
+    const after=await reconciliationReport(f.db,"finance");
+    assert.equal(after.links.length,1);
+    assert.equal(after.links[0].needs_review,false);
+    assert.equal(snapshot(),before);
+    await assert.rejects(recordReconciliation(f.db,"finance",11,41,"Duplicate legacy link","root"),/already be linked/);
+  }finally{f.sqlite.close();}
+});
+
 test("local event rehearsal: generated departmental task, reviewed acceptance, Notion mirror, reviewed task completion and outbound new revision",async()=>{
   const {scanInbound,decideInbound}=await import("../workflow-inbound.ts");
   const {deliverNextNotion}=await import("../workflow-delivery.ts");
