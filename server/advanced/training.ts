@@ -41,15 +41,18 @@ export const parse = (json: string | null): Block[] => {
 
 /** Required, published training, and who has finished all of it that applies to them. */
 export async function trainingStatus(db: D1Database) {
-  const [mods, done] = await Promise.all([
+  const [mods, done, legacy, legacyDone] = await Promise.all([
     db.prepare("SELECT id, departments FROM advanced_training_modules WHERE active = 1 AND required = 1 AND published_at IS NOT NULL").all<{ id: number; departments: string | null }>(),
     db.prepare(VALID_COMPLETIONS).all<{ member_id: number; module_id: number }>(),
+    db.prepare("SELECT id FROM training_modules WHERE active = 1 AND required = 1").all<{ id: number }>(),
+    db.prepare("SELECT member_id, module_id FROM training_completions").all<{ member_id: number; module_id: number }>(),
   ]);
   const have = new Set(done.results.map((d) => `${d.member_id}:${d.module_id}`));
-  /** null when nothing is required of this person. */
+  const legacyHave = new Set(legacyDone.results.map(d => `${d.member_id}:${d.module_id}`));
+  /** Both catalogs count; no completion credit is transferred by matching titles or slugs. */
   return (person: { id: number; department: string | null }): boolean | null => {
     const mine = mods.results.filter((m) => forDepartment(m.departments, person.department));
-    return mine.length ? mine.every((m) => have.has(`${person.id}:${m.id}`)) : null;
+    return mine.length || legacy.results.length ? mine.every((m) => have.has(`${person.id}:${m.id}`)) && legacy.results.every(m => legacyHave.has(`${person.id}:${m.id}`)) : null;
   };
 }
 

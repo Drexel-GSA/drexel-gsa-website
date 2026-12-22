@@ -1,11 +1,11 @@
+import { advancedNotionSetup } from "./notion-config.ts";
 /**
  * Keeps the portal calendar and the "Board calendar" database in Notion in step, both ways.
  * Needs NOTION_TOKEN (a connection that can read, insert and update content, shared with that database)
  * and NOTION_CALENDAR_SOURCE (the database's data source id).
  *
  * Portal changes go to Notion as they happen. Notion changes come back when the calendar is opened (at most every
- * couple of minutes) or when an admin syncs. If a date changed on both sides since the last sync, each side's changed
- * details are kept, and where both changed the same detail, Notion's wins.
+ * couple of minutes) or when an admin syncs. If a date changed on both sides since the last sync, preserve both copies for review.
  *
  * Tasks: "Assigned to" holds names, separated by commas, matched to board members by name or email. "For event" links
  * a task to its event's page.
@@ -36,16 +36,14 @@ export type CalendarPage = { id: string; last_edited_time: string; in_trash?: bo
 export type Row = Entry & { workflow_event_uuid?:string|null; updated_at: string | null; notion_page_id: string | null; notion_hash: string | null; notion_synced_at: string | null };
 
 export function calendarSetup(env: Env) {
-  const token = env.ADVANCED_NOTION_ENABLED === "true" ? env.NOTION_WRITE_TOKEN?.trim() : undefined;
-  const source = env.NOTION_CALENDAR_SOURCE?.trim();
-  return token && source ? { token, source } : null;
+  return advancedNotionSetup(env, "calendar");
 }
 
 async function call<T>(env: Env, method: string, path: string, body: unknown, fetcher: typeof fetch): Promise<T> {
   const setup = calendarSetup(env);
   if (!setup) throw new HttpError(409, "The Notion calendar isn't connected yet.");
   const res = await fetcher(`${env.NOTION_API_URL?.trim() || "https://api.notion.com"}/v1/${path}`, {
-    method,
+    method, redirect: "manual",
     headers: { authorization: `Bearer ${setup.token}`, "notion-version": "2025-09-03", "content-type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   }).catch(() => null);
@@ -191,6 +189,17 @@ async function resolveEvent(db: D1Database, body: Record<string, unknown>) {
 
 const unknownNote = (title: string, unknown: string[]) => `"${title}": ${unknown.map((n) => `"${n}"`).join(", ")} ${unknown.length === 1 ? "isn't" : "aren't"} on the board, so ${unknown.length === 1 ? "was" : "were"} left off the task.`;
 
+/** Compare normalized values, not second-resolution timestamps. */
+async function localHash(db: D1Database, row: Row): Promise<string> {
+  const outgoing = toProps(row, await extrasFor(db, row));
+  const properties = Object.fromEntries(Object.entries(outgoing).map(([name, value]) => {
+    const [type, inner] = Object.entries(value)[0];
+    return [name, { type, [type]: type === "title" || type === "rich_text"
+      ? (inner as {text:{content:string}}[]).map(t => ({plain_text:t.text.content})) : inner }];
+  })) as CalendarPage["properties"];
+  return fromPage({ id: "", last_edited_time: "", properties }).hash;
+}
+
 // ---- pushing one portal change ----
 
 /**
@@ -204,10 +213,14 @@ export async function pushEntry(env: Env, db: D1Database, id: number, touched: s
   if (row.notion_page_id) {
     const current = await call<CalendarPage>(env, "GET", `pages/${row.notion_page_id}`, null, fetcher).catch((e: unknown) => (e instanceof HttpError && e.status === 404 ? null : Promise.reject(e)));
     if (!current || current.in_trash || current.archived) {
-      row = { ...row, notion_page_id: null };
+      throw new HttpError(409, "The linked Notion date is unavailable or archived. Review it before resynchronizing.");
     } else {
       const parsed = fromPage(current);
-      if (parsed.hash !== row.notion_hash) row = (await applyNotion(db, row, parsed, new Set(touched))) ?? row;
+      if (parsed.hash !== row.notion_hash) {
+        if (parsed.hash !== await localHash(db,row) && (touched.length || !row.notion_hash || row.notion_hash !== await localHash(db,row))) throw new HttpError(409, "Both calendar copies changed. Review the conflict before resynchronizing.");
+        if (parsed.hash !== await localHash(db,row)) row = (await applyNotion(db, row, parsed, new Set(touched))) ?? row;
+        else await db.prepare("UPDATE advanced_deadlines SET notion_hash = ?1, notion_synced_at = ?2 WHERE id = ?3").bind(parsed.hash,now(),row.id).run();
+      }
     }
   }
   const properties = toProps(row, await extrasFor(db, row));
@@ -310,19 +323,15 @@ async function listPages(env: Env, fetcher: typeof fetch) {
       throw e;
     });
     pages.push(...r.results);
+    if (r.has_more && (!r.next_cursor || r.next_cursor === cursor)) throw new HttpError(502, "Incomplete Notion calendar listing; no updates made.");
     cursor = r.has_more ? r.next_cursor : null;
   } while (cursor && pages.length < 3000);
+  if (cursor) throw new HttpError(409, "Calendar listing exceeds the safe limit; no updates made.");
   return pages.filter((p) => !p.in_trash && !p.archived);
 }
 
 const COLS = ["title", "kind", "category", "due_on", "end_on", "start_time", "end_time", "location", "stage", "status", "event_id", "department", "owner_email", "notes"] as const;
 const N = COLS.length;
-
-const sameTitle = (a: unknown, b: unknown) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
-
-/** Whether this database deleted the date with this id. Only then may its Notion page be trashed. */
-const deletedHere = async (db: D1Database, id: number) =>
-  Boolean(await db.prepare("SELECT 1 FROM audit_log WHERE entity = 'deadline' AND entity_id = ?1 AND action = 'delete' LIMIT 1").bind(id).first());
 
 /** A task whose event is in Notion, but whose page doesn't link to it yet (it was saved before the event reached Notion). */
 const missingLink = (row: Row, parsed: Parsed, byId: Map<number, Row>) =>
@@ -343,20 +352,15 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
     let row = byPage.get(page.id.replace(/-/g, ""));
     if (!row && parsed.portalId) {
       const linked = byId.get(parsed.portalId);
-      // Its page id wasn't saved last time: link it again, but only if it is the same date (another database's
-      // Portal IDs can point at unrelated dates here).
+      // A numeric Portal ID is not enough to establish identity across databases.
+      if (linked) seen.add(linked.id);
       if (linked?.workflow_event_uuid) {
         out.problems.push("A Notion page references a workflow-managed task or event; it was skipped.");
         continue;
       }
-      if (linked && !linked.notion_page_id && sameTitle(linked.title, parsed.body.title)) row = linked;
-      else if (!linked && (await deletedHere(db, parsed.portalId))) {
-        // Deleted in the portal while Notion was out of reach.
-        if (budget-- > 0) await trashPage(env, page.id, fetcher);
-        out.deleted++;
-        continue;
-      }
-      // Otherwise it's new to this database (say, a new database linked to an existing calendar): it's added below.
+      out.conflicts++;
+      out.problems.push("A Notion page has an unmatched Portal ID; both records were retained for review.");
+      continue;
     }
     if (!row) {
       // Added in Notion.
@@ -374,6 +378,7 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
           if (m.ids.length) await db.batch(setAssignees(db, created!.id, m.ids));
           if (m.unknown.length) out.problems.push(unknownNote(v.title, m.unknown));
         }
+        await db.prepare("UPDATE advanced_deadlines SET notion_hash = ?1, notion_synced_at = ?2 WHERE id = ?3").bind(parsed.hash, now(), created!.id).run();
         await audit(db, ACTOR, "create", "deadline", created!.id, { title: v.title, from: "notion" }).run();
         if (budget-- > 0) await pushEntry(env, db, created!.id, [], fetcher); // writes the Portal ID back
         out.added++;
@@ -390,19 +395,21 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
       // Only how the page is read changed (say, the portal now reads a new column that's still empty): remember it, quietly.
       await db.prepare("UPDATE advanced_deadlines SET notion_hash = ?1 WHERE id = ?2").bind(parsed.hash, row.id).run();
     }
-    const portalChanged = !row.notion_synced_at || (row.updated_at ?? "") > row.notion_synced_at;
+    const currentHash = await localHash(db,row);
+    if (currentHash === parsed.hash && parsed.hash !== row.notion_hash) {
+      await db.prepare("UPDATE advanced_deadlines SET notion_hash = ?1, notion_synced_at = ?2 WHERE id = ?3").bind(parsed.hash,now(),row.id).run();
+      continue;
+    }
+    const portalChanged = !row.notion_hash || currentHash !== row.notion_hash;
     if (notionChanged) {
-      if (portalChanged) out.conflicts++;
+      if (portalChanged) {
+        out.conflicts++;
+        out.problems.push(`Calendar record #${row.id}: both copies changed. No changes made; compare and align the entries, then sync again.`);
+        continue;
+      }
       try {
-        // Notion's changed details come in. If the portal also changed since the last sync, its other details stay,
-        // and the merged date goes back to Notion.
-        const merged = await applyNotion(db, row, parsed, new Set(), out.problems);
+        await applyNotion(db, row, parsed, new Set(), out.problems);
         out.from_notion++;
-        if (portalChanged && merged && budget-- > 0) {
-          await db.prepare("UPDATE advanced_deadlines SET notion_synced_at = NULL WHERE id = ?1").bind(row.id).run();
-          await pushEntry(env, db, row.id, [], fetcher);
-          out.to_notion++;
-        }
       } catch (e) {
         out.problems.push(`"${name(parsed)}" wasn't updated from Notion: ${(e as Error).message}`);
       }
@@ -430,16 +437,9 @@ export async function syncCalendar(env: Env, db: D1Database, fetcher: typeof fet
     }
     budget--;
     const page = await call<CalendarPage>(env, "GET", `pages/${row.notion_page_id}`, null, fetcher).catch((e: unknown) => (e instanceof HttpError && e.status === 404 ? null : Promise.reject(e)));
-    if (page && (page.in_trash || page.archived)) {
-      await db.batch([
-        db.prepare("DELETE FROM task_assignees WHERE entry_id = ?1").bind(row.id),
-        db.prepare("UPDATE advanced_deadlines SET event_id = NULL WHERE event_id = ?1 AND workflow_event_uuid IS NULL").bind(row.id),
-        db.prepare("DELETE FROM advanced_deadlines WHERE id = ?1").bind(row.id),
-        audit(db, ACTOR, "delete", "deadline", row.id, { title: row.title, due_on: row.due_on, from: "notion" })]);
-      out.deleted++;
-    } else if (!page) {
-      // Gone for good in Notion: unlink, and it goes back on the next sync.
-      await db.prepare("UPDATE advanced_deadlines SET notion_page_id = NULL, notion_hash = NULL, notion_synced_at = NULL WHERE id = ?1").bind(row.id).run();
+    if (!page || page.in_trash || page.archived) {
+      out.conflicts++;
+      out.problems.push("A linked Notion date is unavailable or archived. The portal record was retained for review.");
     }
   }
   return out;

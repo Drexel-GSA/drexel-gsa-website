@@ -2,16 +2,17 @@
 import { ADMIN_FIELDS, BOARD_FIELDS, COOP, LABELS, LEVELS, PROFILE_FIELDS, readGraduation, SHIRTS, type Profile, type ProfileField } from "../web/components/portal/profile-fields.ts";
 import { HttpError } from "./http.ts";
 import type { D1Database, D1PreparedStatement, Member } from "./types.ts";
-import { date, oneOf, str } from "./validate.ts";
+import { oneOf, str } from "./validate.ts";
 
 /** D1 refuses rows over 2 MB. The browser shrinks photos before sending them. */
 export const MAX_FILE = 1_900_000;
 export type FileKind = "photo" | "resume";
 
-const MAX: Partial<Record<ProfileField, number>> = { first_name: 60, last_name: 60, college: 200, cuisine: 120, hobbies: 300, dietary: 300, bio: 1000 };
+const MAX: Partial<Record<ProfileField, number>> = { first_name: 60, last_name: 60, college: 200, cuisine: 120, hobbies: 300, dietary: 300, bio: 1000, fun_fact: 300 };
 
 /** Checks the profile fields present in a request. Fields that aren't sent stay as they are. */
 export function readProfile(body: Record<string, unknown>, opts: { admin: boolean; today?: string }): Partial<Profile> {
+  if ("dob" in body) throw new HttpError(400, "The portal no longer collects birth dates.");
   const out: Partial<Profile> = {};
   for (const f of PROFILE_FIELDS) {
     if (!(f in body)) continue;
@@ -19,11 +20,7 @@ export function readProfile(body: Record<string, unknown>, opts: { admin: boolea
     if (f === "level") out[f] = oneOf(body, f, LEVELS);
     else if (f === "coop") out[f] = oneOf(body, f, COOP);
     else if (f === "shirt") out[f] = oneOf(body, f, SHIRTS);
-    else if (f === "dob") {
-      const d = date(body, f);
-      if (d && (d < "1930-01-01" || d > (opts.today ?? new Date().toISOString().slice(0, 10)))) throw new HttpError(400, "Date of birth must be in the past.");
-      out[f] = d;
-    } else if (f === "phone") {
+    else if (f === "phone") {
       const p = str(body, f, { max: 30 });
       if (p && (!/^\+?[\d\s().-]+$/.test(p) || p.replace(/\D/g, "").length < 7)) throw new HttpError(400, "Phone must be a phone number.");
       out[f] = p;

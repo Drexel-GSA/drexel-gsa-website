@@ -17,7 +17,7 @@ export const onRequestPut = portal(async ({ env, request, data }) => {
     env.DB.prepare("SELECT id, kind, departments, auto FROM checklist_steps WHERE id = ?1 AND archived = 0").bind(stepId).first<{ kind: string; departments: string | null; auto: string | null }>(),
   ]);
   if (!member || !step) throw new HttpError(404, "Not found.");
-  if (step.kind !== (member.active ? "joining" : "leaving") || !appliesTo(step, member.department)) throw new HttpError(409, "That step isn't on this person's checklist.");
+  if ((step.kind !== (member.active ? "joining" : "leaving") && !(member.active && step.kind === "leaving" && data.member.role === "admin")) || !appliesTo(step, member.department)) throw new HttpError(409, "That step isn't on this person's checklist.");
   if (data.member.role !== "admin" && (memberId !== data.member.id || step.auto || state === "skipped")) {
     throw new HttpError(403, "Only portal admins can change that step.");
   }

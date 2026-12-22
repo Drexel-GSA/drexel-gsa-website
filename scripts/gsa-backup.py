@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Scheduled GSA backup. No cleartext artifacts or provider credentials leave the runner."""
-import argparse, gzip, hashlib, json, os, pathlib, shutil, sqlite3, subprocess, tarfile, tempfile, time
+import argparse, base64, binascii, gzip, hashlib, json, os, pathlib, re, shutil, sqlite3, subprocess, tarfile, tempfile, time
 from datetime import datetime, timezone
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -98,6 +98,16 @@ def validate_d1(path, directory):
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not {"members", "d1_migrations"}.issubset(tables):
             raise RuntimeError("Restored database missing expected portal tables.")
+        if "member_files" in tables:
+            # A successful SQLite integrity check alone does not prove attachment bytes were recovered.
+            for kind, mime, size, data in db.execute("SELECT kind,type,size,data FROM member_files"):
+                if not isinstance(data, bytes) or len(data) != size:
+                    raise RuntimeError("Restored member file is missing bytes or has an inconsistent size.")
+                valid = (mime == "application/pdf" and data.startswith(b"%PDF-")) if kind == "resume" else (
+                    (mime == "image/jpeg" and data.startswith(b"\xff\xd8\xff")) or
+                    (mime == "image/png" and data.startswith(b"\x89PNG")))
+                if not valid:
+                    raise RuntimeError("Restored member file has an invalid format.")
     return len(tables)
 
 def encrypt(path, cert, target):
@@ -143,13 +153,30 @@ def publish(path, kind, cert, directory, run_id, fixture_key=None):
             f.write(f"- {kind}: verified ciphertext, {target.stat().st_size} bytes, SHA-256 `{sha}`\n  Object: `{object_key}`\n")
     download.unlink()
 
+def canonical_certificate(value):
+    """Accept an exact public PEM with LF/CRLF or literal escaped newlines. Never log input."""
+    value = value.strip().lstrip("\ufeff").replace("\\r\\n", "\n").replace("\\n", "\n").strip()
+    if "PRIVATE KEY" in value:
+        raise RuntimeError("Use the public recovery certificate only, never a private key.")
+    match = re.fullmatch(r"-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\s]+?)\s*-----END CERTIFICATE-----", value)
+    if not match:
+        raise RuntimeError("Recovery certificate secret is not a single public PEM certificate (check the header and footer).")
+    try:
+        der = base64.b64decode("".join(match.group(1).split()), validate=True)
+    except (ValueError, binascii.Error):
+        raise RuntimeError("Recovery certificate secret contains invalid base64 text.") from None
+    if not der:
+        raise RuntimeError("Recovery certificate has no data.")
+    body = base64.b64encode(der).decode("ascii")
+    return "-----BEGIN CERTIFICATE-----\n" + "\n".join(body[i:i+64] for i in range(0,len(body),64)) + "\n-----END CERTIFICATE-----\n"
+
 def perform(mode, directory):
     # Require a public recovery certificate; the private key must never be in GitHub.
     cert = directory / "recipient.pem"
-    cert.write_text(required("BACKUP_RECIPIENT_CERT_PEM"), encoding="utf-8")
-    if "PRIVATE KEY" in cert.read_text():
-        raise RuntimeError("Use the public recovery certificate only, never a private key.")
-    run(["openssl", "x509", "-in", str(cert), "-noout", "-checkend", "86400"], label="Recovery certificate validation")
+    cert.write_text(canonical_certificate(required("BACKUP_RECIPIENT_CERT_PEM")), encoding="ascii")
+    run(["openssl", "x509", "-in", str(cert), "-noout"], label="Recovery certificate X.509 parsing")
+    run(["openssl", "x509", "-in", str(cert), "-noout", "-checkend", "86400"], label="Recovery certificate expiration check")
+    print("Public recovery certificate parsed and expiry check passed.", flush=True)
     aws_env(); aws_env(True)
     run_id = os.environ.get("GITHUB_RUN_ID", str(int(time.time()))).replace("/", "-")
     if mode in ("sanity", "both"):
@@ -178,9 +205,21 @@ def self_test(directory, verify_remote=False):
     cert, key = directory / "test-cert.pem", directory / "test-key.pem"
     run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key),
          "-out", str(cert), "-days", "2", "-subj", "/CN=Ephemeral test"], label="Fixture key generation")
+    original_pem = cert.read_text()
+    assert canonical_certificate(original_pem.replace("\n","\r\n")) == original_pem
+    assert canonical_certificate(original_pem.replace("\n","\\n")) == original_pem
+    for malformed in ("", "-----BEGIN PRIVATE KEY-----", "-----BEGIN CERTIFICATE-----!!-----END CERTIFICATE-----"):
+        try:
+            canonical_certificate(malformed)
+        except RuntimeError:
+            pass
+        else:
+            raise RuntimeError("Invalid recovery material was accepted.")
     sql = directory / "fixture.sql"
-    sql.write_text("CREATE TABLE members(id INT PRIMARY KEY); INSERT INTO members VALUES(1); CREATE TABLE d1_migrations(id INT);", encoding="utf-8")
-    assert validate_d1(sql, directory) == 2
+    sql.write_text("CREATE TABLE members(id INT PRIMARY KEY); INSERT INTO members VALUES(1); CREATE TABLE d1_migrations(id INT); "
+                   "CREATE TABLE member_files(kind TEXT,type TEXT,size INT,data BLOB); "
+                   "INSERT INTO member_files VALUES('resume','application/pdf',8,X'255044462D312E37');", encoding="utf-8")
+    assert validate_d1(sql, directory) == 3
     src = directory / "sanity"
     src.mkdir()
     (src / "data.ndjson").write_text('{"_id":"drafts.fixture","_type":"page"}\n', encoding="utf-8")
@@ -195,6 +234,10 @@ def self_test(directory, verify_remote=False):
         encrypt(original, cert, encrypted)
         decrypt(encrypted, cert, key, recovered)
         assert digest(original) == digest(recovered)
+        if original == sql:
+            isolated = directory / "decrypted-sql-check"
+            isolated.mkdir()
+            assert validate_d1(recovered, isolated) == 3
         # Tamper protection: modified authenticated ciphertext must not decrypt.
         bad = directory / (original.name + ".bad.cms")
         data = bytearray(encrypted.read_bytes()); data[-10] ^= 1

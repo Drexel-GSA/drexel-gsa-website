@@ -33,7 +33,7 @@ export const loadSteps = async (db: D1Database) =>
   (await db.prepare("SELECT id, kind, title, detail, owner, departments, auto, sort FROM checklist_steps WHERE archived = 0 ORDER BY kind, sort, id").all<Step>()).results;
 
 /** Everyone's checklist (or one person's): joining for people on the board, leaving for people who left. */
-export async function loadChecklists(db: D1Database, memberId?: number): Promise<PersonChecklist[]> {
+export async function loadChecklists(db: D1Database, memberId?: number, requestedKind?: ChecklistKind): Promise<PersonChecklist[]> {
   const only = memberId ? " WHERE m.id = ?1" : "";
   const one = (sql: string) => (memberId ? db.prepare(sql).bind(memberId) : db.prepare(sql));
   const [people, marks, trained, office, grants, steps] = await Promise.all([
@@ -57,7 +57,7 @@ export async function loadChecklists(db: D1Database, memberId?: number): Promise
       systems: grants.results.filter((g) => g.member_id === p.id).map((g) => g.system),
       invited: Boolean(p.invited_at),
     };
-    const kind: ChecklistKind = p.active ? "joining" : "leaving";
+    const kind: ChecklistKind = requestedKind ?? (p.active ? "joining" : "leaving");
     return { id: p.id, name: p.name, department: p.department, title: p.title, active: p.active, offboarded_at: p.offboarded_at, created_at: p.created_at, photo: p.photo, kind, items: checklist(kind, steps, p.department, facts, marks.results.filter((m) => m.member_id === p.id)) };
   });
 }

@@ -65,7 +65,7 @@ export function Checklist({ person, me, onChange }: { person: PersonChecklist; m
           );
         })}
       </ol>
-      {admin && done < total && (
+      {admin && person.kind === "joining" && done < total && (
         <Button
           variant="quiet"
           className="mt-3"
@@ -96,11 +96,11 @@ export function MyChecklist({ personId, me }: { personId: number; me: Me }) {
 
 /** Admin page: everyone's progress, and the steps themselves. */
 export function Checklists({ me }: { me: Me }) {
-  const data = useLoad(() => api<Loaded>("/checklists"));
   const [kind, setKind] = useState<ChecklistKind>("joining");
+  const data = useLoad(() => api<Loaded>(`/checklists?kind=${kind}`), kind);
   const [open, setOpen] = useState<number | null>(null);
   const [showDone, setShowDone] = useState(false);
-  const people = (data.data?.people ?? []).filter((p) => p.kind === kind);
+  const people = (data.data?.people ?? []).filter((p) => p.kind === kind && (kind === "leaving" || p.active));
   const left = (p: PersonChecklist) => p.items.filter((i) => i.state === "open").length;
   const busy = people.filter((p) => left(p) > 0).sort((a, b) => progress(a.items).done / (a.items.length || 1) - progress(b.items).done / (b.items.length || 1));
   const finished = people.filter((p) => left(p) === 0);
@@ -113,7 +113,7 @@ export function Checklists({ me }: { me: Me }) {
           <Avatar name={p.name} department={p.department} photo={photoUrl(p)} done={total ? done / total : 1} size={54} />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold text-drexel-navy">{p.name}</span>
-            <span className="block text-sm text-slate-600">{[p.title, p.kind === "leaving" && p.offboarded_at ? `left ${day(p.offboarded_at.slice(0, 10))}` : null].filter(Boolean).join(", ")}</span>
+            <span className="block text-sm text-slate-600">{[p.title, p.kind === "leaving" ? (p.offboarded_at ? `left ${day(p.offboarded_at.slice(0, 10))}` : "Active · prepare handover") : null].filter(Boolean).join(", ")}</span>
             {next && <span className="mt-0.5 block text-sm text-slate-700">Next: {next.title}</span>}
           </span>
           <span className="shrink-0 text-right font-semibold text-drexel-navy">{done}/{total}</span>
@@ -126,7 +126,7 @@ export function Checklists({ me }: { me: Me }) {
   return (
     <div className="space-y-8">
       <Panel title="Checklists">
-        <p className="-mt-3 mb-5 max-w-prose text-slate-700">Everyone on the board has a joining checklist. When someone leaves, they get a leaving one. Steps tick themselves when the portal can see they are done, such as a finished profile or access marked removed.</p>
+        <p className="-mt-3 mb-5 max-w-prose text-slate-700">Everyone on the board has a joining checklist. Prepare a leaving checklist before offboarding. After sign-in is removed, admins can continue marking the same checklist. Steps tick themselves when the portal can see they are done, such as a finished profile or access marked removed.</p>
         <div role="tablist" className="mb-6 inline-flex rounded-full bg-white p-1 ring-1 ring-slate-200">
           {(["joining", "leaving"] as const).map((k) => (
             <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => (setKind(k), setOpen(null))} className={`min-h-10 rounded-full px-5 font-semibold ${kind === k ? "bg-drexel-navy text-white" : "text-drexel-navy"}`}>
@@ -135,7 +135,7 @@ export function Checklists({ me }: { me: Me }) {
           ))}
         </div>
         {data.error && <Notice>{data.error}</Notice>}
-        {data.data && !busy.length && <p className="rounded-2xl bg-white p-4">{kind === "joining" ? "Everyone on the board has finished joining." : "Nothing is left to do for people who left."}</p>}
+        {data.data && !busy.length && <p className="rounded-2xl bg-white p-4">{kind === "joining" ? "Everyone on the board has finished joining." : "No open leaving checklist steps."}</p>}
         <ul className="grid gap-3">{busy.map(row)}</ul>
         {finished.length > 0 && (
           <div className="mt-6">

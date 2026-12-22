@@ -7,7 +7,6 @@ import { COOP, LABELS, LEVELS, readGraduation, SHIRTS, type Profile, type Profil
 import { HttpError } from "./http.ts";
 import type { FileKind } from "./profile.ts";
 import type { D1Database, Env, Member } from "./types.ts";
-import { isDate } from "./validate.ts";
 
 type Text = { plain_text: string }[];
 type Prop =
@@ -135,8 +134,6 @@ export function toPerson(page: NotionPage): Person {
   set("coop", coop, pick(COOP, coop?.replace(/^yes\s+/i, "") ?? null));
   const shirt = get("Shirt Size");
   set("shirt", shirt, pick(SHIRTS, shirt?.split(",")[0].trim() ?? null));
-  const dob = get("DOB")?.slice(0, 10) ?? null;
-  set("dob", dob, dob && isDate(dob) ? dob : null);
   const number = get("Number");
   set("phone", number, number && number.replace(/\D/g, "").length >= 7 ? phone(number) : null, 30);
 

@@ -1,3 +1,4 @@
+import { advancedNotionSetup } from "./notion-config.ts";
 /**
  * Documents kept in the Notion Docs database. Notion holds them: the file in the File column, the text in the page,
  * one heading per section. The portal keeps a copy (library_docs, library_sections) for reading, searching and linking,
@@ -12,9 +13,7 @@ import { categoryFromLabel, categoryLabel, LIBRARY_LIMITS, readHeading, slugify,
 export const DOC_COLUMNS = "id, slug, title, category, edition, summary, file_name, link, notion_url, sections, synced_at";
 
 export function docsSetup(env: Env) {
-  const token = env.ADVANCED_NOTION_ENABLED === "true" ? env.NOTION_WRITE_TOKEN?.trim() : undefined;
-  const source = env.NOTION_DOCS_SOURCE?.trim();
-  return token && source ? { token, source } : null;
+  return advancedNotionSetup(env, "docs");
 }
 
 const api = (env: Env) => `${env.NOTION_API_URL?.trim() || "https://api.notion.com"}/v1/`;
@@ -24,7 +23,7 @@ async function call<T>(env: Env, method: string, path: string, body: unknown, fe
   if (!setup) throw new HttpError(409, "The Notion Docs database isn't connected yet.");
   const headers: Record<string, string> = { authorization: `Bearer ${setup.token}`, "notion-version": "2025-09-03" };
   if (!form) headers["content-type"] = "application/json";
-  const res = await fetcher(api(env) + path, { method, headers, body: form ?? (body ? JSON.stringify(body) : undefined) }).catch(() => null);
+  const res = await fetcher(api(env) + path, { method, redirect: "manual", headers, body: form ?? (body ? JSON.stringify(body) : undefined) }).catch(() => null);
   if (!res) throw new HttpError(502, "Notion couldn't be reached.");
   if (res.ok) return (await res.json()) as T;
   if (res.status === 401) throw new HttpError(502, "Notion didn't accept the saved key.");
@@ -185,8 +184,10 @@ async function listPages(env: Env, fetcher: typeof fetch) {
   do {
     const r: { results: DocPage[]; has_more: boolean; next_cursor: string | null } = await call(env, "POST", `data_sources/${encodeURIComponent(docsSetup(env)!.source)}/query`, { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }, fetcher);
     pages.push(...r.results);
+    if (r.has_more && (!r.next_cursor || r.next_cursor === cursor)) throw new HttpError(502, "Incomplete Notion document listing; no changes made.");
     cursor = r.has_more ? r.next_cursor : null;
   } while (cursor && pages.length < 1000);
+  if (cursor) throw new HttpError(409, "Notion document listing exceeds the safe limit; no changes made.");
   return pages.filter((p) => !p.in_trash && !p.archived);
 }
 
@@ -207,13 +208,13 @@ export async function saveDoc(db: D1Database, pageId: string, d: ReturnType<type
   if (existing) {
     id = existing.id;
     await db
-      .prepare(`UPDATE library_docs SET title = ?2, category = ?3, edition = ?4, summary = ?5, file_name = ?6, notion_url = COALESCE(?7, notion_url), link = ?8, notion_edited = ?9, synced_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1`)
-      .bind(id, ...cols, edited)
+      .prepare(`UPDATE library_docs SET title = ?2, category = ?3, edition = ?4, summary = ?5, file_name = ?6, notion_url = COALESCE(?7, notion_url), link = ?8, notion_edited = CASE WHEN ?10 = 1 THEN notion_edited ELSE ?9 END, synced_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1`)
+      .bind(id, ...cols, edited, sections ? 1 : 0)
       .run();
   } else {
     const row = await db
       .prepare(`INSERT INTO library_docs (notion_page_id, slug, title, category, edition, summary, file_name, notion_url, link, notion_edited) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id`)
-      .bind(pageId, await freeSlug(db, d.title), ...cols, edited)
+      .bind(pageId, await freeSlug(db, d.title), ...cols, sections ? null : edited)
       .first<{ id: number }>();
     id = row!.id;
   }
@@ -221,7 +222,7 @@ export async function saveDoc(db: D1Database, pageId: string, d: ReturnType<type
     const rows = withAnchors(sections);
     await db.batch([
       db.prepare("DELETE FROM library_sections WHERE doc_id = ?1").bind(id),
-      db.prepare("UPDATE library_docs SET sections = ?2 WHERE id = ?1").bind(id, rows.length),
+      db.prepare("UPDATE library_docs SET sections = ?2, notion_edited = ?3 WHERE id = ?1").bind(id, rows.length, edited),
       ...rows.map((s, i) => db.prepare("INSERT INTO library_sections (doc_id, ord, ref, anchor, title, depth, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)").bind(id, i, s.ref, s.anchor, s.title, s.depth, s.body)),
     ]);
   }
@@ -263,7 +264,13 @@ export async function syncDocs(env: Env, db: D1Database, fetcher: typeof fetch =
       result.problems.push(`${fromPage(page).title}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300));
     }
   }
-  for (const gone of known.values()) {
+  for (const [pageId, gone] of known) {
+    if (calls >= REQUESTS_PER_SYNC) { result.pending++; continue; }
+    // Missing query results, permission failures and inaccessible pages are not proof of deletion.
+    let remote: DocPage;
+    try { remote = await call<DocPage>(env, "GET", `pages/${encodeURIComponent(pageId)}`, null, counted); }
+    catch { result.problems.push("A previously synced document is inaccessible; retained for administrator review."); continue; }
+    if (!remote.in_trash && !remote.archived) { result.problems.push("A previously synced document was missing from the listing; retained for administrator review."); continue; }
     await db.batch([db.prepare("DELETE FROM library_sections WHERE doc_id = ?1").bind(gone.id), db.prepare("DELETE FROM library_docs WHERE id = ?1").bind(gone.id)]);
     result.removed++;
   }

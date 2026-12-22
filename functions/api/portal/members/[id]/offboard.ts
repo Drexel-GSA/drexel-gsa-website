@@ -35,6 +35,10 @@ export const onRequestPost = portal(async (ctx) => {
     throw new HttpError(409, `${target.name} still has ${loans.map((l) => `${l.quantity > 1 ? `${l.quantity} × ` : ""}${l.name}`).join(", ")} checked out. Return it in Inventory first.`);
   }
 
+  const officeOutstanding = (await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM office_access WHERE member_id = ?1 AND status IN ('requested', 'active', 'removing')",
+  ).bind(id).first<{ n: number }>())?.n ?? 0;
+
   await env.DB.batch([
     env.DB.prepare(
       "UPDATE members SET active = 0, offboarded_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), " +
@@ -48,6 +52,6 @@ export const onRequestPost = portal(async (ctx) => {
   )
     .bind(id)
     .all();
-  return json({ offboarded: target.email, openAccess });
+  return json({ offboarded: target.email, openAccess, officeOutstanding });
 });
 

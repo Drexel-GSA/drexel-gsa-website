@@ -53,6 +53,7 @@ create `BACKUP_RECIPIENT_CERT_PEM` containing only the complete public certifica
 (`BEGIN CERTIFICATE` through `END CERTIFICATE`, newlines included). It is safe to share a
 public certificate with the authorized backup setup operator. Never share the matching private key.
 The workflow fails closed if the certificate is missing, expired, or is not suitable for encryption.
+Common BOM/CRLF/escaped-newline formats are normalized, but a malformed or wrong certificate must still be corrected.
 
 ## Install update
 
@@ -88,12 +89,13 @@ versioned. Do not declare disaster recovery complete until a real archive is man
 
 ## Retention, costs, rotation
 
-The bucket currently keeps all versions, with Object Lock disabled. This update does not delete
-anything, change lifecycle rules, enable Object Lock, or buy storage. Monitor B2 usage, set an
-account storage spending cap/alert, and decide retention before accumulating full weekly archives.
-A reasonable starting proposal is 7 daily D1 and 4 weekly Sanity copies, adjusted to budget,
-recovery objectives and GSA privacy rules. This is a proposal, not an applied deletion policy.
-Keep older monthly copies only if approved. Document retention and destruction for personal data.
+Approved retention is D1 14 days, Sanity 35 days, synthetic tests 7 days, with
+$0/day paid storage and download caps retained. Verify actual bucket lifecycle settings and
+remaining free capacity in Backblaze; this source update applies no deletion or spending changes.
+Expired copies are permanently removed by lifecycle rules, not the live datasets.
+Record and review successful runs and storage usage. Production run #4 failed before export
+during recovery certificate validation; this candidate improves formatting and diagnostics.
+No real-data recovery is certified yet.
 Renew the D1 and Sanity tokens before March 21, 2027; update secret values and revoke expired keys.
 Rotate B2 keys as needed. When rotating the recovery certificate keep earlier private keys for
 their corresponding backups. Review branch protections and who may modify Actions workflows.
@@ -137,7 +139,8 @@ copies according to GSA retention policies.
 - [x] Python automation, workflow file and protected portal link implemented in update.
 - [x] Local fixture encryption/decryption, tamper rejection, SQLite restoration, Sanity archive checks.
 - [ ] Apply update to local main and push.
-- [ ] Generate and escrow offline recovery key; save public certificate in GitHub.
+- [x] User reports local recovery certificate and GitHub secrets created.
+- [ ] Confirm escrow and successful certificate validation in Actions.
 - [ ] Run remote synthetic b2-test.
 - [ ] Run actual encrypted Sanity/D1 backup during maintenance window.
 - [ ] Complete real offline recovery drill (without writing production).

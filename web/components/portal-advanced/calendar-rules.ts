@@ -261,13 +261,13 @@ export function sortEntries(list: Entry[], sort: Sort): Entry[] {
 export const dayEntries = (list: Entry[], d: string) =>
   list.filter((e) => onDay(e, d)).sort((a, b) => Number(Boolean(a.start_time)) - Number(Boolean(b.start_time)) || (a.start_time ?? "").localeCompare(b.start_time ?? "") || a.title.localeCompare(b.title));
 
-export type SyncReply = { connected: boolean; ran: boolean; result?: { from_notion: number; to_notion: number; added: number; deleted: number; problems: string[] } };
+export type SyncReply = { connected: boolean; ran: boolean; result?: { from_notion: number; to_notion: number; added: number; deleted: number; conflicts?: number; problems: string[] } };
 
 /** What a sync by hand did, in a few words. */
 export function syncNote(r: Pick<SyncReply, "ran" | "result">): string {
   if (!r.ran || !r.result) return "Synced in the last two minutes. Try again shortly.";
-  const { from_notion, to_notion, added, deleted, problems } = r.result;
+  const { from_notion, to_notion, added, deleted, problems, conflicts } = r.result;
   const parts = [added && `${added} new from Notion`, from_notion && `${from_notion} updated from Notion`, to_notion && `${to_notion} sent to Notion`, deleted && `${deleted} removed`].filter(Boolean);
   const issues = problems.length ? ` ${problems.length} ${problems.length === 1 ? "problem" : "problems"}: ${problems[0]}` : "";
-  return (parts.length ? `Synced: ${parts.join(", ")}.` : "Up to date with Notion.") + issues;
+  return (parts.length ? `Synced: ${parts.join(", ")}.` : problems.length ? "Needs review." : "Up to date with Notion.") + (conflicts ? ` ${conflicts} conflicts retained.` : "") + issues;
 }

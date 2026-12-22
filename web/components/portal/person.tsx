@@ -18,7 +18,7 @@ export function PersonSheet({ person, me, departments, onChange, onClose, accoun
   const act = useAction();
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [checklist, setChecklist] = useState<{ system: string; level: string | null }[] | null>(null);
+  const [checklist, setChecklist] = useState<{ openAccess: { system: string; level: string | null }[]; officeOutstanding: number } | null>(null);
   const admin = me.role === "admin";
   const mine = admin || me.id === person.id;
   // The account shortcut is self-service only; organizational security/identity stays in Team.
@@ -84,6 +84,7 @@ export function PersonSheet({ person, me, departments, onChange, onClose, accoun
             {Boolean(person.active) && row(LABELS.email, <a className="underline underline-offset-4" href={`mailto:${person.email}`}>{person.email}</a>)}
             {row(LABELS.hobbies, p?.hobbies)}
             {row(LABELS.cuisine, p?.cuisine)}
+            {row(LABELS.fun_fact, p?.fun_fact)}
           </dl>
 
           {mine && p && Boolean(person.active) && (
@@ -91,7 +92,7 @@ export function PersonSheet({ person, me, departments, onChange, onClose, accoun
               <h3 className="text-xl font-semibold text-drexel-navy">Private details</h3>
               <p className="text-slate-600">{me.id === person.id ? "Only you and portal admins see these." : `Only ${person.name.split(" ")[0]} and portal admins see these.`}</p>
               <dl className="mt-3 grid gap-x-8 sm:grid-cols-2">
-                {PRIVATE_FIELDS.map((f) => row(LABELS[f], f === "dob" && p.dob ? new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "long" }).format(new Date(`${p.dob}T00:00:00Z`)) : p[f]))}
+                {PRIVATE_FIELDS.map((f) => row(LABELS[f], p[f]))}
               </dl>
               {!PRIVATE_FIELDS.some((f) => p[f]) && <p className="mt-3">Nothing added yet.</p>}
             </section>
@@ -105,7 +106,9 @@ export function PersonSheet({ person, me, departments, onChange, onClose, accoun
               {checklist && (
                 <div className="mb-5 rounded-2xl bg-drexel-gold/25 p-4">
                   <p className="font-semibold">{person.name} can no longer sign in, and their profile, photo and resume are deleted.</p>
-                  <p className="mt-1">{checklist.length ? `Now remove their access in ${checklist.map((g) => g.system).join(", ")}, then mark each one removed above.` : "No other access is recorded as open."}</p>
+                  <p className="mt-1">{checklist.openAccess.length ? `Now remove their access in ${checklist.openAccess.map((g) => g.system).join(", ")}, then mark each one removed above.` : "No external system access is recorded as open."}</p>
+                  <p className="mt-1">{checklist.officeOutstanding ? `${checklist.officeOutstanding} office access records still need review. Close pending requests or confirm cards, keys and codes were removed in Office access.` : "No outstanding office access records."}</p>
+                  <p className="mt-1">Continue the leaving checklist in Team → Joining &amp; leaving. Confirm Cloudflare and Notion access separately.</p>
                 </div>
               )}
               {person.active ? (
@@ -120,7 +123,7 @@ export function PersonSheet({ person, me, departments, onChange, onClose, accoun
                       disabled={act.busy}
                       onClick={() => {
                         if (!confirm(`End ${person.name}'s time on the board?\n\nThey lose portal access now. Their profile, photo and resume are deleted and can't be brought back. Their name, position and dates are kept.`)) return;
-                        act.run(async () => setChecklist((await api<{ openAccess: { system: string; level: string | null }[] }>(`/members/${person.id}/offboard`, { method: "POST" })).openAccess), () => {
+                        act.run(async () => setChecklist((await api<{ openAccess: { system: string; level: string | null }[]; officeOutstanding: number }>(`/members/${person.id}/offboard`, { method: "POST" }))), () => {
                           details.reload();
                           onChange();
                         });

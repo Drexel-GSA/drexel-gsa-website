@@ -49,7 +49,7 @@ export function Checklists({ me }: { me: Me }) {
       <div className="flex flex-wrap gap-3">
         <select aria-label="Person" className="min-h-11 rounded-xl border border-slate-400/70 bg-white px-3" value={who ?? ""} onChange={(e) => setWho(e.target.value ? Number(e.target.value) : null)}>
           <option value="">Choose a person…</option>
-          {people.data?.members.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          {people.data?.members.filter((m) => kind === "handover" || m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
         <select aria-label="List" className="min-h-11 rounded-xl border border-slate-400/70 bg-white px-3" value={kind} onChange={(e) => setKind(e.target.value as "onboard" | "handover")}>
           <option value="onboard">Onboarding</option>

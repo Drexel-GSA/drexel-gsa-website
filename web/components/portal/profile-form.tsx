@@ -140,6 +140,7 @@ export function ProfileForm({ person, loaded, admin, departments, onDirty, onSav
             <div className="sm:col-span-2"><Field label={LABELS.bio}><textarea name="bio" rows={3} maxLength={1000} defaultValue={p?.bio ?? ""} className={inputCls} /></Field></div>
             {text("hobbies", { maxLength: 300 })}
             {text("cuisine", { maxLength: 120 })}
+            {text("fun_fact", { maxLength: 300, placeholder: "Something you are comfortable sharing with the board" })}
           </Group>
 
           <Group title="Private details" note={admin ? "Only this person and portal admins see these." : "Only you and portal admins see these."}>
@@ -147,7 +148,6 @@ export function ProfileForm({ person, loaded, admin, departments, onDirty, onSav
             {choice("coop", COOP)}
             {text("dietary", { maxLength: 300 })}
             {choice("shirt", SHIRTS)}
-            {text("dob", { type: "date", min: "1930-01-01", max: easternToday() })}
             <div className="text-sm">
               <span className="font-semibold text-drexel-navy">Resume (PDF, optional)</span>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">

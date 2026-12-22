@@ -307,3 +307,17 @@ No Git push, production changes, or data writes were performed in this review. T
 - [ ] Extend exact row scope and fine-grained UI action visibility across remaining endpoints; test scope restrictions in a real environment.
 - [ ] Keep sensitive bulk roster fields, fun photos, application and receipt paths blocked or deferred pending policy review.
 See [UI consolidation](UI_CONSOLIDATION.md) and [organizational access guide](ORGANIZATIONAL_ACCESS_GUIDE.md).
+
+## December 21 — workflow reconciliation candidate
+- [x] Common Calendar, Training and Finance overview with separate source identity; old editors preserved.
+- [x] Advanced joining/leaving preparation, legacy handover display, applicable required-training checks, outstanding office-access indication.
+- [x] Dedicated Notion calendar/document sync hardening; local mocked conflict, partial-response and checkpoint regression tests.
+- [x] Optional fun fact, stop DOB collection/serving, local role matrix and private resume restoration fixture.
+- [x] Backup certificate formatting diagnostics and synthetic recovery checks.
+- [ ] Deploy candidate and verify new GitHub backup run; previous production run failed before export.
+- [ ] Confirm real Notion calendar/document staging sync; HQ workflow reverse sync remains unimplemented pending approved field/approval contract.
+- [ ] Approve canonical event, training and finance equivalence mappings and migration; no destructive merger performed.
+- [ ] Real signed-in permissions and full joining/leaving acceptance, office and provider revocation.
+- [ ] Ratified governance and recruitment privacy approval; binding votes/personnel applications remain restricted.
+- [ ] Real D1/Sanity recovery, independent R2 and Notion attachment backup, verified retention and storage usage.
+See [workflow reconciliation update and acceptance guide](WORKFLOW_RECONCILIATION_UPDATE.md).

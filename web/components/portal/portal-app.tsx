@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type Me } from "./api";
 import { Calendar } from "./calendar";
 import { Checklists } from "./checklist";
+import { CombinedRecords } from "./combined-records";
 import { Command } from "./command";
 import { Departments } from "./departments";
 import { Home } from "./home";
@@ -229,6 +230,7 @@ export function PortalApp() {
           <div key={current + (current === "access-control" ? "" : accessKey)} className="px-5 py-8 sm:px-8 lg:px-10">
             <h1 className="mb-7 text-[clamp(2.25rem,1.6rem+2vw,3.25rem)] font-semibold tracking-[-0.03em]! text-drexel-navy">{title}</h1>
             {current === "calendar" && showTabs([
+              {key:"overview",label:"Combined overview",visible:has("calendar")&&pilot("calendar"),content:<CombinedRecords section="calendar"/>},
               {key:"",label:"Dates & event tasks",visible:has("calendar"),content:<Calendar me={view}/>},
               {key:"planning",label:"Planning calendar",visible:pilot("calendar"),content:<PlanningCalendar me={view}/>},
               {key:"access",label:"Calendar permissions",visible:pilot("calendar-control"),content:<CalendarControl/>},
@@ -243,6 +245,7 @@ export function PortalApp() {
               {key:"invites",label:"Invitations",visible:pilot("invites"),content:<Invite me={view}/>},
             ])}
             {current === "training" && showTabs([
+              {key:"overview",label:"Combined overview",visible:has("training")&&pilot("training"),content:<CombinedRecords section="training"/>},
               {key:"",label:"Required training & quests",visible:has("training"),content:<Training me={view}/>},
               {key:"lessons",label:"Lessons & builder",visible:pilot("training"),content:<Lessons me={view}/>},
             ])}
@@ -250,6 +253,7 @@ export function PortalApp() {
             {current === "emails" && <Emails />}
             {current === "plans" && <Plans me={view} />}
             {current === "finance" && showTabs([
+              {key:"overview",label:"Combined overview",visible:has("finance")&&pilot("finance"),content:<CombinedRecords section="finance"/>},
               {key:"",label:"Purchases, SORC card & budgets",visible:has("finance"),content:<Finance me={view}/>},
               {key:"fiscal",label:"Fiscal years, spending & fundraising",visible:pilot("finance"),content:<FiscalFinance me={view}/>},
             ])}
@@ -263,8 +267,8 @@ export function PortalApp() {
               {key:"tools",label:"Tool permissions",visible:pilot("tools"),content:<Tools/>},
             ])}
             {current === "manage" && showTabs([
-              {key:"",label:"Management & audit",visible:has("manage")&&admin,content:<Manage go={go} me={view} allowed={access.pages}/>},
-              {key:"transition",label:"Joining & leaving",visible:pilot("checklists"),content:<TransitionChecklists me={view}/>},
+              {key:"",label:"Management & audit",visible:has("manage")&&admin,content:<Manage go={go} me={view} allowed={access.pages} showChecklists={!pilot("checklists")}/>},
+              {key:"transition",label:"Joining & leaving",visible:pilot("checklists"),content:<div className="space-y-8"><TransitionChecklists me={view}/>{has("manage")&&<Panel title="Legacy onboarding and handover records"><Checklists me={view}/></Panel>}</div>},
               {key:"advisors",label:"Advisors",visible:pilot("advisors"),content:<Advisors/>},
               {key:"send",label:"Send to advisor",visible:pilot("advisors"),content:<SendToAdvisor me={view}/>},
               {key:"office",label:"Office access",visible:pilot("office"),content:<Office/>},
@@ -281,7 +285,7 @@ export function PortalApp() {
   );
 }
 
-function Manage({ go, me, allowed }: { go: (s: Section) => void; me: Me; allowed:string[] }) {
+function Manage({ go, me, allowed, showChecklists }: { go: (s: Section) => void; me: Me; allowed:string[]; showChecklists:boolean }) {
   const items: { id: Section; title: string; text: string }[] = [
     { id: "team", title: "Members and access", text: "Add people, set permissions, and end access when someone leaves." },
     { id: "requests", title: "Requests", text: "Co-sponsorship requests and feedback from the public form." },
@@ -299,9 +303,9 @@ function Manage({ go, me, allowed }: { go: (s: Section) => void; me: Me; allowed
           ))}
         </ul>
       </Panel>
-      <Panel title="Onboarding and handover">
+      {showChecklists&&<Panel title="Onboarding and handover">
         <Checklists me={me} />
-      </Panel>
+      </Panel>}
       <Audit />
     </div>
   );

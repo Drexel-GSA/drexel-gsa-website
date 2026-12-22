@@ -6,9 +6,9 @@ export const SHIRTS = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
 export const TERMS = ["Winter", "Spring", "Summer", "Fall"] as const;
 
 /** Everyone on the board sees these. */
-export const BOARD_FIELDS = ["first_name", "last_name", "college", "level", "graduation", "cuisine", "hobbies", "bio"] as const;
+export const BOARD_FIELDS = ["first_name", "last_name", "college", "level", "graduation", "cuisine", "hobbies", "bio", "fun_fact"] as const;
 /** Only the person and portal admins see these, and the resume. */
-export const PRIVATE_FIELDS = ["phone", "coop", "dob", "dietary", "shirt"] as const;
+export const PRIVATE_FIELDS = ["phone", "coop", "dietary", "shirt"] as const;
 /** Official details: only admins change these. People fill in everything else themselves. */
 export const ADMIN_FIELDS = ["first_name", "last_name", "graduation"] as const;
 
@@ -28,12 +28,12 @@ export const LABELS: Record<ProfileField | "name" | "department" | "title" | "em
   graduation: "Expected graduation",
   phone: "Phone",
   coop: "Co-op",
-  dob: "Date of birth",
   dietary: "Dietary needs",
   cuisine: "Favorite cuisine",
   shirt: "Shirt size",
   hobbies: "Hobbies",
   bio: "Short bio",
+  fun_fact: "Fun fact (optional)",
 };
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];

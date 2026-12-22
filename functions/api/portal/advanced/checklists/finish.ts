@@ -9,6 +9,7 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
   const memberId = int(await readJson(request), "member_id", { min: 1, max: 1e9, required: true })!;
   const [person] = await loadChecklists(env.DB, memberId);
   if (!person) throw new HttpError(404, "Not found.");
+  if (person.kind !== "joining") throw new HttpError(409, "Leaving steps must be reviewed individually; access revocation cannot be bulk marked.");
   const open = person.items.filter((i) => i.state === "open");
   if (!open.length) return json({ marked: 0 });
   await env.DB.batch([

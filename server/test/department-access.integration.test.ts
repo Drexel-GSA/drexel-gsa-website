@@ -440,3 +440,110 @@ test("request status snapshots queue transactionally and badges are permission f
     assert.deepEqual(await counts(chair),{});
   }finally{f.sqlite.close();}
 });
+
+test("department position matrix, all seven organizational roles over six departments, with real middleware",async()=>{
+  const { ORG_ROLES }=await import("../department-policy.ts");
+  const f=fixture();
+  try {
+    await f.mustPolicy({kind:"enabled",enabled:true});
+    let id=100;
+    for (const dep of ["Executive","Communications","Finance","Student Life","Student Governance","Academic Affairs"]) {
+      for (const position of ORG_ROLES) {
+        const email=`matrix${id}@drexel.edu`;
+        const role=["president","evp","vp"].includes(position)?"admin":"officer";
+        f.sqlite.prepare("INSERT INTO members(id,email,name,role,department,title) VALUES(?,?,?,?,?,?)").run(id,email,"Fixture "+id,role,dep,position);
+        f.sqlite.prepare("INSERT INTO portal_member_positions(member_id,position,updated_by) VALUES(?,?,?)").run(id,position,root);
+        const access=await f.access(email);
+        assert.equal(access.position, position);
+        assert.equal((await f.request(email,"GET","/api/portal/me")).status,200);
+        assert.equal((await f.request(email,"GET","/api/portal/calendar?from=2027-01-01&to=2027-01-02")).status,200);
+        assert.equal((await f.request(email,"GET","/api/portal/unknown-endpoint")).status,403);
+        if (position==="advisor"||position==="volunteer"||position==="member") {
+          assert.equal((await f.request(email,"GET","/api/portal/access-control")).status,403);
+          assert.equal((await f.request(email,"POST","/api/portal/finance/purchases",{})).status,403);
+        }
+        if (position==="chair" && dep!=="Communications") assert.equal((await f.request(email,"GET","/api/portal/website")).status,403);
+        id++;
+      }
+    }
+  } finally { f.sqlite.close(); }
+});
+
+test("advanced checklist counts required legacy credit and supports pre-offboarding without revoking access",async()=>{
+  const {trainingStatus}=await import("../advanced/training.ts");
+  const {loadChecklists}=await import("../advanced/checklists.ts");
+  const f=fixture();
+  try {
+    f.sqlite.exec("UPDATE advanced_training_modules SET required=0; UPDATE training_modules SET required=0;");
+    f.sqlite.exec("INSERT INTO training_modules(slug,title,required) VALUES('fixture-required','Fixture',1);");
+    const person={id:3,department:"Communications"};
+    assert.equal((await trainingStatus(f.db))(person),false);
+    f.sqlite.exec("INSERT INTO training_completions(member_id,module_id,recorded_by) SELECT 3,id,'test' FROM training_modules WHERE slug='fixture-required'");
+    assert.equal((await trainingStatus(f.db))(person),true);
+    const [leaving]=await loadChecklists(f.db,3,"leaving");
+    assert.equal(leaving.kind,"leaving");
+    assert.ok(leaving.items.length>0);
+    assert.equal(leaving.active,1);
+    assert.equal(f.sqlite.prepare("SELECT active FROM members WHERE id=3").get()?.active,1);
+  } finally { f.sqlite.close(); }
+});
+
+test("missing Notion Docs listing and incomplete pagination preserve cached records",async()=>{
+  const {syncDocs}=await import("../advanced/notion-docs.ts");
+  const f=fixture();
+  try {
+    f.sqlite.exec("INSERT INTO library_docs(notion_page_id,slug,title) VALUES('doc-a','fixture','Fixture');");
+    const env={ADVANCED_NOTION_ENABLED:"true",NOTION_WRITE_TOKEN:"fixture-token",NOTION_DOCS_SOURCE:"fixture-docs"};
+    const fetcher:typeof fetch=async(input)=>{
+      if(String(input).includes("/query")) return Response.json({results:[],has_more:false,next_cursor:null});
+      return new Response(null,{status:404});
+    };
+    const result=await syncDocs(env,f.db,fetcher);
+    assert.equal(result.removed,0);
+    assert.equal(result.problems.length,1);
+    assert.equal(f.sqlite.prepare("SELECT count(*) n FROM library_docs").get()?.n,1);
+    await assert.rejects(syncDocs(env,f.db,async()=>Response.json({results:[],has_more:true,next_cursor:null})),/Incomplete/);
+    assert.equal(f.sqlite.prepare("SELECT count(*) n FROM library_docs").get()?.n,1);
+  } finally { f.sqlite.close(); }
+});
+
+test("calendar preserves both copies on concurrent edits and blocks credential sharing",async()=>{
+  const {fromPage,calendarSetup}=await import("../advanced/notion-calendar.ts");
+  const {docsSetup}=await import("../advanced/notion-docs.ts");
+  const f=fixture();
+  try {
+    const make=(title:string)=>({id:"fixture-page",last_edited_time:"2026-12-20",properties:{Name:{type:"title",title:[{plain_text:title}]},When:{type:"date",date:{start:"2027-01-10",end:null}}}} as const);
+    const before=fromPage(make("Original") as unknown as Parameters<typeof fromPage>[0]);
+    f.sqlite.prepare("INSERT INTO advanced_deadlines(id,title,category,kind,due_on,created_by,updated_at,notion_page_id,notion_hash,notion_synced_at) VALUES(301,'Local edit','other','deadline','2027-01-10',?,'2026-12-21T00:01:00Z','fixture-page',?,'2026-12-21T00:00:00Z')").run(root,before.hash);
+    const env={ADVANCED_NOTION_ENABLED:"true",NOTION_WRITE_TOKEN:"fixture-token",NOTION_CALENDAR_SOURCE:"fixture-source"};
+    let calls=0;
+    const result=await syncCalendar(env,f.db,async(input,init)=>{
+      calls++;
+      assert.equal(init?.method,"POST");
+      assert.match(String(input),/query$/);
+      return Response.json({results:[make("Remote edit")],has_more:false,next_cursor:null});
+    });
+    assert.equal(result.conflicts,1);
+    assert.equal(calls,1);
+    assert.equal(f.sqlite.prepare("SELECT title FROM advanced_deadlines WHERE id=301").get()?.title,"Local edit");
+    assert.equal(calendarSetup({...env,NOTION_TOKEN:env.NOTION_WRITE_TOKEN}),null);
+    assert.equal(docsSetup({...env,NOTION_DOCS_SOURCE:env.NOTION_CALENDAR_SOURCE}),null);
+  } finally {f.sqlite.close();}
+});
+
+test("resume bytes recover from migrated SQLite and cannot be read by a peer",async()=>{
+  const {onRequestGet:getFile}=await import("../../functions/api/portal/members/[id]/files/[kind].ts");
+  const f=fixture();
+  try {
+    const bytes=new TextEncoder().encode("%PDF-1.7 fake fixture");
+    f.sqlite.prepare("INSERT INTO member_files(member_id,kind,type,size,data,version) VALUES(3,'resume','application/pdf',?,?,'fixture')").run(bytes.length,bytes);
+    const req=(actor:string)=>f.request(actor,"GET","/api/portal/members/3/files/resume",undefined,getFile,{id:"3",kind:"resume"});
+    assert.equal((await req(other)).status,403);
+    for(const actor of [root,chair]){
+      const r=await req(actor);
+      assert.equal(r.status,200);
+      assert.equal(r.headers.get("cache-control"),"no-store");
+      assert.deepEqual(new Uint8Array(await r.arrayBuffer()),bytes);
+    }
+  }finally{f.sqlite.close();}
+});

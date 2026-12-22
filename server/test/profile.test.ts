@@ -41,7 +41,7 @@ test("graduation is read as a term, however it is written", () => {
 test("a Notion row becomes a person", () => {
   const p = toPerson(page());
   assert.deepEqual([p.name, p.email, p.department, p.title, p.photo, p.resume, p.notes], ["Ana Sample", "ana@example.com", "Executive", "President", true, false, []]);
-  assert.deepEqual(p.profile, { first_name: "Ana", last_name: "Sample", college: "School of Engineering / Robotics", level: "PhD", graduation: "Spring 2028", phone: "(215) 555-0123", coop: "Fall/Winter", dob: "1999-02-03", cuisine: "Thai, Italian", shirt: "M" });
+  assert.deepEqual(p.profile, { first_name: "Ana", last_name: "Sample", college: "School of Engineering / Robotics", level: "PhD", graduation: "Spring 2028", phone: "(215) 555-0123", coop: "Fall/Winter", cuisine: "Thai, Italian", shirt: "M" });
 });
 
 test("values that can't be read are reported, not guessed", () => {
@@ -99,3 +99,5 @@ test("files are recognized by their contents", () => {
   assert.equal(sniff(b("<svg onload=alert(1)>")), null);
 });
 
+
+ test("DOB collection stopped; bounded opt-in fun facts are accepted",()=>{ assert.throws(()=>readProfile({dob:"2000-01-01"},{admin:true}),/no longer collects/); assert.deepEqual(readProfile({fun_fact:"I like chess"},{admin:false}),{fun_fact:"I like chess"}); assert.throws(()=>readProfile({fun_fact:"x".repeat(301)},{admin:false})); });

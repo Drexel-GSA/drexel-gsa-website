@@ -9,7 +9,7 @@ export function ConsolidatedSection({section,initial,tabs,onSelect}:{section:str
   if(!selected)return <Notice>No available tools in this section.</Notice>;
   return <div className="space-y-6">
     {tabs.length>1&&<nav aria-label={section+" tools"} className="flex flex-wrap gap-2 border-b border-slate-200 pb-4">{tabs.map(t=><Button key={t.key} variant={t.key===selected.key?"primary":"quiet"} aria-current={t.key===selected.key?"page":undefined} onClick={()=>onSelect(t.key)}>{t.label}</Button>)}</nav>}
-    {tabs.length>1&&["finance","calendar","training"].includes(section)&&<p className="text-sm text-slate-600">These views use separate records for now. Existing records are retained; changes in one view do not automatically update the other.</p>}
+    {tabs.length>1&&["finance","calendar","training"].includes(section)&&<p className="text-sm text-slate-600">The combined overview lists both sources. Edit records in their original tools; no automatic duplicate merging or transfer of completion credit.</p>}
     <div key={selected.key}>{selected.content}</div>
   </div>;
 }

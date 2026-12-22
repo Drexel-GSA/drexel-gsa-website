@@ -192,7 +192,7 @@ const peer = `peer-${run}@drexel.edu`;
 await step("profile: people edit their own, private details stay private", async () => {
   await call("/api/portal/members", { method: "POST", body: { email: peer, name: "Peer" } });
   const path = `/api/portal/members/${officerId}/profile`;
-  assert.equal((await call(path, { as: officer, method: "PATCH", body: { hobbies: "Chess", dietary: "Vegetarian", phone: "(215) 555-0123", dob: "1999-02-03" } })).status, 200);
+  assert.equal((await call(path, { as: officer, method: "PATCH", body: { hobbies: "Chess", dietary: "Vegetarian", phone: "(215) 555-0123" } })).status, 200);
   assert.equal((await call(path, { as: officer, method: "PATCH", body: { graduation: "Spring 2030" } })).status, 403);
   assert.equal((await call(path, { as: peer, method: "PATCH", body: { hobbies: "x" } })).status, 403);
   assert.equal((await call(path, { method: "PATCH", body: { graduation: "June 2027", college: "School of Engineering" } })).data.profile.graduation, "Spring 2027");

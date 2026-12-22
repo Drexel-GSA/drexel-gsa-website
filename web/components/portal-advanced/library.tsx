@@ -84,7 +84,7 @@ export function Library({ me }: { me: Me }) {
     api<SyncReply>(`/library/sync${now && admin ? "?now=1" : ""}`, { method: "POST" }).then((r) => {
       if (r.result && r.result.added + r.result.updated + r.result.removed > 0) list.reload();
       // Large imports come in over a few syncs: keep going while Notion has more.
-      if (r.result?.pending && now) setTimeout(() => askSync(true).then((n) => setSync({ busy: false, note: syncNote(n) })).catch(() => {}), 500);
+      // Pending records need an explicit next batch; do not loop indefinitely on inaccessible pages.
       return r;
     });
   useEffect(() => {

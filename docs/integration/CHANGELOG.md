@@ -48,3 +48,11 @@ This is an integration candidate, not a complete production rollout of all dev b
 - Joined sign-in provider management and external-access register in Access control; explicit alternative Notion OAuth configuration, off by default under Cloudflare.
 - Added list-mode directory and permission-aware dashboard summaries; sensitive fields and locked features unchanged.
 - Existing stores are not merged. No live deployment or data changes. See UI_CONSOLIDATION.md.
+
+## December 21 — reconciliation candidate
+- Added source-labelled combined calendar, training and finance views without merging records.
+- Connected transition checklist preparation, applicable training, legacy handover and pending office access.
+- Hardened dedicated Notion calendar conflict detection and document cache checkpoints.
+- Added optional board-only fun fact, stopped birthday collection/serving and extended role, resume and sync tests.
+- Normalized public backup certificate formatting and added recovery-fixture checks.
+- No migration, production data change, or activation of restricted governance/recruitment features.
