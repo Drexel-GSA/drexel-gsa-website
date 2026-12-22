@@ -321,3 +321,17 @@ See [UI consolidation](UI_CONSOLIDATION.md) and [organizational access guide](OR
 - [ ] Ratified governance and recruitment privacy approval; binding votes/personnel applications remain restricted.
 - [ ] Real D1/Sanity recovery, independent R2 and Notion attachment backup, verified retention and storage usage.
 See [workflow reconciliation update and acceptance guide](WORKFLOW_RECONCILIATION_UPDATE.md).
+
+## December 21 — code completion candidate (0023)
+- [x] Published-photo hero, compact copy, bulk upload improvements and accessibility regression script.
+- [x] Explicit HQ reverse proposal review and optimistic revision guard; no automatic approval.
+- [x] Dedicated scheduled calendar/document sync and heartbeat with shared locks; defaults off.
+- [x] Reviewed training/finance mapping evidence and changed-source indication; no historical merge.
+- [x] Organizational policy activation preflight with roster impact.
+- [x] Local end-to-end event rehearsal against synthetic provider; 230 automated tests.
+- [ ] Apply 0023 locally and in staging; production migration only after backup and review.
+- [ ] Verify photographic crop and actual upload; run installed-browser accessibility audit.
+- [ ] Configure Notion request fields and verify provider, scheduled worker and real AI.
+- [ ] Board owners sign off reconciliation mappings, official voting procedures, recruitment privacy.
+- [ ] Real sign-in access matrix, controlled organizational enforcement and operational recovery drill.
+See [code completion notes](CODE_COMPLETION_UPDATE.md).

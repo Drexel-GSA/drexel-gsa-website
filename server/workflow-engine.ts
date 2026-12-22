@@ -2,6 +2,7 @@
 import { deliverNextNotion } from "./workflow-delivery.ts";
 import { scanPublishedWebsite } from "./workflow-archive.ts";
 import { workflowNotionConfig } from "./workflow-sync.ts";
+import { scanInbound } from "./workflow-inbound.ts";
 import type { Env,D1Database } from "./types.ts";
 export async function runWorkflowBatch(db:D1Database,env:Env,actor:string,fetcher:typeof fetch=fetch) {
   if(env.WORKFLOW_NOTION_WRITE_ENABLED!=="true") return {state:"disabled",details:[]};
@@ -28,6 +29,10 @@ export async function runWorkflowBatch(db:D1Database,env:Env,actor:string,fetche
       details.push("Request: "+result.detail);
       if(result.state==="idle") break;
     }
+  }
+  if(env.WORKFLOW_INBOUND_REVIEW_ENABLED==="true"){
+    try{const r=await scanInbound(db,env,fetcher);details.push(`HQ proposals: ${r.added} queued, ${r.rejected} rejected; approval required.`);}
+    catch{details.push("HQ proposal scan failed; check separate request properties and provider configuration.");}
   }
   return {state:"complete",details};
 }

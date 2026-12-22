@@ -2,6 +2,8 @@ import { audit } from "../../../../../server/advanced/guard.ts";
 import { json, portal } from "../../../../../server/advanced/http.ts";
 import { calendarSetup, getState, setState, syncCalendar, type SyncResult } from "../../../../../server/advanced/notion-calendar.ts";
 
+import { withNotionLock } from "../../../../../server/advanced/notion-lock.ts";
+
 const EVERY_MS = 2 * 60_000;
 
 /** GET /api/portal/calendar/notion : whether the Notion calendar is linked, and how the last sync went. */
@@ -21,7 +23,8 @@ export const onRequestPost = portal(async ({ env, data, request }) => {
   if (!admin && started && Date.now() - Date.parse(started) < EVERY_MS) return json({ connected: true, ran: false });
   await setState(env.DB, "calendar_started", new Date().toISOString());
   try {
-    const result = await syncCalendar(env, env.DB);
+    const result = await withNotionLock(env.DB,"calendar",()=>syncCalendar(env, env.DB));
+    if(!result) return json({connected:true,ran:false,error:"Another calendar synchronization is running or requires operator review."},409);
     await Promise.all([setState(env.DB, "calendar_last", JSON.stringify(result)), setState(env.DB, "calendar_error", null)]);
     if (admin) await audit(env.DB, data.member.email, "sync", "notion_calendar", null, result as unknown as Record<string, unknown>).run();
     return json({ connected: true, ran: true, result });

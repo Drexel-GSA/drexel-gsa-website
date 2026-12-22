@@ -56,3 +56,11 @@ This is an integration candidate, not a complete production rollout of all dev b
 - Added optional board-only fun fact, stopped birthday collection/serving and extended role, resume and sync tests.
 - Normalized public backup certificate formatting and added recovery-fixture checks.
 - No migration, production data change, or activation of restricted governance/recruitment features.
+
+## December 21 — code completion candidate (0023)
+- Published-photo homepage and resilient multi-photo editor.
+- HQ inbound proposal review and guarded reverse event/task edits.
+- Workflow Worker heartbeat, optional dedicated calendar/docs sync, shared batch locks.
+- Explicit historical reconciliation evidence and organizational policy activation impact.
+- Local event-to-Notion round-trip rehearsal and mobile accessibility regression runner.
+- Governance and sensitive applications remain restricted; no live provider or permission changes.

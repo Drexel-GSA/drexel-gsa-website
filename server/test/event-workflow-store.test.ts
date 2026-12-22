@@ -201,3 +201,107 @@ test("Sanity draft requires explicit opt-in, claims the current revision, never 
     assert.equal(calls,2);
   }finally{f.sqlite.close();}
 });
+
+test("HQ inbound proposals preserve verified snapshot, require manual review, and return through outbox",async()=>{
+  const {scanInbound,decideInbound,parseInbound,listInbound}=await import("../workflow-inbound.ts");
+  const {previewWorkflowSync,workflowNotionInput,digest}=await import("../workflow-sync.ts");
+  const f=fixture();
+  try{
+    const row=f.sqlite.prepare("SELECT payload FROM event_workflow_outbox WHERE target='notion_event'").get()!;
+    const projection=previewWorkflowSync(workflowNotionInput("notion_event",row.payload));
+    f.sqlite.prepare("UPDATE event_workflow_outbox SET state='synced' WHERE target='notion_event'").run();
+    const r=(s:string)=>[{type:"text",plain_text:s,text:{content:s}}];
+    const page={id:"c".repeat(32),properties:{
+      Name:{type:"title",title:r(projection.title)},
+      "Portal ID":{type:"rich_text",rich_text:r(projection.key)},
+      "Portal Revision":{type:"number",number:projection.revision},
+      "Portal Snapshot":{type:"rich_text",rich_text:r(projection.snapshot)},
+      "Portal Digest":{type:"rich_text",rich_text:r(await digest(projection))},
+      "Portal Change Request":{type:"rich_text",rich_text:r(JSON.stringify({request_id:"one",title:"Revised winter event",event_date:"2027-04-22"}))}
+    }};
+    let calls=0;
+    const fetcher:typeof fetch=async(url,init)=>{calls++;assert.match(String(url),/^https:\/\/api.notion.com\/v1\/data_sources\//);assert.equal(init?.redirect,"manual");return Response.json({results:[page],has_more:false,next_cursor:null});};
+    const env={WORKFLOW_INBOUND_REVIEW_ENABLED:"true",WORKFLOW_NOTION_TOKEN:"test-token",WORKFLOW_NOTION_EVENTS_SOURCE:"d".repeat(32)};
+    assert.equal((await scanInbound(f.db,{},fetcher)).configured,false);
+    assert.equal(calls,0);
+    assert.equal((await scanInbound(f.db,env,fetcher)).added,1);
+    assert.equal((await scanInbound(f.db,env,fetcher)).added,0);
+    assert.equal(f.sqlite.prepare("SELECT title FROM event_plans").get()?.title,"Winter activity");
+    const id=Number((await listInbound(f.db))[0] && f.sqlite.prepare("SELECT id FROM workflow_inbound_proposals").get()?.id);
+    assert.equal((await decideInbound(f.db,id,"root@drexel.edu","apply")).state,"applied");
+    assert.equal(f.sqlite.prepare("SELECT title FROM event_plans").get()?.title,"Revised winter event");
+    assert.equal(f.sqlite.prepare("SELECT state FROM workflow_inbound_proposals").get()?.state,"applied");
+    assert.equal(count(f.sqlite,"event_workflow_outbox"),4);
+    await assert.rejects(decideInbound(f.db,id,"root@drexel.edu","apply"),/not found/);
+    page.properties["Portal Change Request"].rich_text=r(JSON.stringify({request_id:"stale",title:"Wrong date"}));
+    assert.equal((await scanInbound(f.db,env,fetcher)).added,1);
+    const stale=Number(f.sqlite.prepare("SELECT id FROM workflow_inbound_proposals WHERE state='pending'").get()?.id);
+    assert.equal((await decideInbound(f.db,stale,"root@drexel.edu","apply")).state,"stale");
+    assert.equal(f.sqlite.prepare("SELECT title FROM event_plans").get()?.title,"Revised winter event");
+    page.properties["Portal Digest"].rich_text=r("forged");
+    assert.equal((await scanInbound(f.db,env,fetcher)).rejected,1);
+    for(const value of [{request_id:"x",status:"done"},{request_id:"x",department:"Finance"},{request_id:"x",event_date:"2027-02-30"},{request_id:"x",needs_purchase:true}])assert.throws(()=>parseInbound("notion_event",JSON.stringify(value)));
+    assert.throws(()=>parseInbound("notion_task",JSON.stringify({request_id:"x",status:"done",department:"Finance"})));
+    assert.deepEqual(parseInbound("notion_task",JSON.stringify({request_id:"x",status:"done"})).patch,{status:"done"});
+  }finally{f.sqlite.close();}
+});
+
+test("reviewed training links are evidence, not credit transfers; scheduler lock prevents overlap",async()=>{
+  const {reconciliationReport,recordReconciliation}=await import("../workflow-reconciliation.ts");
+  const {withNotionLock}=await import("../advanced/notion-lock.ts");
+  const worker=(await import("../workers/workflow.ts")).default;
+  const f=fixture();
+  try{
+    const report=await reconciliationReport(f.db,"training");
+    assert.ok(report.legacy.length&&report.advanced.length);
+    const old=(report.legacy[0] as {id:number}).id,advanced=(report.advanced[0] as {id:number}).id;
+    await recordReconciliation(f.db,"training",old,advanced,"Compared lesson content manually","root");
+    assert.equal(count(f.sqlite,"workflow_reconciliation"),1);
+    assert.equal(count(f.sqlite,"training_completions"),0);
+    assert.equal(count(f.sqlite,"advanced_training_completions"),0);
+    await assert.rejects(recordReconciliation(f.db,"training",old,advanced,"Duplicate reviewed mapping","root"),/already be linked/);
+    const result=await withNotionLock(f.db,"calendar",async()=>{assert.equal(await withNotionLock(f.db,"calendar",async()=>42),null);return 1;});
+    assert.equal(result,1);
+    assert.equal(await withNotionLock(f.db,"calendar",async()=>2),2);
+    await worker.scheduled({}, {DB:f.db,WORKFLOW_AUTO_SYNC_ENABLED:"true"});
+    assert.equal(f.sqlite.prepare("SELECT state FROM workflow_scheduler_state").get()?.state,"complete");
+  } finally {f.sqlite.close();}
+});
+
+test("local event rehearsal: generated departmental task, reviewed acceptance, Notion mirror, reviewed task completion and outbound new revision",async()=>{
+  const {scanInbound,decideInbound}=await import("../workflow-inbound.ts");
+  const {deliverNextNotion}=await import("../workflow-delivery.ts");
+  const f=fixture();
+  const pages=new Map<string,Record<string,unknown>>();
+  const env={WORKFLOW_NOTION_WRITE_ENABLED:"true",WORKFLOW_INBOUND_REVIEW_ENABLED:"true",WORKFLOW_NOTION_TOKEN:"dedicated-test",WORKFLOW_NOTION_EVENTS_SOURCE:"a".repeat(32),WORKFLOW_NOTION_TASKS_SOURCE:"b".repeat(32)};
+  const fetcher:typeof fetch=async(url,init)=>{
+    const body=JSON.parse(String(init?.body));const target=String(url).includes("/data_sources/"+env.WORKFLOW_NOTION_EVENTS_SOURCE)?"event":"task";
+    if(String(url).endsWith("/query")){
+      const results=body.filter.property==="Portal ID"?[pages.get(body.filter.rich_text.equals)].filter(Boolean):[...pages.entries()].filter(([k,p])=>k.startsWith(target+":")&&!!(p.properties as Record<string,unknown>)["Portal Change Request"]).map(([,p])=>p);
+      return Response.json({results,has_more:false,next_cursor:null});
+    }
+    const props=body.properties as Record<string,{title?:unknown[];rich_text?:{text:{content:string}}[];type?:string}>;
+    for(const prop of Object.values(props))prop.type=prop.title?"title":prop.rich_text?"rich_text":"number";
+    const key=props["Portal ID"].rich_text![0].text.content;
+    const page=pages.get(key)??{id:(pages.size+1).toString(16).padStart(32,"0"),properties:{}};
+    page.properties={...page.properties as object,...props};pages.set(key,page);return Response.json(page);
+  };
+  try{
+    const {plan,run}=await generate(f);
+    const ids=lifeTasks(run.tasks);
+    assert.ok(ids.length>0);
+    await acceptPlannerRun(f.db,{planId:plan.id,runId:run.id,taskIds:ids,actor:"host@drexel.edu"});
+    for(let i=0;i<ids.length+1;i++)assert.equal((await deliverNextNotion(f.db,env,"root",fetcher)).state,"synced");
+    const key="task:"+plan.event_uuid+":"+ids[0],page=pages.get(key)!;
+    (page.properties as Record<string,unknown>)["Portal Change Request"]={type:"rich_text",rich_text:[{type:"text",text:{content:JSON.stringify({request_id:"task-done",status:"done"})}}]};
+    assert.equal((await scanInbound(f.db,env,fetcher)).added,1);
+    assert.notEqual(f.sqlite.prepare("SELECT status FROM advanced_deadlines WHERE workflow_task_key=?").get(ids[0])?.status,"done");
+    const proposal=Number(f.sqlite.prepare("SELECT id FROM workflow_inbound_proposals").get()?.id);
+    assert.equal((await decideInbound(f.db,proposal,"root","apply")).state,"applied");
+    assert.equal(f.sqlite.prepare("SELECT status FROM advanced_deadlines WHERE workflow_task_key=?").get(ids[0])?.status,"done");
+    assert.equal((await deliverNextNotion(f.db,env,"root",fetcher)).state,"synced");
+    const synced=pages.get(key)!.properties as Record<string,{rich_text:{text:{content:string}}[]}>;
+    assert.equal(JSON.parse(synced["Portal Snapshot"].rich_text.map(x=>x.text.content).join("")).status,"done");
+    assert.equal((await scanInbound(f.db,env,fetcher)).added,0);
+  }finally{f.sqlite.close();}
+});

@@ -43,6 +43,7 @@ export async function shrinkPhoto(file: Blob): Promise<Blob> {
   ctx.fillStyle = "#fff"; // transparent PNGs would otherwise turn black
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("That photo couldn't be saved."))), "image/jpeg", 0.86));
 }
 

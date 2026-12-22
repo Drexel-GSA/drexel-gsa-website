@@ -128,12 +128,12 @@ export function previewWorkflowSync(input: WorkflowNotionInput): MirrorProjectio
 }
 
 type Rich = { type?: string; plain_text?: string; text?: { content?: string; link?: unknown } };
-type NotionPage = {
+export type NotionPage = {
   id?: unknown; archived?: unknown; in_trash?: unknown;
   properties?: Record<string, { type?: string; title?: Rich[]; rich_text?: Rich[]; number?: number }>;
 };
 const property = (page: NotionPage, name: string) => page.properties?.[name];
-function textOf(page: NotionPage, name: string, type: "title" | "rich_text"): string | null {
+export function textOf(page: NotionPage, name: string, type: "title" | "rich_text"): string | null {
   const prop = property(page, name);
   if (!prop || prop.type !== type || !Array.isArray(prop[type])) return null;
   const blocks = prop[type]!;
@@ -149,7 +149,7 @@ function rich(s: string) {
   return blocks;
 }
 
-async function digest(p: MirrorProjection): Promise<string> {
+export async function digest(p: MirrorProjection): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify([p.key, p.revision, p.title, p.snapshot]));
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))).map(b => b.toString(16).padStart(2, "0")).join("");
 }

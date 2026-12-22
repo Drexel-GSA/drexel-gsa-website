@@ -46,6 +46,7 @@ export default async function Home() {
   const heroCandidates = upcoming.filter((e) => e.startsAt).slice(0, 4);
   const timesOf = (list: typeof upcoming) => list.map(({ startsAt, endsAt }) => ({ startsAt, endsAt }));
   const highlights = recentHighlights(items);
+  const heroPhoto = highlights.flatMap(e => [...(e.gallery ?? []), e.image]).find(p => p?.alt?.trim() && p.width && p.height && p.url && publicUrl(p.url) && new URL(p.url).hostname === "cdn.sanity.io");
   const photos = items.reduce((n, e) => n + (e.gallery?.length ?? 0), 0);
   const stats = [
     { value: eventsThisAcademicYear(items), label: "Events this academic year" },
@@ -70,7 +71,7 @@ export default async function Home() {
               Your graduate community at Drexel
             </h1>
             <p className="mt-6 max-w-xl font-serif text-[clamp(1.125rem,0.5vw+1rem,1.3125rem)] leading-relaxed text-slate-200 italic">
-              Find graduate student events, explore campus resources, and connect with the Drexel community.
+              Events, support and connections for graduate students.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
@@ -88,14 +89,16 @@ export default async function Home() {
             </div>
           </div>
 
+          <div className="min-w-0 space-y-4">
+          {heroPhoto && <div className="overflow-hidden rounded-sm border border-white/20"><CmsImage image={heroPhoto} maxWidth={1200} className="[&>img]:aspect-[16/9] [&>img]:w-full [&>img]:object-cover [&>figcaption]:px-3 [&>figcaption]:pb-2 [&>figcaption]:text-slate-200" /></div>}
           <LiveUpcoming
             times={timesOf(heroCandidates)}
             limit={1}
             builtAt={BUILT_AT}
             fallback={
-            <div aria-hidden="true" className="relative mx-auto hidden aspect-square w-full max-w-sm lg:block">
-              <div className="absolute inset-8 rotate-45 border-[28px] border-drexel-gold/20" />
-              <div className="absolute inset-24 rotate-45 bg-drexel-gold/10" />
+            <div aria-hidden="true" className={heroPhoto ? "hidden" : "relative mx-auto hidden aspect-square w-full max-w-sm lg:block"}>
+              {!heroPhoto && <><div className="absolute inset-8 rotate-45 border-[28px] border-drexel-gold/20" />
+              <div className="absolute inset-24 rotate-45 bg-drexel-gold/10" /></>}
             </div>
             }
           >
@@ -142,6 +145,7 @@ export default async function Home() {
               );
             })}
           </LiveUpcoming>
+          </div>
         </div>
       </section>
 

@@ -48,7 +48,12 @@ export const onRequestGet=portal(async(ctx)=>{
   // Limit non-root audit to the actor's own changes; no cross-department access history or private details.
   const result=access.superAdmin ? await env.DB.prepare("SELECT id,at AS created_at,actor_email,action,entity,entity_id,detail FROM audit_log WHERE entity='portal_policy' OR action IN ('feature_switch','page_permission') ORDER BY id DESC LIMIT 100").all() : await env.DB.prepare("SELECT id,at AS created_at,actor_email,action,entity,entity_id,detail FROM audit_log WHERE actor_email=?1 AND (entity='portal_policy' OR action IN ('feature_switch','page_permission')) ORDER BY id DESC LIMIT 100").bind(actor.email).all();
   const defaults=Object.fromEntries(ORG_ROLES.map(role=>[role,Object.fromEntries(pages.map(page=>[page,defaultGrant({...actor,role:role==="president"||role==="evp"?"admin":"officer",department:null},role,page)]))]));
-  return json({enabled:policy.enabled,superAdmin:access.superAdmin,roles:ORG_ROLES,actions:ACTIONS,scopes:SCOPES,pages:PAGES,departments,defaults,
+  const preflight=access.superAdmin?members.filter(m=>m.active).map(m=>{
+    const current=memberAccess(env,m,permissions,flags,{...policy,enabled:false});
+    const enforced=memberAccess(env,m,permissions,flags,{...policy,enabled:true});
+    return {id:m.id,name:m.name,position:enforced.position,lost:current.pages.filter(p=>!enforced.pages.includes(p)),retained:enforced.pages.length,scopeLimited:enforced.pages.filter(p=>enforced.grants[p].scope!=="all")};
+  }):null;
+  return json({preflight,enabled:policy.enabled,superAdmin:access.superAdmin,roles:ORG_ROLES,actions:ACTIONS,scopes:SCOPES,pages:PAGES,departments,defaults,
     members:visible.map(m=>{
       const target=memberAccess(env,m,permissions,flags,policy);
       return {id:m.id,name:m.name,email:m.email,role:m.role,active:!!m.active,superAdmin:target.superAdmin,department:m.department,title:m.title,position:target.position,

@@ -14,6 +14,7 @@ export type PolicyMember = {
   department: string | null; position: string; assignedPosition: string | null; grants: Record<string, Grant>; editable: string[];
 };
 export type PolicyData = {
+  preflight:null|{id:number;name:string;position:string;lost:string[];retained:number;scopeLimited:string[]}[];
   enabled: boolean; superAdmin: boolean; roles: string[]; actions: PolicyAction[]; scopes: PolicyScope[];
   pages: Record<string, string>; departments: string[]; members: PolicyMember[]; rules: Rule[];
   defaults: Record<string, Record<string, Grant>>;

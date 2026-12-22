@@ -16,7 +16,7 @@ type Types = { projectId: string; dataset: string; sections: Section[] };
 type Row = { id: string; title: string; when: string | null; status: string | null; dates: number; live: boolean; draft: boolean; owner: string | null; inReview: boolean; canEdit: boolean };
 type DocView = { id: string; rev: string | null; hasDraft: boolean; isLive: boolean; inReview: boolean; reviewId: number | null; reviewNote: string | null; owner: string | null; canEdit: boolean; canPublish: boolean; problems: string[]; slug: string | null; values: Record<string, unknown> };
 type Review = { id: number; doc_id: string; section: string; title: string; note: string | null; requested_by: string | null };
-type Ctx = { projectId: string; dataset: string; section: Section; disabled: boolean };
+type Ctx = { projectId: string; dataset: string; section: Section; disabled: boolean; uploadBusy?: (busy:boolean)=>void; };
 
 const opts = (o: Opt[] = []) => o.map((x) => (typeof x === "string" ? { value: x, label: x } : x));
 const q = (s: Section) => `section=${encodeURIComponent(s.id)}`;
@@ -131,14 +131,15 @@ function DocEditor({ s, id, types, onClose, onCreated, inline }: { s: Section; i
   const loaded = useLoad(() => (isNew ? Promise.resolve(null) : api<{ doc: DocView }>(`/site/docs/${id}?${q(s)}`)), id);
   const [values, setValues] = useState<Record<string, unknown> | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const act = useAction();
   const view = loaded.data?.doc ?? null;
   const base = view?.values ?? (isNew ? Object.fromEntries(s.fields.map((f) => [f.name, emptyValue(f)])) : null);
   const vals = values ?? base;
   const editable = isNew ? s.mayEdit : !!view?.canEdit;
-  const set = (name: string, v: unknown) => { setValues({ ...vals!, [name]: v }); setDirty(true); setMsg(null); };
-  const ctx: Ctx = { projectId: types.projectId, dataset: types.dataset, section: s, disabled: !editable };
+  const set = (name: string, v: unknown) => { setValues(prev => ({ ...(prev ?? vals!), [name]: v })); setDirty(true); setMsg(null); };
+  const ctx: Ctx = { projectId: types.projectId, dataset: types.dataset, section: s, disabled: !editable, uploadBusy:setUploading };
 
   const body = () => {
     if (loaded.error) return <Notice>{loaded.error}</Notice>;
@@ -173,7 +174,7 @@ function DocEditor({ s, id, types, onClose, onCreated, inline }: { s: Section; i
           {!editable && <div className="mt-3"><Notice>You can look but not change this. {s.edit === "admins" ? "Only admins edit it." : s.edit === "publishers" ? "Communications and admins edit it." : "Ask its department or Communications."}</Notice></div>}
           {s.twoAdmins && <p className="mt-2 text-sm text-slate-600">Changes here need a second admin to publish.</p>}
         </header>
-        <fieldset disabled={!editable} className="space-y-5">
+        <fieldset disabled={!editable || uploading} className="space-y-5">
           {s.fields.filter(visible).map((f) => <FieldInput key={f.name} f={f} value={vals[f.name]} onChange={(v) => set(f.name, v)} ctx={ctx} />)}
         </fieldset>
         {!!view?.problems.length && (
@@ -182,12 +183,12 @@ function DocEditor({ s, id, types, onClose, onCreated, inline }: { s: Section; i
         {act.error && <Notice>{act.error}</Notice>}
         {msg && <Notice kind="ok">{msg}</Notice>}
         <div className="sticky bottom-0 -mx-2 flex flex-wrap gap-3 border-t border-slate-200 bg-white px-2 py-4">
-          {editable && <Button disabled={act.busy || (!dirty && !isNew)} onClick={save}>{isNew ? "Create draft" : "Save draft"}</Button>}
+          {editable && <Button disabled={act.busy || uploading || (!dirty && !isNew)} onClick={save}>{isNew ? "Create draft" : "Save draft"}</Button>}
           {!isNew && view?.hasDraft && !dirty && (view.canPublish
-            ? <Button disabled={act.busy || !!view.problems.length} onClick={publish}>Publish to website</Button>
-            : editable && !view.inReview && <Button variant="quiet" disabled={act.busy} onClick={review}>Ask to publish</Button>)}
-          {!isNew && view?.inReview && view.canPublish && view.reviewId && <Button variant="quiet" disabled={act.busy} onClick={sendBack}>Send back with a note</Button>}
-          {!isNew && view?.hasDraft && editable && <Button variant="danger" disabled={act.busy} onClick={discard}>Discard draft</Button>}
+            ? <Button disabled={act.busy || uploading || !!view.problems.length} onClick={publish}>Publish to website</Button>
+            : editable && !view.inReview && <Button variant="quiet" disabled={act.busy || uploading} onClick={review}>Ask to publish</Button>)}
+          {!isNew && view?.inReview && view.canPublish && view.reviewId && <Button variant="quiet" disabled={act.busy || uploading} onClick={sendBack}>Send back with a note</Button>}
+          {!isNew && view?.hasDraft && editable && <Button variant="danger" disabled={act.busy || uploading} onClick={discard}>Discard draft</Button>}
           {view?.isLive && view.slug && <a className="inline-flex min-h-11 items-center gap-1.5 px-2 font-semibold text-drexel-blue underline" href={`/events/${view.slug}/`} target="_blank" rel="noopener">See it live <Icon name="out" className="size-4" /></a>}
         </div>
       </div>
@@ -196,7 +197,7 @@ function DocEditor({ s, id, types, onClose, onCreated, inline }: { s: Section; i
 
   if (inline) return <Panel title={s.label}>{body()}</Panel>;
   return (
-    <Sheet label={s.label} onClose={onClose} guard={() => !dirty || window.confirm("You have unsaved changes. Close anyway?")}>
+    <Sheet label={s.label} onClose={onClose} guard={() => !uploading && (!dirty || window.confirm("You have unsaved changes. Close anyway?"))}>
       <div className="mx-auto max-w-3xl p-6 sm:p-10">{body()}</div>
     </Sheet>
   );
@@ -320,21 +321,35 @@ type GalleryItem = { _key?: string; assetId: string; alt: string; credit?: strin
 function Gallery({ f, value, onChange, ctx }: { f: FieldSpec; value: GalleryItem[]; onChange: (v: unknown) => void; ctx: Ctx }) {
   const act = useAction();
   const [progress, setProgress] = useState("");
-  const add = (files: FileList) =>
-    act.run(async () => {
-      const list = [...files].slice(0, (f.maxItems ?? 200) - value.length);
+  const [credit, setCredit] = useState("");
+  const [uploadReport, setUploadReport] = useState("");
+  const add = (files: FileList | File[]) => {
+    const available = Math.max(0,(f.maxItems ?? 200)-value.length);
+    const selected = Array.from(files);
+    const list = selected.slice(0,available);
+    if(act.busy)return;
+    setUploadReport("");
+    ctx.uploadBusy?.(true);
+    void act.run(async () => {
       const added: GalleryItem[] = [];
-      for (const [i, file] of list.entries()) {
-        setProgress(`Uploading ${i + 1} of ${list.length}…`);
-        const blob = await shrinkPhoto(file);
-        const res = await fetch("/api/portal/site/assets", { method: "POST", body: blob, headers: { "content-type": "image/jpeg" }, credentials: "same-origin" });
-        const data = (await res.json().catch(() => null)) as { assetId?: string; error?: string } | null;
-        if (!res.ok || !data?.assetId) throw new Error(data?.error ?? "A photo couldn't be uploaded.");
-        added.push({ _key: itemKey(), assetId: data.assetId, alt: "", credit: "" });
-      }
-      setProgress("");
-      onChange([...value, ...added]);
+      const failed: string[] = [];
+      try {
+        for (const [i, file] of list.entries()) {
+          setProgress(`Uploading ${i + 1} of ${list.length}…`);
+          try {
+            if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size>30*1024*1024) throw new Error("Choose JPEG, PNG or WebP under 30 MB.");
+            const blob = await shrinkPhoto(file);
+            const res = await fetch("/api/portal/site/assets", { method: "POST", body: blob, headers: { "content-type": "image/jpeg" }, credentials: "same-origin" });
+            const data = (await res.json().catch(() => null)) as { assetId?: string; error?: string } | null;
+            if (!res.ok || !data?.assetId) throw new Error(data?.error ?? "Upload rejected.");
+            if (![...value,...added].some(x=>x.assetId===data.assetId)) added.push({ _key: itemKey(), assetId: data.assetId, alt: "", credit: credit.trim() });
+          } catch (e) { failed.push(file.name + ": " + (e instanceof Error?e.message:"Upload failed.")); }
+        }
+        if(added.length) onChange([...value, ...added]);
+        setUploadReport(`${added.length} photos added. ${selected.length-list.length} skipped (gallery limit). ${failed.length} failed.`+(failed.length?" "+failed.join("; "):""));
+      } finally { setProgress("");ctx.uploadBusy?.(false); }
     });
+  };
   const missing = value.filter((p) => (p.alt ?? "").trim().length < 5).length;
   return (
     <Group title={`${f.label} (${value.length})`} help={f.help}>
@@ -346,24 +361,27 @@ function Gallery({ f, value, onChange, ctx }: { f: FieldSpec; value: GalleryItem
             <li key={p._key ?? p.assetId} className="rounded-2xl bg-[#f2f5f9] p-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {src && <img src={src} alt={p.alt} className="aspect-[4/3] w-full rounded-xl object-cover" loading="lazy" />}
-              <input aria-label={`Description of photo ${i + 1}`} className={`${inputCls} text-sm`} maxLength={180} placeholder="Describe the photo" value={p.alt ?? ""} disabled={ctx.disabled} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)))} />
+              <input aria-label={`Description of photo ${i + 1}`} className={`${inputCls} text-sm`} maxLength={180} placeholder="Describe the photo" value={p.alt ?? ""} disabled={ctx.disabled||act.busy} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)))} />
               {!ctx.disabled && (
                 <div className="mt-1 flex gap-1">
-                  <Button variant="quiet" className="min-h-9 px-3" aria-label="Move earlier" onClick={() => onChange(move(value, i, -1))}>←</Button>
-                  <Button variant="quiet" className="min-h-9 px-3" aria-label="Move later" onClick={() => onChange(move(value, i, 1))}>→</Button>
-                  <Button variant="danger" className="min-h-9 px-3" onClick={() => onChange(value.filter((_, j) => j !== i))}>Remove</Button>
+                  <Button disabled={act.busy} variant="quiet" className="min-h-9 px-3" aria-label="Move earlier" onClick={() => onChange(move(value, i, -1))}>←</Button>
+                  <Button disabled={act.busy} variant="quiet" className="min-h-9 px-3" aria-label="Move later" onClick={() => onChange(move(value, i, 1))}>→</Button>
+                  <Button disabled={act.busy} variant="danger" className="min-h-9 px-3" onClick={() => onChange(value.filter((_, j) => j !== i))}>Remove</Button>
                 </div>
               )}
             </li>
           );
         })}
       </ul>
-      {!ctx.disabled && (
+      {!ctx.disabled && <div className="space-y-2">
+        <label className="block text-sm font-semibold">Photo credit applied to new photos (optional)<input className={inputCls} value={credit} maxLength={100} disabled={act.busy} onChange={e=>setCredit(e.target.value)}/></label>
+        <div className="rounded-xl border-2 border-dashed border-slate-300 p-4" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!act.busy&&e.dataTransfer.files.length)add(e.dataTransfer.files);}}>
+          <p className="mb-2 text-sm">Drop multiple photos here, or select files. Review descriptions before saving.</p>
         <label className="inline-flex min-h-11 cursor-pointer items-center rounded-full bg-[#e6eef7] px-5 font-semibold text-drexel-navy hover:bg-[#d3e1f0]">
           {act.busy ? progress || "Uploading…" : "Add photos"}
           <input type="file" multiple accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={act.busy} onChange={(e) => { if (e.target.files?.length) add(e.target.files); e.target.value = ""; }} />
-        </label>
-      )}
+        </label></div></div>}
+      <p role="status" aria-live="polite" className="text-sm text-slate-700">{progress || uploadReport}</p>
       <p className="text-sm text-slate-600">Photos are re-saved without location data. Only post photos everyone in them is OK being public.</p>
       {act.error && <Notice>{act.error}</Notice>}
     </Group>

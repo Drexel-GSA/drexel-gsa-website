@@ -547,3 +547,18 @@ test("resume bytes recover from migrated SQLite and cannot be read by a peer",as
     }
   }finally{f.sqlite.close();}
 });
+
+test("HQ proposal and reconciliation routes require protected root even with legacy or organizational policy",async()=>{
+  const {onRequestGet:getReview}=await import("../../functions/api/portal/access-control/reconciliation.ts");
+  const {onRequestGet:getWorkflow}=await import("../../functions/api/portal/access-control/workflow.ts");
+  const f=fixture();
+  try{
+    for(const enabled of [0,1]){
+      f.sqlite.prepare("UPDATE portal_policy_settings SET enabled=? WHERE id=1").run(enabled);
+      for(const [path,handler] of [["/api/portal/access-control/reconciliation?kind=training",getReview],["/api/portal/access-control/workflow",getWorkflow]] as const){
+        assert.equal((await f.request(root,"GET",path,undefined,handler)).status,200);
+        for(const email of [vp,chair,other,peer]) assert.equal((await f.request(email,"GET",path,undefined,handler)).status,403);
+      }
+    }
+  }finally{f.sqlite.close();}
+});
