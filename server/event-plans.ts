@@ -34,7 +34,7 @@ export type StepDef = {
 const formDue = (e: number, level: Level, sl: number) => e - sl - (level === 1 ? 14 : 30);
 
 export const STEPS: StepDef[] = [
-  { key: "proposal", title: "Proposal agreed at the department meeting", help: "Scope, audience, budget and who does what. At least a month before Student Life's deadline.", owner: "plan", due: (e, l, sl) => e - sl - 30 },
+  { key: "proposal", title: "Proposal agreed at the department meeting", help: "Scope, audience, budget and who does what. At least a month before Student Life's deadline; allow a week before the high-level event form deadline for executive review.", owner: "plan", due: (e, l, sl) => l === 1 ? e - sl - 30 : formDue(e, l, sl) - 7 },
   { key: "approval", title: "President and EVP approval", help: "Needed for high-level events before the event form goes in.", owner: "Executive", levels: [2, 3], due: (e, l, sl) => formDue(e, l, sl) - 3 },
   { key: "event_form", title: "DragonLink event form submitted", help: "Student Life submits it in DragonLink. Paste the form link.", owner: "Student Life", link: true, due: formDue },
   { key: "comms", title: "Flyer and posts requested from Communications", help: "Send the details, date, place and any RSVP link.", owner: "plan", due: (e, l) => e - (l === 1 ? 21 : 30) },

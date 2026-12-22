@@ -47,3 +47,15 @@ test("lead-time setting is read safely", () => {
   assert.deepEqual(readLead("not json"), DEFAULT_SL_LEAD);
   assert.match(today(new Date("2026-12-18T03:00:00Z")), /^2026-12-17$/);
 });
+
+test("high-level proposal, executive approval and event form deadlines follow dependency order for every supported lead time", () => {
+  for (const level of [2,3] as const) {
+    for (const lead of [0,14,21,28,60,120]) {
+      const s=schedule({...plan,level,event_date:"2027-04-15"},[],{1:14,2:lead,3:lead},"2026-12-22");
+      const d=Object.fromEntries(s.map(x=>[x.key,Date.parse(x.due)]));
+      assert.equal((d.approval-d.proposal)/86400000,4);
+      assert.equal((d.event_form-d.approval)/86400000,3);
+      assert.equal((Date.parse("2027-04-15")-d.event_form)/86400000,lead+30);
+    }
+  }
+});

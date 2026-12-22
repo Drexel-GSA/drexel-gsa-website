@@ -42,3 +42,26 @@ test("feature switches and department overrides are honored without member excep
   assert.ok(on.currentSections.some(s=>s.id==="library"));
   assert.equal(on.current.find(r=>r.page==="advanced-awards")?.visible,false);
 });
+
+test("enforced position previews isolate six departments and never expose restricted navigation to ordinary members and advisors",()=>{
+  const departments=["Executive","Academic Affairs","Student Life","Student Governance","Finance","Communications"];
+  const flags=effectiveFlags({ADVANCED_PORTAL_ENABLED:"true"});
+  for (const department of departments) for (const position of ORG_ROLES){
+    const role=position==="president"||position==="evp"||position==="vp"?"admin":"officer";
+    const r=previewRole(position,department,role,{...policy,enabled:true},flags);
+    const ids=new Set(r.currentSections.map(s=>s.id));
+    assert.deepEqual(r.currentSections,r.enforcedSections);
+    assert.ok(ids.has("home"));
+    if(position==="advisor"||position==="member"||position==="volunteer"){
+      for(const id of ["access-control","manage","finance","inventory","website","emails","votes","library","requests","plans"])
+        assert.ok(!ids.has(id),position+" "+department+" "+id);
+    }
+    if(position==="chair"){
+      assert.equal(ids.has("inventory"),department==="Student Life");
+      assert.equal(ids.has("website"),department==="Communications");
+      assert.equal(ids.has("emails"),department==="Communications");
+      assert.ok(!ids.has("access-control"));
+      assert.ok(!ids.has("manage"));
+    }
+  }
+});
