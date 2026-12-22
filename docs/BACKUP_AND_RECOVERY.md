@@ -95,7 +95,7 @@ remaining free capacity in Backblaze; this source update applies no deletion or 
 Expired copies are permanently removed by lifecycle rules, not the live datasets.
 Record and review successful runs and storage usage. Production run #4 failed before export
 during recovery certificate validation; this candidate improves formatting and diagnostics.
-No real-data recovery is certified yet.
+Production backup run #7 on December 21, 2026 completed successfully. Real-data offline recovery is not certified yet.
 Renew the D1 and Sanity tokens before March 21, 2027; update secret values and revoke expired keys.
 Rotate B2 keys as needed. When rotating the recovery certificate keep earlier private keys for
 their corresponding backups. Review branch protections and who may modify Actions workflows.
@@ -138,11 +138,12 @@ copies according to GSA retention policies.
 - [x] Provider credentials stored in GitHub Actions secrets.
 - [x] Python automation, workflow file and protected portal link implemented in update.
 - [x] Local fixture encryption/decryption, tamper rejection, SQLite restoration, Sanity archive checks.
-- [ ] Apply update to local main and push.
+- [x] Backup workflow deployed on main (successful run #7).
 - [x] User reports local recovery certificate and GitHub secrets created.
-- [ ] Confirm escrow and successful certificate validation in Actions.
+- [x] Production certificate accepted by successful backup run.
+- [ ] Confirm secure private-key escrow with a second authorized custodian.
 - [ ] Run remote synthetic b2-test.
-- [ ] Run actual encrypted Sanity/D1 backup during maintenance window.
+- [x] Run actual encrypted Sanity/D1 backup: GitHub Actions run #7, December 21, 2026.
 - [ ] Complete real offline recovery drill (without writing production).
 - [ ] Configure B2 spending caps/retention and review R2 attachments if needed.
 - [ ] Confirm scheduled execution, monitor GitHub job summaries and rotate provider tokens.

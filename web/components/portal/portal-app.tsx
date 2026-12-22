@@ -212,12 +212,12 @@ export function PortalApp() {
       <DesktopNavigation menu={menu} current={current} go={navigate} account={account} />
       <div id="portal-main-content" tabIndex={-1} className="min-w-0 pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0">
         <header className={`flex items-center gap-3 px-5 pt-4 sm:px-8 lg:px-10 lg:pt-6 ${current === "home" ? "bg-drexel-navy text-white" : "text-drexel-navy"}`}>
-          <button type="button" onClick={() => setSearching(true)} className={`flex min-h-12 w-full max-w-xl items-center gap-3 rounded-full px-5 text-left transition-colors ${current === "home" ? "bg-white/12 text-slate-100 hover:bg-white/20" : "bg-[#e9eff6] text-slate-700 hover:bg-[#dbe5f0]"}`}>
+          <button type="button" onClick={() => setSearching(true)} className={`flex min-h-12 min-w-0 flex-1 max-w-xl items-center gap-3 rounded-full px-4 text-left transition-colors sm:px-5 ${current === "home" ? "bg-white/12 text-slate-100 hover:bg-white/20" : "bg-[#e9eff6] text-slate-700 hover:bg-[#dbe5f0]"}`}>
             <Icon name="search" />
-            <span className="flex-1 truncate">Search guides, people, dates</span>
+            <span className="min-w-0 flex-1 truncate">Search guides, people, dates</span>
             <kbd className="hidden font-sans text-sm sm:block">Ctrl K</kbd>
           </button>
-          <div className="ml-auto"><Bell data={noteData} reload={notes.reload} go={go} dark={current === "home"} /></div>
+          <div className="ml-auto shrink-0"><Bell data={noteData} reload={notes.reload} go={go} dark={current === "home"} /></div>
         </header>
         {current === "home" ? (
           <>
