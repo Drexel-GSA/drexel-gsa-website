@@ -330,3 +330,93 @@ test("local event rehearsal: generated departmental task, reviewed acceptance, N
     assert.equal((await scanInbound(f.db,env,fetcher)).added,0);
   }finally{f.sqlite.close();}
 });
+
+test("full event rehearsal: shared-context AI, human acceptance, Notion event and task mirrors, draft gate", async () => {
+  const {deliverNextNotion}=await import("../workflow-delivery.ts");
+  const {createApprovedDraft,draftCandidates}=await import("../workflow-sanity.ts");
+  const {randomUUID}=await import("node:crypto");
+  const f=fixture();
+  try {
+    f.sqlite.prepare("UPDATE event_plans SET level=3,department='Student Life' WHERE id=?").run(f.id);
+    const plan=(await getWorkflowEvent(f.db,f.id))!;
+    const snapshots:unknown[]=[];
+    const result=await planEventSwarm(plan,DEFAULT_SL_LEAD,{
+      now:"2027-01-01",
+      hints:{category:"academic",publicity:true,volunteers:true,equipment:true,partnerships:true},
+      ai:{run:async(_model,input)=>{
+        const request=JSON.parse((input as {messages:{content:string}[]}).messages[1].content);
+        snapshots.push(request.snapshot);
+        assert.doesNotMatch(JSON.stringify(input),/private note|host@drexel.edu/);
+        return {response:{keys:(request.agent==="Cross-department coordinator"?request.candidates.slice(0,8):request.agent==="Communications"?request.candidates.slice(0,1):[]).map((c:{key:string})=>c.key)}};
+      }}
+    });
+    assert.equal(result.mode,"swarm");
+    assert.equal(snapshots.length,7);
+    for(const snapshot of snapshots) assert.deepEqual(snapshot,snapshots[0]);
+    const run=await savePlannerRun(f.db,{planId:f.id,revision:plan.workflow_revision,context:result.context,agentResults:result.agents,tasks:result.tasks,mode:result.mode,actor:"host@drexel.edu"});
+    assert.equal(count(f.sqlite,"advanced_deadlines"),0);
+    const optional=run.tasks.filter(t=>!t.mandatory);
+    assert.ok(new Set(optional.map(t=>t.department)).size>=4);
+    await acceptPlannerRun(f.db,{planId:f.id,runId:run.id,taskIds:optional.map(t=>t.key),actor:"host@drexel.edu"});
+    const pages=new Map<string,{id:string;properties:Record<string,unknown>}>();
+    const lookup=new Map<string,string>();
+    const eventSource="1".repeat(32), taskSource="2".repeat(32);
+    let creates=0, updates=0, drafts=0;
+    const fake:typeof fetch=async(url,init)=>{
+      const path=new URL(String(url)).pathname;
+      const body=JSON.parse(String(init?.body??"{}"));
+      assert.doesNotMatch(JSON.stringify(body),/private note|host@drexel.edu/);
+      if(String(url).includes("sanity.io")) {
+        if(path.includes("/query/")) return Response.json({result:0});
+        const draft=body.mutations[0].create;
+        assert.match(draft._id,/^drafts\.workflow-/);
+        assert.equal(body.mutations.length,1);
+        drafts++;
+        return Response.json({results:[{id:draft._id,operation:"create"}]});
+      }
+      if(path.endsWith("/query")){
+        const source=path.split("/").at(-2)!;
+        assert.ok([eventSource,taskSource].includes(source));
+        const id=lookup.get(source+":"+body.filter.rich_text.equals);
+        return Response.json({results:id?[pages.get(id)]:[],has_more:false,next_cursor:null});
+      }
+      const props=body.properties;
+      for(const prop of Object.values(props) as Record<string,unknown>[]) prop.type=prop.title?"title":prop.rich_text?"rich_text":"number";
+      if(init?.method==="PATCH"){
+        const id=path.split("/").at(-1)!;
+        assert.ok(pages.has(id));updates++;
+        const page={id,properties:props};pages.set(id,page);return Response.json(page);
+      }
+      assert.ok([eventSource,taskSource].includes(body.parent.data_source_id));
+      const key=body.parent.data_source_id+":"+props["Portal ID"].rich_text[0].text.content;
+      assert.ok(!lookup.has(key));creates++;
+      const id=randomUUID().replaceAll("-","");
+      const page={id,properties:props};lookup.set(key,id);pages.set(id,page);return Response.json(page);
+    };
+    const env={WORKFLOW_NOTION_WRITE_ENABLED:"true",WORKFLOW_NOTION_TOKEN:"fixture-only",WORKFLOW_NOTION_EVENTS_SOURCE:eventSource,WORKFLOW_NOTION_TASKS_SOURCE:taskSource,WORKFLOW_SANITY_DRAFT_ENABLED:"true",SANITY_PROJECT_ID:"testproject",SANITY_WRITE_TOKEN:"fixture-only"};
+    async function drain(){
+      for(let i=0;i<100;i++){
+        const delivery=await deliverNextNotion(f.db,env,"fixture",fake);
+        if(delivery.state==="idle")return;
+        assert.equal(delivery.state,"synced");
+      }
+      assert.fail("Queue did not drain");
+    }
+    await drain();
+    assert.equal(creates,optional.length+1);
+    assert.equal(drafts,0);
+    const updatesBeforeCompletion=updates;
+    const row=f.sqlite.prepare("SELECT id FROM advanced_deadlines WHERE kind='task' LIMIT 1").get()!;
+    f.sqlite.prepare("UPDATE advanced_deadlines SET status='done',done_at='2027-01-02' WHERE id=?").run(row.id!);
+    await drain();
+    assert.equal(updates,updatesBeforeCompletion+1);
+    assert.equal(pages.size,optional.length+1);
+    const candidate=(await draftCandidates(f.db))[0]!;
+    await assert.rejects(createApprovedDraft(f.db,{},"fixture",candidate.id,fake),/disabled/);
+    assert.equal(drafts,0);
+    assert.equal((await createApprovedDraft(f.db,env,"fixture",candidate.id,fake)).state,"synced");
+    assert.equal(drafts,1);
+    await drain();
+    assert.equal(creates,optional.length+1);
+  }finally{f.sqlite.close();}
+});
