@@ -27,7 +27,7 @@ type Data = {
     lastEvent: string | null;
     problems: { severity: Sev; what: string; item: string; slug?: string | null }[];
   };
-  github: { state: "ok" | "private" | "unreachable"; workflows: Workflow[] };
+  github: { state: "ok" | "private" | "limited" | "unreachable"; workflows: Workflow[] };
   sync: { outbox: { target: string; state: string; count: number }[]; scheduler: { state: string; started_at: string; finished_at: string | null; detail: string | null } | null; inboundPending: number };
   usage: { forms: { kind: string; status: string; n: number }[]; spaces: { kind: string; status: string; n: number }[]; ask: { day: number; week: number }; signins: { week: number; people: number }; activity: { action: string; n: number }[] };
 };
@@ -236,7 +236,7 @@ export function SiteHealth() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Builds and backups">
           {data.github.state !== "ok" ? (
-            <p className="text-slate-600">{data.github.state === "private" ? "The repository is private. Add a read-only GITHUB_STATUS_TOKEN in Cloudflare to show build and backup runs." : "GitHub didn't answer. Try again in a minute."}</p>
+            <p className="text-slate-600">{data.github.state === "private" ? "The repository is private. Add a read-only GITHUB_STATUS_TOKEN in Cloudflare to show build and backup runs." : data.github.state === "limited" ? "GitHub limits requests without a token from shared Cloudflare servers. Add a read-only GITHUB_STATUS_TOKEN (Actions: read) in Cloudflare Pages settings to always show build and backup runs." : "GitHub didn't answer. Try again in a minute."}</p>
           ) : (
             <ul className="space-y-3">
               {data.github.workflows.map((w) => {

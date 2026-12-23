@@ -32,6 +32,8 @@ async function github(env: Env) {
       signal: AbortSignal.timeout(8_000),
     });
     if (res.status === 404 || res.status === 401) return { state: "private" as const, workflows: [] };
+    // Anonymous GitHub requests share a small hourly limit per Cloudflare address.
+    if (res.status === 403 || res.status === 429) return { state: env.GITHUB_STATUS_TOKEN ? ("unreachable" as const) : ("limited" as const), workflows: [] };
     if (!res.ok) return { state: "unreachable" as const, workflows: [] };
     const data = (await res.json()) as { workflow_runs?: Run[] };
     return { state: "ok" as const, workflows: latestRuns(data.workflow_runs ?? []) };

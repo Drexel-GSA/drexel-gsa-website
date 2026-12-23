@@ -1,5 +1,8 @@
 /*
   X-Robots-Tag: noindex, nofollow
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'
 
 /portal
   X-Robots-Tag: noindex, nofollow
@@ -12,4 +15,5 @@
   Cache-Control: no-store
   X-Frame-Options: DENY
   Referrer-Policy: same-origin
+
 
