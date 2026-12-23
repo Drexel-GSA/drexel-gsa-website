@@ -1,5 +1,6 @@
 /** Portal icons: one 24px grid, one stroke weight. Decorative only, so always paired with text or a label. */
 const PATHS = {
+  observability: "M3 12h4l2-6 4 12 2-6h6",
   "access-control": "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zM9 12l2 2 4-4",
   library: "M5 4h10l4 4v12H5zM15 4v5h4M8 12h8M8 16h8",
   votes: "M5 11h14v9H5zM8 11V5h8v6M10 8l1.5 1.5L14 7",
@@ -37,4 +38,5 @@ export function Icon({ name, className = "size-5" }: { name: IconName; className
     </svg>
   );
 }
+
 

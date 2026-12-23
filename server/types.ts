@@ -30,6 +30,10 @@ export interface R2Bucket {
 }
 
 export interface Env {
+  /** Public site address for Site health checks (default https://drexelgsa.pages.dev). */
+  SITE_URL?: string;
+  /** Optional read-only GitHub token if the repository is private (Site health build/backup status). */
+  GITHUB_STATUS_TOKEN?: string;
   /** Dedicated workflow mirror, independent of roster import and Notion OAuth. */
   WORKFLOW_NOTION_WRITE_ENABLED?: string;
   WORKFLOW_AUTO_SYNC_ENABLED?: string;
@@ -125,4 +129,5 @@ export type Context<E = Env, D = Record<string, unknown>> = {
 };
 
 export type PortalContext = Context<Env & { DB: D1Database }, PortalData>;
+
 

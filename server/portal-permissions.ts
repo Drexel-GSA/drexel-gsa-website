@@ -113,7 +113,7 @@ export function routePages(path: string): Page[] | null {
   const [root, sub] = parts;
   if (["me","notifications"].includes(root)) return [];
   if (root==="checklists") return ["team","manage"];
-  if (root==="access-control") return ["access-control"];
+  if (root==="access-control" || root==="observability") return ["access-control"];
   if (root==="directory") return ["departments","calendar","manage"];
   if (root==="advanced") {
     if (sub==="status" || sub==="me") return ["advanced"];
@@ -143,3 +143,4 @@ export function initialDenials(env: Env, actor: Member, pages: Page[], email: st
   const keys=(Object.keys(PAGES) as Page[]).filter(p=>eligible({role:"officer"},p)&&!pages.includes(p));
   return keys.map(page=>env.DB!.prepare("INSERT INTO portal_page_permissions(member_id,page,allowed) SELECT id,?1,0 FROM members WHERE email=?2").bind(page,email));
 }
+

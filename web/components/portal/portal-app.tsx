@@ -28,6 +28,7 @@ import { Inventory } from "./inventory";
 import { Notice, Panel } from "./ui";
 
 import { AccessControl } from "./access-control";
+import { SiteHealth } from "./site-health";
 import { ConsolidatedSection, type ModuleTab } from "./consolidated-section";
 import { Finance as FiscalFinance } from "../portal-advanced/finance";
 import { Calendar as PlanningCalendar } from "../portal-advanced/calendar";
@@ -63,6 +64,7 @@ const MENU: { id: Section & IconName; label: string; admin?: true }[] = [
   { id: "library", label: "Documents", admin: true },
   { id: "votes", label: "Votes", admin: true },
   { id: "manage", label: "Manage", admin: true },
+  { id: "observability", label: "Site health", admin: true },
   { id: "access-control", label: "Access control", admin: true },
 ];
 /** Requests and reports are left out of the menu for now but still work. Old addresses keep working too. */
@@ -166,7 +168,7 @@ export function PortalApp() {
   const counts = notes.data?.requestCounts;
   const outstanding = (generalRequests ? (counts?.cosponsor??0)+(counts?.feedback??0) : 0) + (spaceRequests ? (counts?.lounge??0)+(counts?.equipment??0)+(counts?.returns??0) : 0);
   // Navigation groups do not confer API permissions; each pane has its own original permission.
-  const can = (id: Section):boolean => id === "requests" ? generalRequests || spaceRequests : id === "home" ||
+  const can = (id: Section):boolean => id === "observability" ? admin : id === "requests" ? generalRequests || spaceRequests : id === "home" ||
     (has(id) && (!["manage","access-control"].includes(id) || admin) && id !== "advanced") ||
     (id==="calendar"&&(pilot("calendar")||pilot("calendar-control"))) ||
     (id==="finance"&&pilot("finance")) ||
@@ -262,6 +264,7 @@ export function PortalApp() {
             {current === "reports" && <Reports me={view} />}
             {current === "library" && pilot("library") && <Library me={view}/>}
             {current === "votes" && pilot("motions") && <Votes me={view}/>}
+            {current === "observability" && <SiteHealth />}
             {current === "access-control" && showTabs([
               {key:"",label:"Portal access & sign-in",visible:has("access-control")&&admin,content:<AccessControl refresh={()=>{void refreshAccess().catch(()=>{});}}/>},
               {key:"tools",label:"Tool permissions",visible:pilot("tools"),content:<Tools/>},
@@ -310,4 +313,5 @@ function Manage({ go, me, allowed, showChecklists }: { go: (s: Section) => void;
     </div>
   );
 }
+
 

@@ -12,6 +12,8 @@ const ROUTES: RouteRule[] = [
   ["access", "GET", "view", true],
   ["access", "POST", "manage", false],
   ["access-control", "GET", "view", true],
+  ["observability", "GET", "view", true],
+  ["observability", "POST", "manage", true],
   ["access-control", "PATCH", "manage", true],
   ["access-control/policy", "GET", "view", true],
   ["access-control/preview", "GET", "view", true],
@@ -240,3 +242,4 @@ export async function requireChecklistScope(db: D1Database, data: PortalData, ac
   if (scopes.includes("department")) return requireMemberScope(db,data,"department",memberId);
   throw new HttpError(403,"That checklist is outside your permitted data scope.");
 }
+

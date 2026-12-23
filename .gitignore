@@ -20,3 +20,6 @@ email-examples/
 .dev.vars.*
 !.dev.vars.example
 .wrangler/
+
+# Written at build time by web/scripts/build-info.mjs
+web/public/build-info.json
