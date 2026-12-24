@@ -133,3 +133,6 @@ body:has([data-ask-launcher]) .back-to-top { bottom: 5.5rem; }
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
+
+/* Homepage film strip: the frame list is doubled, so moving half its height loops seamlessly. */
+@keyframes film-up { from { transform: translateY(0); } to { transform: translateY(-50%); } }

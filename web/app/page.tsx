@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { FilmStrip, type Frame } from "@/components/home/film-strip";
 import { CmsImage } from "@/components/cms-image";
 import { EditorialLinks } from "@/components/editorial";
 import { dateBlock, longDate, recentHighlights, weekdayTime } from "@/components/home/data";
@@ -55,14 +56,26 @@ export default async function Home() {
   const heroCandidates = upcoming.filter((e) => e.startsAt).slice(0, 4);
   const timesOf = (list: typeof upcoming) => list.map(({ startsAt, endsAt }) => ({ startsAt, endsAt }));
   const highlights = recentHighlights(items);
-  // The hero is a photo from a recent event: the newest usable picture (with a description, from Sanity).
-  const heroPhoto = highlights.flatMap(e => [e.image, ...(e.gallery ?? [])]).find(p => p?.alt?.trim() && p.width && p.height && p.url && publicUrl(p.url) && new URL(p.url).hostname === "cdn.sanity.io");
-  const heroSrc = (w: number) => {
-    if (!heroPhoto?.url) return null;
-    const u = new URL(heroPhoto.url);
+  // The film strip: recent event photos (with a description, from Sanity), one per event first, each linking to its event.
+  type Photo = NonNullable<(typeof highlights)[number]["image"]>;
+  const usable = (p: Photo | null | undefined): p is Photo => !!(p?.alt?.trim() && p.width && p.height && p.url && publicUrl(p.url) && new URL(p.url).hostname === "cdn.sanity.io");
+  const photoSrc = (url: string, w: number) => {
+    const u = new URL(url);
     u.searchParams.set("w", String(w)); u.searchParams.set("fit", "max"); u.searchParams.set("auto", "format"); u.searchParams.set("q", "70");
     return u.href;
   };
+  const stripEvents = recentHighlights(items, 8);
+  const candidates = [
+    ...stripEvents.map((e) => ({ e, p: e.image })),
+    ...stripEvents.flatMap((e) => (e.gallery ?? []).map((p) => ({ e, p }))),
+  ].filter((c): c is { e: (typeof stripEvents)[number]; p: Photo } => usable(c.p));
+  const frames: Frame[] = candidates
+    .filter((c, i) => candidates.findIndex((d) => d.p.url === c.p.url) === i)
+    .slice(0, 12)
+    .map(({ e, p }) => ({
+      key: p.url!, alt: p.alt!.trim(), event: e.title, href: `/events/${e.slug}/`,
+      src: photoSrc(p.url!, 480), srcSet: `${photoSrc(p.url!, 320)} 320w, ${photoSrc(p.url!, 480)} 480w, ${photoSrc(p.url!, 720)} 720w`,
+    }));
 
     const wrap = "mx-auto w-full max-w-7xl px-5 sm:px-8";
   const eyebrow = "text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase";
@@ -70,21 +83,12 @@ export default async function Home() {
 
   return (
     <>
-      <section className="hero-drift relative isolate overflow-hidden bg-drexel-navy text-white">
-        {heroPhoto && (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={heroSrc(1920)!} srcSet={`${heroSrc(960)} 960w, ${heroSrc(1600)} 1600w, ${heroSrc(2400)} 2400w`} sizes="100vw" alt={heroPhoto.alt ?? ""} fetchPriority="high"
-              className="absolute inset-0 -z-10 size-full object-cover" />
-            <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-drexel-navy via-drexel-navy/80 to-drexel-navy/25" />
-            <div aria-hidden="true" className="absolute inset-x-0 bottom-0 -z-10 h-32 bg-gradient-to-t from-drexel-navy/70 to-transparent" />
-          </>
-        )}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.07)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(90deg,transparent,black_60%)]" />
-        <div className={`${wrap} relative grid items-center gap-10 pt-16 pb-16 sm:pt-20 lg:min-h-[34rem] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16 lg:pt-24 lg:pb-24`}>
-          <div className="motion-safe:animate-fade-up">
+      <section className="relative isolate overflow-hidden bg-drexel-navy text-white">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.07)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(90deg,black,transparent_70%)]" />
+        <div className={`${wrap} relative grid items-center gap-10 pt-14 pb-14 sm:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-14 lg:pt-20 lg:pb-20`}>
+          <div className="min-w-0 motion-safe:animate-fade-up">
             <p className="text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">Drexel University · Graduate Student Association</p>
-            <h1 className="mt-4 max-w-[14ch] text-[clamp(2.5rem,5vw+1rem,4.75rem)] leading-[0.95] text-white">
+            <h1 className="mt-4 max-w-[14ch] text-[clamp(2.5rem,4vw+1rem,4.25rem)] leading-[0.95] text-white">
               <span className="sr-only">Drexel Graduate Student Association: </span>
               Your graduate community at Drexel
             </h1>
@@ -102,64 +106,59 @@ export default async function Home() {
                 Find resources
               </Link>
             </div>
+            <div className="mt-8 max-w-xl">
+              <LiveUpcoming times={timesOf(heroCandidates)} limit={1} builtAt={BUILT_AT} fallback={null}>
+                {heroCandidates.map((nextUp) => {
+                  const nextBlock = dateBlock(nextUp.startsAt);
+                  return (
+                    <Link
+                      key={nextUp.anchor ?? nextUp.slug}
+                      href={nextUp.anchor ? `/events/${nextUp.slug}/#${nextUp.anchor}` : `/events/${nextUp.slug}/`}
+                      className="group relative flex items-center gap-4 border border-white/15 bg-drexel-navy-dark/70 p-4 hover:border-drexel-gold focus-visible:outline-white motion-safe:animate-fade-up motion-safe:transition-colors motion-safe:[animation-delay:150ms]"
+                    >
+                      <span className="absolute -top-px left-4 h-1 w-12 bg-drexel-gold" aria-hidden="true" />
+                      {nextBlock && (
+                        <span aria-hidden="true" className="flex w-16 shrink-0 flex-col items-center bg-drexel-gold py-2 text-drexel-navy">
+                          <span className="font-display text-xs font-bold tracking-[0.18em] uppercase">{nextBlock.month}</span>
+                          <span className="font-display text-4xl leading-none font-bold">{nextBlock.day}</span>
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">
+                          <span className="relative flex h-2 w-2" aria-hidden="true">
+                            <span className="absolute inline-flex h-full w-full rounded-full bg-drexel-gold opacity-60 motion-safe:animate-ping" />
+                            <span className="relative inline-flex h-2 w-2 rounded-full bg-drexel-gold" />
+                          </span>
+                          Next up
+                        </span>
+                        <span className="mt-1 block truncate font-display text-xl leading-tight font-bold tracking-wide uppercase group-hover:text-drexel-gold">{nextUp.title}</span>
+                        <span className="mt-0.5 block text-sm text-slate-300">
+                          <time dateTime={nextUp.startsAt ?? undefined}>
+                            {longDate(nextUp.startsAt)} · {weekdayTime(nextUp.startsAt)?.split(" · ")[1]}
+                          </time>
+                          {nextUp.dateTentative && <span className="text-amber-300"> (tentative)</span>}
+                          {nextUp.modality && <> · {nextUp.modality}</>}
+                        </span>
+                      </span>
+                      <span aria-hidden="true" className="arrow-nudge shrink-0 font-display text-2xl text-drexel-gold">→</span>
+                    </Link>
+                  );
+                })}
+              </LiveUpcoming>
+            </div>
           </div>
 
-          <div className="min-w-0 space-y-4">
-          <LiveUpcoming
-            times={timesOf(heroCandidates)}
-            limit={1}
-            builtAt={BUILT_AT}
-            fallback={
-            <div aria-hidden="true" className={heroPhoto ? "hidden" : "relative mx-auto hidden aspect-square w-full max-w-sm lg:block"}>
-              {!heroPhoto && <><div className="absolute inset-8 rotate-45 border-[28px] border-drexel-gold/20" />
-              <div className="absolute inset-24 rotate-45 bg-drexel-gold/10" /></>}
+          {frames.length > 0 ? (
+            <div className="relative min-w-0 motion-safe:animate-fade-up motion-safe:[animation-delay:100ms]">
+              <FilmStrip frames={frames} />
             </div>
-            }
-          >
-            {heroCandidates.map((nextUp) => {
-              const nextBlock = dateBlock(nextUp.startsAt);
-              return (
-                <Link
-                  key={nextUp.anchor ?? nextUp.slug}
-                  href={nextUp.anchor ? `/events/${nextUp.slug}/#${nextUp.anchor}` : `/events/${nextUp.slug}/`}
-                  className="group relative block border border-white/15 bg-drexel-navy-dark/70 p-6 shadow-2xl backdrop-blur-sm hover:border-drexel-gold focus-visible:outline-white sm:p-8 motion-safe:animate-fade-up motion-safe:transition-colors motion-safe:[animation-delay:150ms]"
-                >
-                  <span className="absolute -top-px left-6 h-1 w-16 bg-drexel-gold sm:left-8" aria-hidden="true" />
-                  <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">
-                    <span className="relative flex h-2 w-2" aria-hidden="true">
-                      <span className="absolute inline-flex h-full w-full rounded-full bg-drexel-gold opacity-60 motion-safe:animate-ping" />
-                      <span className="relative inline-flex h-2 w-2 rounded-full bg-drexel-gold" />
-                    </span>
-                    Next up
-                  </span>
-                  <span className="mt-5 flex items-start gap-5">
-                    {nextBlock && (
-                      <span aria-hidden="true" className="flex w-20 shrink-0 flex-col items-center bg-drexel-gold py-3 text-drexel-navy">
-                        <span className="font-display text-sm font-bold tracking-[0.18em] uppercase">{nextBlock.month}</span>
-                        <span className="font-display text-5xl leading-none font-bold">{nextBlock.day}</span>
-                      </span>
-                    )}
-                    <span className="min-w-0">
-                      <span className="block font-display text-[clamp(1.5rem,1.5vw+1rem,2.125rem)] leading-[1.05] font-bold tracking-wide text-balance uppercase">{nextUp.title}</span>
-                      <span className="mt-2 block text-sm text-slate-300">
-                        <time dateTime={nextUp.startsAt ?? undefined}>
-                          {longDate(nextUp.startsAt)} · {weekdayTime(nextUp.startsAt)?.split(" · ")[1]}
-                        </time>
-                        {nextUp.dateTentative && <span className="text-amber-300"> (tentative)</span>}
-                        {nextUp.modality && <> · {nextUp.modality}</>}
-                      </span>
-                    </span>
-                  </span>
-                  <span className="mt-5 line-clamp-2 block text-slate-200">{nextUp.summary}</span>
-                  <span className="mt-6 flex items-center justify-between border-t border-white/15 pt-4 font-display text-base font-bold tracking-wide uppercase">
-                    <span className="group-hover:text-drexel-gold">Event details</span>
-                    <span aria-hidden="true" className="arrow-nudge text-drexel-gold">→</span>
-                  </span>
-                </Link>
-              );
-            })}
-          </LiveUpcoming>
-          </div>
+          ) : (
+            <div aria-hidden="true" className="relative mx-auto hidden aspect-square w-full max-w-md lg:block">
+              <div className="absolute inset-6 rotate-45 border-[28px] border-drexel-gold/25" />
+              <div className="absolute inset-20 rotate-45 bg-drexel-gold/10" />
+              <div className="absolute inset-[38%] rotate-45 bg-drexel-gold" />
+            </div>
+          )}
         </div>
       </section>
 
