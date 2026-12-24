@@ -28,7 +28,7 @@ export function Website({ me }: { me: Me }) {
   const [section, setSection] = useState("event");
   if (types.error) return <Notice>{types.error}</Notice>;
   if (!types.data) return <p role="status">Loading…</p>;
-  const groups = [["event", "newsletter", "announcement", "recap"], ["aboutPage", "getInvolvedPage", "boardTerm", "team", "resource", "organization", "governingDocument"], ["siteSettings"]];
+  const groups = [["event", "newsletter", "announcement", "recap"], ["aboutPage", "getInvolvedPage", "boardTerm", "team", "resource", "organization", "governingDocument"], ["siteSettings", "seoSettings"]];
   const label = (id: string) => (id === "team" ? "Board profiles (sync)" : types.data!.sections.find((s) => s.id === id)?.label ?? id);
   const current = types.data.sections.find((s) => s.id === section);
   return (
