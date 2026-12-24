@@ -2,7 +2,7 @@
  * Sends Finance's spending requests to the "Spending" database in the GSA HQ Notion, so Finance can keep using
  * Notion views and the portal stays the place where requests are made and decided. One way only: portal to Notion.
  *
- * Needs ADVANCED_NOTION_ENABLED=true, NOTION_WRITE_TOKEN (shared with that database) and NOTION_FINANCE_SOURCE
+ * Needs ADVANCED_NOTION_ENABLED=true, NOTION_FINANCE_TOKEN (or NOTION_WRITE_TOKEN), shared with that database, and NOTION_FINANCE_SOURCE
  * (its data source id). Columns are matched by name, and only the ones the database has are filled, so Finance
  * decides which to keep. Receipts, notes and who asked never leave the portal.
  *

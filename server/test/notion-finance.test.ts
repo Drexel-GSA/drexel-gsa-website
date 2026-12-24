@@ -36,4 +36,8 @@ test("finance sync: off unless enabled, with its own source not shared with othe
   assert.equal(advancedNotionSetup({ ...base, NOTION_CALENDAR_SOURCE: "ABC1" }, "finance"), null);
   assert.equal(advancedNotionSetup({ ...base, NOTION_CALENDAR_SOURCE: "cal" }, "calendar")?.source, "cal");
   assert.equal(advancedNotionSetup({ ...base, NOTION_CALENDAR_SOURCE: "abc1" }, "calendar"), null);
+  const own = { ...base, NOTION_FINANCE_TOKEN: "f", NOTION_DOCS_SOURCE: "docs" };
+  assert.equal(advancedNotionSetup(own, "finance")?.token, "f", "finance can use its own connection");
+  assert.equal(advancedNotionSetup(own, "docs")?.token, "w", "the library keeps the shared one");
+  assert.equal(advancedNotionSetup({ ...own, NOTION_TOKEN: "f" }, "finance"), null, "never the roster key");
 });

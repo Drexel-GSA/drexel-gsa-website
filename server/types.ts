@@ -65,6 +65,8 @@ export interface Env {
   NOTION_DOCS_SOURCE?: string;
   /** Data source id of the "Spending" database in GSA HQ. Finance sends spending requests there (portal to Notion only). */
   NOTION_FINANCE_SOURCE?: string;
+  /** Optional secret: a Notion connection only for the Spending database. Falls back to NOTION_WRITE_TOKEN. */
+  NOTION_FINANCE_TOKEN?: string;
   /** Optional portal email (server/mailer.ts): off unless EMAIL_SEND_ENABLED=true with RESEND_API_KEY and EMAIL_FROM. */
   EMAIL_SEND_ENABLED?: string;
   RESEND_API_KEY?: string;
