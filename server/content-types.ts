@@ -69,7 +69,7 @@ const link: FieldSpec[] = [
 /** Search-result and share-preview overrides, shared by pages, events and the Search & sharing settings. */
 export const SEO_PATHS = [
   { value: "/", label: "Home" }, { value: "/events/", label: "Events" }, { value: "/about/", label: "About" },
-  { value: "/get-involved/", label: "Get involved" }, { value: "/resources/", label: "Resources" },
+  { value: "/get-involved/", label: "Get involved" }, { value: "/alumni/", label: "Alumni" }, { value: "/resources/", label: "Resources" },
   { value: "/organizations/", label: "Organizations" }, { value: "/gallery/", label: "Gallery" },
   { value: "/governance/", label: "Constitution & bylaws" }, { value: "/campus-map/", label: "Campus map" },
   { value: "/privacy/", label: "Privacy" }, { value: "/terms/", label: "Terms" },
@@ -182,6 +182,10 @@ export const TYPES: TypeSpec[] = [
   })),
   { id: "aboutPage", type: "page", label: "About page", one: "page", singleton: "aboutPage", titleField: "title", edit: "publishers", publish: "publishers", fields: pageFields },
   { id: "getInvolvedPage", type: "page", label: "Get Involved page", one: "page", singleton: "getInvolvedPage", titleField: "title", edit: "publishers", publish: "publishers", fields: pageFields },
+  {
+    id: "alumniPage", type: "page", label: "Alumni page", one: "page", singleton: "alumniPage", titleField: "title", edit: "publishers", publish: "admins",
+    fields: [{ name: "enabled", label: "Show the Alumni page on the website", kind: "bool", help: "Off until you're ready. When off, /alumni/ doesn't exist and nothing links to it." }, ...pageFields],
+  },
   {
     id: "boardTerm", type: "boardTerm", label: "Board terms", one: "board term", titleField: "academicYear", edit: "admins", publish: "admins",
     fields: [

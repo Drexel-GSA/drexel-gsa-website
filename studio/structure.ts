@@ -24,6 +24,7 @@ export const structure: StructureResolver = (S) => {
     S.divider(),
     S.listItem().singleton("aboutPage"),
     S.listItem().singleton("getInvolvedPage"),
+    S.listItem().singleton("alumniPage"),
     S.documentTypeListItem("boardTerm").title("Board terms"),
     S.documentTypeListItem("resource").title("Resources"),
     S.documentTypeListItem("organization").title("Organizations"),

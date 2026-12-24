@@ -54,7 +54,7 @@ export const dynamic = "force-static";
 const CHAT_MODE = process.env.CHAT_ENABLED?.trim() ?? "";
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const { settings, seo } = await getSiteContent();
+  const { settings, seo, alumniPage } = await getSiteContent();
   const dragonLink = publicUrl(settings?.dragonLinkUrl) ?? officialLinks.dragonLink;
   const email = publicEmail(settings?.email, officialLinks.email);
   return (
@@ -68,6 +68,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </a>
         <PublicChrome><SiteNav
           dragonLink={dragonLink}
+          alumni={Boolean(alumniPage?.enabled)}
           socials={(settings?.socialLinks ?? []).flatMap((l) => {
             const href = publicUrl(l.url);
             return href && l.label?.trim() ? [{ label: l.label.trim(), href }] : [];

@@ -26,6 +26,12 @@ export default defineConfig({
         title: "Get Involved page",
         initialValue: { title: "Get Involved" },
       }),
+      defineSingleton({
+        schemaType: "page",
+        documentId: "alumniPage",
+        title: "Alumni page",
+        initialValue: { title: "GSA Alumni", enabled: false },
+      }),
     ],
   },
   schema: {

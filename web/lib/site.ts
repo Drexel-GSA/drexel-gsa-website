@@ -29,12 +29,20 @@ export const sections = {
     description: "Connect with the GSA about volunteering, collaborating, or sharing feedback.",
     link: { label: "Email GSA", href: `mailto:${officialLinks.email}` },
   },
+  alumni: {
+    title: "GSA Alumni",
+    description: "Stay connected with the Drexel Graduate Student Association after graduation.",
+    link: { label: "Email GSA", href: `mailto:${officialLinks.email}` },
+  },
   contact: {
     title: "Contact GSA",
     description: "For general questions, contact the GSA Executive Board.",
     link: { label: officialLinks.email, href: `mailto:${officialLinks.email}` },
   },
 };
+
+/** Sections that only exist on the website once switched on in the portal or Studio. */
+export const optionalSections = ["alumni"] as const;
 
 export function isSection(value: string): value is keyof typeof sections {
   return Object.hasOwn(sections, value);

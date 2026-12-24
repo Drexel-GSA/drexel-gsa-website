@@ -17,7 +17,7 @@ const container = "mx-auto w-full max-w-7xl px-5 sm:px-8";
 /** A checked social link (https only, with a label), prepared on the server. */
 export type HeaderSocial = { label: string; href: string };
 
-export function SiteHeader({ dragonLink, socials: links = [] }: { dragonLink: string; socials?: HeaderSocial[] }) {
+export function SiteHeader({ dragonLink, socials: links = [], alumni = false }: { dragonLink: string; socials?: HeaderSocial[]; alumni?: boolean }) {
   const socials = links.map((s) => ({ key: s.href, label: s.label, href: s.href, kind: iconFor(s.label, s.href) }));
   const pathname = usePathname();
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -55,6 +55,7 @@ export function SiteHeader({ dragonLink, socials: links = [] }: { dragonLink: st
     <div className="hidden bg-drexel-navy-dark text-sm text-slate-300 xl:block">
       <div className={`${container} flex min-h-12 items-center justify-end gap-6`}>
         <ul className="flex items-center gap-5">
+          {alumni && <li><Link href="/alumni/" aria-current={isCurrent("/alumni/") ? "page" : undefined} className="inline-flex min-h-11 items-center hover:text-drexel-gold">Alumni</Link></li>}
           <li><Link href="/campus-map/" aria-current={isCurrent("/campus-map/") ? "page" : undefined} className="inline-flex min-h-11 items-center hover:text-drexel-gold">Campus map</Link></li>
           <li><Link href="/governance/" aria-current={isCurrent("/governance/") ? "page" : undefined} className="inline-flex min-h-11 items-center hover:text-drexel-gold">Constitution &amp; bylaws</Link></li>
           <li><a href={dragonLink} className="inline-flex min-h-11 items-center hover:text-drexel-gold">DragonLink</a></li>
@@ -181,6 +182,7 @@ export function SiteHeader({ dragonLink, socials: links = [] }: { dragonLink: st
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4 text-sm motion-safe:animate-fade-up" style={{ animationDelay: "400ms" }}>
             <div className="flex flex-wrap gap-x-4">
+              {alumni && <Link href="/alumni/" aria-current={isCurrent("/alumni/") ? "page" : undefined} className="inline-flex min-h-11 items-center text-slate-200 underline underline-offset-4">Alumni</Link>}
               <Link href="/campus-map/" aria-current={isCurrent("/campus-map/") ? "page" : undefined} className="inline-flex min-h-11 items-center text-slate-200 underline underline-offset-4">Campus map</Link>
               <Link href="/governance/" aria-current={isCurrent("/governance/") ? "page" : undefined} className="inline-flex min-h-11 items-center text-slate-200 underline underline-offset-4">Constitution &amp; bylaws</Link>
             </div>

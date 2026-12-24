@@ -5,6 +5,11 @@ export const page = defineType({
   title: "Website page",
   type: "document",
   fields: [
+    defineField({
+      name: "enabled", title: "Show the Alumni page on the website", type: "boolean", initialValue: false,
+      description: "Off until you're ready. When off, /alumni/ doesn't exist and nothing links to it.",
+      hidden: ({ document }) => document?._id?.replace(/^drafts\./, "") !== "alumniPage",
+    }),
     defineField({ name: "title", title: "Page title", description: "Big heading at the top of the page.", type: "string", validation: (rule) => rule.required().max(100) }),
     defineField({ name: "intro", title: "Intro text", description: "Optional. Short paragraph under the page title.", type: "text", rows: 3, validation: (rule) => rule.max(500) }),
     defineField({ name: "body", title: "Page content", description: "Main text of the page. Use Heading 2 for sections.", type: "editorialBody" }),

@@ -9,6 +9,7 @@ export type EditorialLink = {
 };
 
 type EditorialPage = {
+  enabled?: boolean | null;
   title: string | null;
   intro: string | null;
   body: PortableTextBlock[] | null;
@@ -68,6 +69,7 @@ type SiteContent = {
   } | null;
   aboutPage: EditorialPage | null;
   getInvolvedPage: EditorialPage | null;
+  alumniPage: EditorialPage | null;
   seo: SeoSettings | null;
   newsletter: HomepagePost | null;
   resources: DirectoryEntry[];
@@ -78,6 +80,7 @@ const emptyContent: SiteContent = {
   settings: null,
   aboutPage: null,
   getInvolvedPage: null,
+  alumniPage: null,
   seo: null,
   newsletter: null,
   resources: [],
@@ -113,6 +116,7 @@ const publicContentQuery = `{
   },
   "aboutPage": *[_type == "page" && _id == "aboutPage"][0]{title, intro, body, links[]{_key, label, url}, ${seoProjection}},
   "getInvolvedPage": *[_type == "page" && _id == "getInvolvedPage"][0]{title, intro, body, links[]{_key, label, url}, ${seoProjection}},
+  "alumniPage": *[_type == "page" && _id == "alumniPage"][0]{enabled, title, intro, body, links[]{_key, label, url}, ${seoProjection}},
   "seo": ${seoSettingsQuery},
   "newsletter": *[_type == "post" && kind == "newsletter" && publishedOn <= $today &&
     defined(link.url)] | order(issueMonth desc, publishedOn desc, _id asc)[0]{title, summary, link{label, url}},

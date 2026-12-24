@@ -3,7 +3,7 @@ import { BUILT_AT } from "@/lib/build-time";
 import { getPublicSanityClient } from "@/lib/sanity";
 import { SITE_URL, isIndexable, seoFor } from "@/lib/seo";
 import { getSeoSettingsCached } from "@/lib/content";
-import { sections } from "@/lib/site";
+import { optionalSections, sections } from "@/lib/site";
 
 export const dynamic = "force-static";
 
@@ -22,10 +22,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const hiddenPages = client
     ? await client.fetch<string[]>(`*[_type == "page" && seo.noindex == true]._id`, {}, { cache: "force-cache" })
     : [];
+  const alumniOn = client
+    ? await client.fetch<boolean | null>(`*[_type == "page" && _id == "alumniPage"][0].enabled`, {}, { cache: "force-cache" })
+    : false;
+  const off = new Set<string>(alumniOn ? [] : optionalSections);
   const lastModified = new Date(BUILT_AT);
-  const pages = ["/", "/events/", "/gallery/", "/campus-map/", "/governance/", "/privacy/", "/terms/", ...Object.keys(sections).map((s) => `/${s}/`)];
+  const pages = ["/", "/events/", "/gallery/", "/campus-map/", "/governance/", "/privacy/", "/terms/", ...Object.keys(sections).filter((s) => !off.has(s)).map((s) => `/${s}/`)];
   const events = [...new Set(slugs)].filter((s) => slugPattern.test(s)).sort().map((s) => `/events/${s}/`);
-  const hidden = new Set([...hiddenPages.map((id) => (id === "aboutPage" ? "/about/" : id === "getInvolvedPage" ? "/get-involved/" : "")), ...pages.filter((p) => seoFor(seo, p).noindex)]);
+  const hidden = new Set([...hiddenPages.map((id) => (id === "aboutPage" ? "/about/" : id === "getInvolvedPage" ? "/get-involved/" : id === "alumniPage" ? "/alumni/" : "")), ...pages.filter((p) => seoFor(seo, p).noindex)]);
   return [...pages, ...events].filter((p) => !hidden.has(p)).map((path) => ({
     url: `${SITE_URL}${path}`,
     lastModified,

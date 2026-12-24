@@ -28,7 +28,7 @@ export function Website({ me }: { me: Me }) {
   const [section, setSection] = useState("event");
   if (types.error) return <Notice>{types.error}</Notice>;
   if (!types.data) return <p role="status">Loading…</p>;
-  const groups = [["event", "newsletter", "announcement", "recap"], ["aboutPage", "getInvolvedPage", "boardTerm", "team", "resource", "organization", "governingDocument"], ["siteSettings", "seoSettings"]];
+  const groups = [["event", "newsletter", "announcement", "recap"], ["aboutPage", "getInvolvedPage", "alumniPage", "boardTerm", "team", "resource", "organization", "governingDocument"], ["siteSettings", "seoSettings"]];
   const label = (id: string) => (id === "team" ? "Board profiles (sync)" : types.data!.sections.find((s) => s.id === id)?.label ?? id);
   const current = types.data.sections.find((s) => s.id === section);
   return (
@@ -139,7 +139,7 @@ function SearchPreview({ s, vals }: { s: Section; vals: Record<string, unknown> 
     const base = str(vals[s.titleField]);
     title = str(seo.title) || (base ? `${base} | Drexel GSA` : "");
     description = str(seo.description) || str(vals.summary) || str(vals.intro);
-    path = s.id === "event" ? `/events/${str(vals.slug) || "…"}/` : s.id === "aboutPage" ? "/about/" : s.id === "getInvolvedPage" ? "/get-involved/" : "/";
+    path = s.id === "event" ? `/events/${str(vals.slug) || "…"}/` : s.id === "aboutPage" ? "/about/" : s.id === "getInvolvedPage" ? "/get-involved/" : s.id === "alumniPage" ? "/alumni/" : "/";
   } else return null;
   const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
   const tLen = title.length, dLen = description.length;

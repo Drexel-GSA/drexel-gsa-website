@@ -11,14 +11,17 @@ import { Reveal } from "@/components/motion/reveal";
 import { getSiteContent, type EditorialLink } from "@/lib/content";
 import { publicEmail, publicUrl } from "@/lib/sanity";
 import { buildMetadata } from "@/lib/seo";
-import { isSection, officialLinks, sections } from "@/lib/site";
+import { isSection, officialLinks, optionalSections, sections } from "@/lib/site";
 
 type SectionPageProps = { params: Promise<{ section: string }> };
 
 export const dynamicParams = false;
 
-export function generateStaticParams() {
-  return Object.keys(sections).map((section) => ({ section }));
+export async function generateStaticParams() {
+  // The Alumni page is only built once it is switched on; until then /alumni/ is a 404.
+  const { alumniPage } = await getSiteContent();
+  const off = new Set<string>(alumniPage?.enabled ? [] : optionalSections);
+  return Object.keys(sections).filter((s) => !off.has(s)).map((section) => ({ section }));
 }
 
 async function resolveSection(params: SectionPageProps["params"]) {
@@ -28,7 +31,9 @@ async function resolveSection(params: SectionPageProps["params"]) {
   const content = await getSiteContent();
   const page = section === "about" ? content.aboutPage
     : section === "get-involved" ? content.getInvolvedPage
+    : section === "alumni" ? content.alumniPage
     : null;
+  if (section === "alumni" && !content.alumniPage?.enabled) notFound();
   const defaults = sections[section];
 
   return {
@@ -87,6 +92,7 @@ export default async function SectionPage({ params }: SectionPageProps) {
 <Directory entries={content.organizations} noun="organizations" allowAlphabetical />
         )}
         {section === "get-involved" && <GetInvolved page={page} email={email} eboard={content.settings?.eboardApplication} />}
+        {section === "alumni" && <Alumni page={page} email={email} />}
         {section === "contact" && (
           <Contact
             email={email}
@@ -262,6 +268,48 @@ function GetInvolved({ page, email, eboard }: { page: Page; email: string; eboar
           <EditorialLinks links={page?.links} />
         </Reveal>
       ) : null}
+    </>
+  );
+}
+
+function Alumni({ page, email }: { page: Page; email: string }) {
+  const ways = [
+    { title: "Stay in touch", text: "Send us your new email so we can share alumni news and invitations.", href: `mailto:${email}?subject=${encodeURIComponent("GSA alumni: keep me updated")}`, cta: "Email GSA" },
+    { title: "Come back and share", text: "Speak at a career panel or workshop and help current graduate students.", href: `mailto:${email}?subject=${encodeURIComponent("GSA alumni: I'd like to speak")}`, cta: "Offer to speak" },
+    { title: "Mentor a student", text: "Give an hour a term to a graduate student in your field.", href: `mailto:${email}?subject=${encodeURIComponent("GSA alumni: mentoring")}`, cta: "Become a mentor" },
+  ];
+  return (
+    <>
+      {(page?.body?.length || page?.links?.length) ? (
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">
+          <Reveal className="[&>div]:max-w-prose [&>div]:text-[1.0625rem]">
+            <p className={eyebrow}>Once a Dragon</p>
+            <h2 className={h2}>Always part of the GSA</h2>
+            <EditorialBody body={page?.body} />
+          </Reveal>
+          {page?.links?.length ? (
+            <Reveal as="aside" delay={120} className="self-start border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm">
+              <p className={eyebrow}>Alumni links</p>
+              <EditorialLinks links={page.links} />
+            </Reveal>
+          ) : null}
+        </div>
+      ) : null}
+      <section aria-labelledby="alumni-ways" className="mt-16 first:mt-0 md:mt-24">
+        <Reveal>
+          <p className={eyebrow}>Ways to stay involved</p>
+          <h2 id="alumni-ways" className={h2}>Keep the connection going</h2>
+        </Reveal>
+        <ul className="mt-8 grid gap-5 sm:grid-cols-3">
+          {ways.map(({ title, text, href, cta }, i) => (
+            <Reveal as="li" key={title} delay={i * 80} className="group relative flex flex-col border border-slate-200 border-t-4 border-t-drexel-gold bg-white p-6 shadow-sm transition duration-300 ease-out hover:shadow-lg motion-safe:hover:-translate-y-1">
+              <h3 className="text-2xl leading-[1.1] text-balance text-drexel-navy">{title}</h3>
+              <p className="mt-3 flex-1 leading-relaxed text-slate-700">{text}</p>
+              <a href={href} className="mt-6 inline-flex min-h-11 items-center gap-2 font-semibold text-drexel-blue after:absolute after:inset-0"><span className="underline-grow">{cta}</span><ArrowIcon /></a>
+            </Reveal>
+          ))}
+        </ul>
+      </section>
     </>
   );
 }
