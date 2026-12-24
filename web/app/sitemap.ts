@@ -27,7 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     : false;
   const off = new Set<string>(alumniOn ? [] : optionalSections);
   const lastModified = new Date(BUILT_AT);
-  const pages = ["/", "/events/", "/gallery/", "/campus-map/", "/governance/", "/privacy/", "/terms/", "/sponsored-awards/", ...Object.keys(sections).filter((s) => !off.has(s)).map((s) => `/${s}/`)];
+  const pages = ["/", "/events/", "/gallery/", "/campus-map/", "/governance/", "/privacy/", "/terms/", "/sponsored-awards/", "/board/", ...Object.keys(sections).filter((s) => !off.has(s)).map((s) => `/${s}/`)];
   const events = [...new Set(slugs)].filter((s) => slugPattern.test(s)).sort().map((s) => `/events/${s}/`);
   const hidden = new Set([...hiddenPages.map((id) => (id === "aboutPage" ? "/about/" : id === "getInvolvedPage" ? "/get-involved/" : id === "alumniPage" ? "/alumni/" : "")), ...pages.filter((p) => seoFor(seo, p).noindex)]);
   return [...pages, ...events].filter((p) => !hidden.has(p)).map((path) => ({

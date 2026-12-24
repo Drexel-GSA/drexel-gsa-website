@@ -68,7 +68,7 @@ const link: FieldSpec[] = [
 
 /** Search-result and share-preview overrides, shared by pages, events and the Search & sharing settings. */
 export const SEO_PATHS = [
-  { value: "/", label: "Home" }, { value: "/events/", label: "Events" }, { value: "/about/", label: "About" },
+  { value: "/", label: "Home" }, { value: "/events/", label: "Events" }, { value: "/about/", label: "About" }, { value: "/board/", label: "Board" },
   { value: "/get-involved/", label: "Get involved" }, { value: "/alumni/", label: "Alumni" }, { value: "/resources/", label: "Resources" },
   { value: "/organizations/", label: "Organizations" }, { value: "/sponsored-awards/", label: "Sponsored awards" }, { value: "/gallery/", label: "Gallery" },
   { value: "/governance/", label: "Constitution & bylaws" }, { value: "/campus-map/", label: "Campus map" },

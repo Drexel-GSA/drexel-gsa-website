@@ -13,6 +13,7 @@ export const PROBES: { path: string; label: string; kind: "page" | "feed" | "api
   { path: "/", label: "Home", kind: "page" },
   { path: "/events/", label: "Events", kind: "page" },
   { path: "/about/", label: "About", kind: "page" },
+  { path: "/board/", label: "Board", kind: "page" },
   { path: "/get-involved/", label: "Get involved", kind: "page" },
   { path: "/resources/", label: "Resources", kind: "page" },
   { path: "/organizations/", label: "Organizations", kind: "page" },

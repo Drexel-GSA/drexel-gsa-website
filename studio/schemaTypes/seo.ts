@@ -2,7 +2,7 @@ import { defineArrayMember, defineField, defineType } from "sanity";
 
 /** Pages the website builds from code; their search results can be changed here. */
 export const SEO_PATHS = [
-  { value: "/", title: "Home" }, { value: "/events/", title: "Events" }, { value: "/about/", title: "About" },
+  { value: "/", title: "Home" }, { value: "/events/", title: "Events" }, { value: "/about/", title: "About" }, { value: "/board/", title: "Board" },
   { value: "/get-involved/", title: "Get involved" }, { value: "/alumni/", title: "Alumni" }, { value: "/resources/", title: "Resources" },
   { value: "/organizations/", title: "Organizations" }, { value: "/sponsored-awards/", title: "Sponsored awards" }, { value: "/gallery/", title: "Gallery" },
   { value: "/governance/", title: "Constitution & bylaws" }, { value: "/campus-map/", title: "Campus map" },

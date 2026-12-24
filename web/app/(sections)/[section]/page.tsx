@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Directory } from "@/components/directory";
 import { EditorialBody, EditorialLinks, splitGoals } from "@/components/editorial";
-import { BoardRoster } from "@/components/sections/board-roster";
 import { CopyEmail } from "@/components/sections/copy-email";
 import { ArrowIcon, ExternalIcon, PageHeader, type HeaderStat } from "@/components/sections/page-header";
 import { RequestForm } from "@/components/forms/request-form";
@@ -118,9 +117,8 @@ function About({ page, content, href, label }: { page: Page; content: Content; h
   const { body, heading, goals, after } = splitGoals(page?.body);
   const board = content.settings?.currentBoardTerm;
   const members = board?.members ?? [];
-  const departments = Array.from(new Set(members.map((m) => m.department)));
-  const order = ["Executive Board"];
-  departments.sort((a, b) => (order.includes(b) ? 1 : 0) - (order.includes(a) ? 1 : 0));
+  // Executive Board first, so their faces lead the preview.
+  const faces = [...members].sort((a, b) => Number(/executive/i.test(b.department)) - Number(/executive/i.test(a.department))).slice(0, 7);
 
   return (
     <>
@@ -157,23 +155,29 @@ function About({ page, content, href, label }: { page: Page; content: Content; h
       )}
       {after.length > 0 && <div className="[&>div]:max-w-prose"><EditorialBody body={after} /></div>}
       {board && members.length > 0 && (
-        <section aria-labelledby="board-title" className="mt-16 border-t border-slate-200 pt-16 md:mt-24 md:pt-24">
-          <Reveal>
-            <p className={eyebrow}>Academic year {board.academicYear}</p>
-            <h2 id="board-title" className={h2}>Meet the board</h2>
-            <p className="mt-4 max-w-prose text-[1.0625rem] leading-relaxed text-slate-700">The students who plan events, fund travel and speak up for graduate students across Drexel.</p>
-          </Reveal>
-          <BoardRoster
-            departments={departments}
-            members={members.map(({ _key, name, role, department, bio, headshot }) => ({
-              key: _key, name, role, department, bio,
-              photo: headshotSrc(headshot) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={headshotSrc(headshot)!} alt={headshot?.alt ?? ""} width={80} height={80} loading="lazy" className="size-20 shrink-0 rounded-full bg-slate-200 object-cover ring-4 ring-drexel-gold/25" />
-              ) : null,
-            }))}
-          />
-        </section>
+        <Reveal as="section" aria-labelledby="board-title" className="mt-16 md:mt-24">
+          <Link href="/board/" className="group relative isolate grid gap-6 overflow-hidden border-t-4 border-drexel-gold bg-drexel-navy p-7 text-white shadow-xl outline-offset-4 focus-visible:outline-3 focus-visible:outline-drexel-blue sm:p-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+            <span aria-hidden="true" className="absolute -top-24 -right-24 -z-10 size-80 rounded-full border-[28px] border-drexel-gold/10" />
+            <span>
+              <span className="block text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">Academic year {board.academicYear}</span>
+              <span id="board-title" className="font-display mt-3 block text-[clamp(2rem,2.5vw+1rem,3rem)] leading-none uppercase">Meet the board</span>
+              <span className="mt-3 block max-w-prose text-slate-200">{members.length} graduate students across {new Set(members.map((m) => m.department)).size} departments. See who they are and what they do.</span>
+            </span>
+            <span className="flex flex-col items-start gap-5 md:items-end">
+              <span className="flex -space-x-3" aria-hidden="true">
+                {faces.map((m) => {
+                  const src = headshotSrc(m.headshot);
+                  return src
+                    // eslint-disable-next-line @next/next/no-img-element
+                    ? <img key={m._key} src={src} alt="" width={56} height={56} loading="lazy" className="size-14 rounded-full object-cover ring-4 ring-drexel-navy" />
+                    : <span key={m._key} className="font-display flex size-14 items-center justify-center rounded-full bg-drexel-gold text-lg text-drexel-navy ring-4 ring-drexel-navy">{m.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>;
+                })}
+                {members.length > faces.length && <span className="flex size-14 items-center justify-center rounded-full bg-white/15 text-sm font-semibold ring-4 ring-drexel-navy">+{members.length - faces.length}</span>}
+              </span>
+              <span className="inline-flex min-h-12 items-center gap-2 bg-drexel-gold px-6 font-semibold text-drexel-navy transition-colors group-hover:bg-white">Meet the board <span aria-hidden="true">→</span></span>
+            </span>
+          </Link>
+        </Reveal>
       )}
     </>
   );
