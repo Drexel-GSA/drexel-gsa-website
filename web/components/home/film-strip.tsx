@@ -56,7 +56,6 @@ function Strip({ frames, start, reverse, tilt, speed }: { frames: Frame[]; start
  * Old-film photo strip.
  * Desktop: two vertical strips drifting at different speeds in opposite directions, with a pause button; they stop
  * on hover or keyboard focus and stay still for people who turn off motion.
- * Phone: one sideways strip to swipe, with the same holes and edge printing.
  * Every frame links to the event the photo came from.
  */
 export function FilmStrip({ frames }: { frames: Frame[] }) {
@@ -68,7 +67,7 @@ export function FilmStrip({ frames }: { frames: Frame[] }) {
   const right = fill(frames.length >= 6 ? frames.slice(half) : [...frames].reverse(), 4);
   return (
     <>
-      <div className="hidden lg:block">
+      <div>
         <FilmMotion>
           <div className="relative flex h-[36rem] items-center justify-center gap-6">
             <Strip frames={left} start={12} tilt="-rotate-3 translate-y-4" speed="[--film-speed:80s]" />
@@ -76,21 +75,40 @@ export function FilmStrip({ frames }: { frames: Frame[] }) {
           </div>
         </FilmMotion>
       </div>
-      <div className="relative -mx-5 overflow-hidden bg-[#141414] py-3 sm:-mx-8 lg:hidden">
-        <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-1.5 h-2.5 ${holesX}`} />
-        <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-1.5 h-2.5 ${holesX}`} />
-        <ul className="flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 py-5 [scrollbar-width:none] sm:px-8 [&::-webkit-scrollbar]:hidden" aria-label="Photos from recent events. Swipe for more.">
-          {frames.map((f, i) => (
-            <li key={f.key} className="relative w-[64vw] max-w-72 shrink-0 snap-start">
-              <span aria-hidden="true" className={`${edge} absolute -top-[12px] left-1`}>{STOCK[i % STOCK.length]}</span>
-              <span aria-hidden="true" className={`${edge} absolute right-1 -bottom-[12px]`}>{12 + i}A</span>
-              <Link href={f.href} aria-label={`${f.alt}. From ${f.event}`} className="group block aspect-[4/3] overflow-hidden rounded-[2px] bg-neutral-800 outline-offset-2 focus-visible:outline-3 focus-visible:outline-drexel-gold">
-                <Picture f={f} eager={i === 0} sizes="64vw" />
-              </Link>
-            </li>
-          ))}
+    </>
+  );
+}
+
+/**
+ * Phone version: a slim strip under the buttons that drifts sideways (same seamless trick: frames listed twice,
+ * each with its own right margin). Swipe-free, so it can't fight page scrolling; pause button included.
+ */
+export function FilmStripPhone({ frames }: { frames: Frame[] }) {
+  if (!frames.length) return null;
+  const list = Array.from({ length: Math.max(6, frames.length) }, (_, i) => frames[i % frames.length]);
+  const loop = [...list, ...list];
+  return (
+    <FilmMotion place="right-0 -bottom-12">
+      <div className="relative -mx-5 -rotate-1 overflow-hidden bg-[#141414] py-4 shadow-xl shadow-black/40 sm:-mx-8 [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)]">
+        <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-1 h-2 ${holesX}`} />
+        <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 bottom-1 h-2 ${holesX}`} />
+        <ul className="flex w-max py-2.5 [--film-speed:60s] motion-safe:animate-[film-left_var(--film-speed)_linear_infinite] group-data-[paused]/film:[animation-play-state:paused]">
+          {loop.map((f, i) => {
+            const copy = i >= list.length;
+            const n = 12 + (i % list.length);
+            return (
+              <li key={`${f.key}-${i}`} aria-hidden={copy || undefined} className="relative mr-2.5 w-36 shrink-0">
+                <span aria-hidden="true" className={`${edge} absolute -top-[10px] left-0.5 text-[7px]`}>{STOCK[n % STOCK.length]}</span>
+                <span aria-hidden="true" className={`${edge} absolute right-0.5 -bottom-[10px] text-[7px]`}>{n}A</span>
+                <Link href={f.href} tabIndex={copy ? -1 : undefined} aria-label={copy ? undefined : `${f.alt}. From ${f.event}`}
+                  className="group block aspect-[4/3] overflow-hidden rounded-[2px] bg-neutral-800 outline-offset-2 focus-visible:outline-3 focus-visible:outline-drexel-gold">
+                  <Picture f={f} eager={!copy && i < 3} sizes="9rem" />
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </div>
-    </>
+    </FilmMotion>
   );
 }

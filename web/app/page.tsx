@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FilmStrip, type Frame } from "@/components/home/film-strip";
+import { FilmStrip, FilmStripPhone, type Frame } from "@/components/home/film-strip";
 import { CmsImage } from "@/components/cms-image";
 import { EditorialLinks } from "@/components/editorial";
 import { dateBlock, longDate, recentHighlights, weekdayTime } from "@/components/home/data";
@@ -106,6 +106,7 @@ export default async function Home() {
                 Find resources
               </Link>
             </div>
+            {frames.length > 0 && <div className="mt-8 mb-14 lg:hidden"><FilmStripPhone frames={frames} /></div>}
             <div className="mt-8 max-w-xl">
               <LiveUpcoming times={timesOf(heroCandidates)} limit={1} builtAt={BUILT_AT} fallback={null}>
                 {heroCandidates.map((nextUp) => {
@@ -149,7 +150,7 @@ export default async function Home() {
           </div>
 
           {frames.length > 0 ? (
-            <div className="relative min-w-0 motion-safe:animate-fade-up motion-safe:[animation-delay:100ms]">
+            <div className="relative hidden min-w-0 motion-safe:animate-fade-up motion-safe:[animation-delay:100ms] lg:block">
               <FilmStrip frames={frames} />
             </div>
           ) : (
