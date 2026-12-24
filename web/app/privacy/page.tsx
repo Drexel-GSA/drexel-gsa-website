@@ -10,12 +10,13 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" intro="What this website and the GSA board portal collect, and what we do with it." updated="December 17, 2026">
+    <LegalPage title="Privacy" intro="What this website and the GSA board portal collect, and what we do with it." updated="December 23, 2026">
       <h2>The public website</h2>
       <p>You can read the site without an account. We don&apos;t use advertising or tracking cookies. Cloudflare, which hosts the site, keeps standard server logs for security.</p>
       <ul>
         <li><strong>Ask GSA chatbot:</strong> your question is sent to Cloudflare Workers AI to write an answer. We don&apos;t keep questions with your name. Please don&apos;t type personal details into it.</li>
         <li><strong>Request form:</strong> if you send a co-sponsorship request or feedback, we keep your name, email and message so the board can reply. An admin removes contact details once a request is closed.</li>
+        <li><strong>Visit counts:</strong> we count page views and clicks on links (like registration links) to see what is useful. This uses no cookies and stores no addresses: only the page, the site that sent you (for example Instagram), your device type and country. Unique visitors are counted with a scrambled code that changes every day, so we can&apos;t follow anyone over time. If your browser sends Do Not Track or Global Privacy Control, nothing is counted.</li>
         <li><strong>Rate limits:</strong> to stop abuse we store a scrambled (hashed) form of your network address for a short time, never the address itself.</li>
       </ul>
 
@@ -36,3 +37,4 @@ export default function PrivacyPage() {
     </LegalPage>
   );
 }
+

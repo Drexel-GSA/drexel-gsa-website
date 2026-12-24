@@ -6,11 +6,12 @@ import { docsSetup, syncDocs } from "../advanced/notion-docs.ts";
 import { withNotionLock } from "../advanced/notion-lock.ts";
 import type { Env } from "../types.ts";
 import { DEFAULT_SITE, recordUptime } from "../site-health.ts";
+import { pruneAnalytics } from "../site-analytics.ts";
 export default {
   fetch(){return new Response("Not found",{status:404});},
   async scheduled(_event:unknown, env:Env) {
     // Uptime history for Site health runs on every tick, separate from (and before) the Notion sync.
-    if(env.DB){try{await recordUptime(env.DB,(env.SITE_URL?.trim()||DEFAULT_SITE).replace(/\/$/,""));}catch{/* a failed check must not stop the sync */}}
+    if(env.DB){try{await recordUptime(env.DB,(env.SITE_URL?.trim()||DEFAULT_SITE).replace(/\/$/,""));if(new Date().getUTCHours()===7&&new Date().getUTCMinutes()<5)await pruneAnalytics(env.DB);}catch{/* a failed check must not stop the sync */}}
     if(env.WORKFLOW_AUTO_SYNC_ENABLED!=="true" || !env.DB) return;
     const db=env.DB;
     const start=new Date().toISOString();

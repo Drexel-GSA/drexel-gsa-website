@@ -11,6 +11,7 @@ import "./globals.css";
 import { SiteNav } from "./site-nav";
 import { PublicChrome } from "./public-chrome";
 import { AskWidget } from "@/components/chat/ask-widget";
+import { Analytics } from "@/components/analytics";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -76,8 +77,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <SiteFooter dragonLink={dragonLink} email={email} socialLinks={settings?.socialLinks} />
         {/* Ask GSA chatbot: off unless CHAT_ENABLED is "true" (everyone) or "preview" (?ask=preview) in Cloudflare. */}
         {(CHAT_MODE === "true" || CHAT_MODE === "preview") && <AskWidget mode={CHAT_MODE} />}
+        <Analytics />
         </PublicChrome>
       </body>
     </html>
   );
 }
+

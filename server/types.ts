@@ -32,6 +32,10 @@ export interface R2Bucket {
 export interface Env {
   /** Public site address for Site health checks (default https://drexelgsa.pages.dev). */
   SITE_URL?: string;
+  /** "false" switches off visit and click counting. */
+  ANALYTICS_ENABLED?: string;
+  /** Optional separate salt for daily visitor hashes (defaults to RATE_SALT). */
+  ANALYTICS_SALT?: string;
   /** Optional read-only GitHub token if the repository is private (Site health build/backup status). */
   GITHUB_STATUS_TOKEN?: string;
   /** Dedicated workflow mirror, independent of roster import and Notion OAuth. */

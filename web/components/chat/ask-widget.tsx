@@ -99,6 +99,7 @@ export function AskWidget({ mode }: { mode: string }) {
         ref={launcherRef}
         type="button"
         data-ask-launcher
+        data-track={open ? undefined : "Open Ask GSA"}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
@@ -214,3 +215,4 @@ export function AskWidget({ mode }: { mode: string }) {
     </>
   );
 }
+

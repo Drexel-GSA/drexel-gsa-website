@@ -31,6 +31,19 @@ type Data = {
   sync: { outbox: { target: string; state: string; count: number }[]; scheduler: { state: string; started_at: string; finished_at: string | null; detail: string | null } | null; inboundPending: number };
   usage: { forms: { kind: string; status: string; n: number }[]; spaces: { kind: string; status: string; n: number }[]; ask: { day: number; week: number }; signins: { week: number; people: number }; activity: { action: string; n: number }[] };
 };
+type Traffic = {
+  days: number;
+  today: { visitors: number; views: number };
+  totals: { visitors: number; views: number; clicks: number; viewsPerVisitor: number; bounceRate: number | null; clickRate: number | null };
+  previous: { visitors: number; views: number };
+  series: { day: string; views: number; visitors: number; clicks: number }[];
+  pages: { path: string; views: number }[];
+  referrers: { name: string; views: number }[];
+  devices: { device: string; views: number }[];
+  countries: { name: string; views: number }[];
+  clicks: { kind: string; target: string; label: string; clicks: number; pages: string[] }[];
+  clickKinds: { kind: string; clicks: number }[];
+};
 type LinkResult = { checked: number; broken: number; results: { url: string; where: string; status: number; ok: boolean; note?: string }[] };
 
 const when = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "—");
@@ -69,6 +82,105 @@ function Spark({ data }: { data: Uptime["spark"] }) {
   );
 }
 
+const KIND: Record<string, string> = { register: "Registration", outbound: "Other site", social: "Social", email: "Email", phone: "Phone", download: "Download", cta: "Button" };
+const change = (now: number, before: number) => {
+  if (!before) return now ? "new" : "";
+  const d = Math.round(((now - before) / before) * 100);
+  return `${d >= 0 ? "▲" : "▼"} ${Math.abs(d)}% vs previous`;
+};
+
+function Bars({ rows, total }: { rows: { name: ReactNode; value: number; key: string }[]; total: number }) {
+  if (!rows.length) return <p className="text-sm text-slate-500">No data yet.</p>;
+  return (
+    <ul className="space-y-1.5">
+      {rows.map((r) => (
+        <li key={r.key} className="relative overflow-hidden rounded-lg bg-slate-50 px-3 py-1.5 text-sm">
+          <span aria-hidden className="absolute inset-y-0 left-0 bg-sky-100" style={{ width: `${total ? Math.max(2, (r.value / total) * 100) : 0}%` }} />
+          <span className="relative flex justify-between gap-3"><span className="truncate">{r.name}</span><span className="font-semibold tabular-nums">{r.value.toLocaleString()}</span></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Daily page views (bars) and visitors (line). */
+function TrafficChart({ series }: { series: Traffic["series"] }) {
+  const w = 720, h = 160, pad = 24;
+  const max = Math.max(5, ...series.map((s) => s.views));
+  const bw = (w - pad) / series.length;
+  const y = (v: number) => h - 18 - (v / max) * (h - 30);
+  const line = series.map((s, i) => `${i ? "L" : "M"}${pad + i * bw + bw / 2},${y(s.visitors)}`).join(" ");
+  const step = Math.ceil(series.length / 8);
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-44 w-full" role="img" aria-label="Daily page views and visitors">
+      {[0, 0.5, 1].map((f) => <g key={f}><line x1={pad} x2={w} y1={y(max * f)} y2={y(max * f)} stroke="#e2e8f0" /><text x={0} y={y(max * f) + 4} fontSize="10" fill="#64748b">{Math.round(max * f)}</text></g>)}
+      {series.map((s, i) => (
+        <g key={s.day}>
+          <rect x={pad + i * bw + 1} y={y(s.views)} width={Math.max(1, bw - 2)} height={h - 18 - y(s.views)} rx={1.5} fill="#bae6fd"><title>{`${s.day}: ${s.views} views, ${s.visitors} visits, ${s.clicks} clicks`}</title></rect>
+          {i % step === 0 && <text x={pad + i * bw + bw / 2} y={h - 4} fontSize="10" fill="#64748b" textAnchor="middle">{new Date(`${s.day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</text>}
+        </g>
+      ))}
+      <path d={line} fill="none" stroke="#07294e" strokeWidth={2} />
+    </svg>
+  );
+}
+
+function TrafficPanel() {
+  const [days, setDays] = useState(30);
+  const { data, error } = useLoad(() => api<Traffic>(`/observability/traffic?days=${days}`), String(days));
+  return (
+    <Panel title="Visitors and clicks" actions={
+      <div className="flex gap-1">{[7, 30, 90, 365].map((d) => <Button key={d} variant={days === d ? "primary" : "quiet"} onClick={() => setDays(d)}>{d === 365 ? "1 year" : `${d} days`}</Button>)}</div>
+    }>
+      {error ? <Notice>{error}</Notice> : !data ? <p className="text-slate-600">Loading…</p> : (
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <Stat label="Visits" value={data.totals.visitors.toLocaleString()} sub={change(data.totals.visitors, data.previous.visitors) || "a person counts once a day"} />
+            <Stat label="Page views" value={data.totals.views.toLocaleString()} sub={change(data.totals.views, data.previous.views) || `${data.totals.viewsPerVisitor} per visit`} />
+            <Stat label="Link clicks" value={data.totals.clicks.toLocaleString()} sub={data.totals.clickRate == null ? "—" : `${(data.totals.clickRate * 100).toFixed(1)}% of page views`} />
+            <Stat label="Left after one page" value={data.totals.bounceRate == null ? "—" : `${Math.round(data.totals.bounceRate * 100)}%`} sub="share of visits" />
+            <Stat label="Today" value={data.today.visitors.toLocaleString()} sub={`visits · ${data.today.views} page views`} />
+          </div>
+          <TrafficChart series={data.series} />
+          <p className="-mt-4 text-xs text-slate-500">Bars: page views. Line: visits.</p>
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div><h3 className="mb-2 font-semibold text-drexel-navy">Top pages</h3><Bars total={data.totals.views} rows={data.pages.map((p) => ({ key: p.path, name: p.path, value: p.views }))} /></div>
+            <div><h3 className="mb-2 font-semibold text-drexel-navy">Where visitors came from</h3><Bars total={data.totals.views} rows={data.referrers.map((r) => ({ key: r.name, name: r.name, value: r.views }))} /></div>
+            <div className="space-y-5">
+              <div><h3 className="mb-2 font-semibold text-drexel-navy">Devices</h3><Bars total={data.totals.views} rows={data.devices.map((d) => ({ key: d.device, name: d.device ? d.device[0].toUpperCase() + d.device.slice(1) : "Unknown", value: d.views }))} /></div>
+              <div><h3 className="mb-2 font-semibold text-drexel-navy">Countries</h3><Bars total={data.totals.views} rows={data.countries.map((c) => ({ key: c.name, name: c.name, value: c.views }))} /></div>
+            </div>
+          </div>
+          <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+            <div>
+              <h3 className="mb-2 font-semibold text-drexel-navy">Most clicked links</h3>
+              {data.clicks.length === 0 ? <p className="text-sm text-slate-500">No clicks yet.</p> : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] border-collapse">
+                    <thead><tr><th className={th}>Link</th><th className={th}>Type</th><th className={th}>Clicked on</th><th className={th}>Clicks</th></tr></thead>
+                    <tbody>
+                      {data.clicks.map((c) => (
+                        <tr key={c.kind + c.target}>
+                          <td className={td}><span className="font-semibold">{c.label || c.target}</span>{c.label && <span className="block break-all text-xs text-slate-500">{c.target}</span>}</td>
+                          <td className={td}>{KIND[c.kind] ?? c.kind}</td>
+                          <td className={td}><span className="text-sm">{c.pages.join(", ")}</span></td>
+                          <td className={td}><strong>{c.clicks}</strong></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+            <div><h3 className="mb-2 font-semibold text-drexel-navy">Clicks by type</h3><Bars total={data.totals.clicks} rows={data.clickKinds.map((k) => ({ key: k.kind, name: KIND[k.kind] ?? k.kind, value: k.clicks }))} /></div>
+          </div>
+          <p className="text-xs text-slate-500">No cookies and no addresses are stored. Visits use a code that changes daily, so a person can&apos;t be followed over time. Browsers with Do Not Track or Global Privacy Control aren&apos;t counted, and bots are ignored, so real numbers are a little higher.</p>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 export function SiteHealth() {
   const { data, error, reload } = useLoad(() => api<Data>("/observability"));
   const links = useAction();
@@ -103,6 +215,8 @@ export function SiteHealth() {
         <Stat label="Pages loading" value={`${data.probes.length - failingProbes}/${data.probes.length}`} tone={failingProbes ? "bad" : "good"} sub={`Average ${data.seo.avgMs} ms · ${kb(data.seo.totalBytes)} of HTML`} />
         <Stat label="Live version" value={data.build.commit ?? "—"} sub={data.build.builtAt ? `Built ${ago(data.build.builtAt, data.checkedAt)}` : check ? `Last check ${check.last.sha ?? ""} ${ago(check.last.at, data.checkedAt)}` : "Shows after the next deploy"} />
       </div>
+
+      <TrafficPanel />
 
       <Panel title={data.issues.length ? `To look at (${data.issues.length})` : "To look at"}>
         {data.issues.length === 0 ? <p className="text-green-800">Nothing needs attention. 🎉</p> : (
@@ -276,7 +390,7 @@ export function SiteHealth() {
           <Stat label="Portal actions" value={data.usage.activity.reduce((n, a) => n + a.n, 0)} sub="last 24 hours" />
         </div>
         {data.usage.activity.length > 0 && <p className="mt-4 text-sm text-slate-600">Most common today: {data.usage.activity.slice(0, 6).map((a) => `${a.action.replace(/_/g, " ")} (${a.n})`).join(", ")}</p>}
-        <p className="mt-2 text-xs text-slate-500">Counts only. Visitor numbers and page views come from Cloudflare Web Analytics in the Cloudflare dashboard.</p>
+        <p className="mt-2 text-xs text-slate-500">Counts only. Website visits and clicks are in &ldquo;Visitors and clicks&rdquo; above.</p>
       </Panel>
     </div>
   );
