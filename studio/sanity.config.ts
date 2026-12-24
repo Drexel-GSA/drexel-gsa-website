@@ -13,6 +13,7 @@ export default defineConfig({
   document: {
     singletons: [
       "siteSettings",
+      "seoSettings",
       defineSingleton({
         schemaType: "page",
         documentId: "aboutPage",
@@ -41,3 +42,4 @@ export default defineConfig({
     ],
   },
 });
+

@@ -1,20 +1,19 @@
 import type { Metadata } from "next";
+import { getSiteContent } from "@/lib/content";
+import { buildMetadata } from "@/lib/seo";
 import { AlbumBrowser } from "@/components/gallery/album-browser";
 import { Slideshow } from "@/components/gallery/slideshow";
 import { Reveal } from "@/components/motion/reveal";
 import { PageHeader } from "@/components/sections/page-header";
 import { getAlbums } from "@/lib/gallery";
-import { DEFAULT_OG_IMAGE } from "@/lib/seo";
 
 export const dynamic = "force-static";
 
 const description = "Photos from GSA socials, workshops, pop-ups and trips: highlights and full event albums.";
-export const metadata: Metadata = {
-  title: "Gallery",
-  description,
-  alternates: { canonical: "/gallery/" },
-  openGraph: { title: "Gallery | Drexel GSA", description, url: "/gallery/", images: [DEFAULT_OG_IMAGE] },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await getSiteContent();
+  return buildMetadata(seo, { path: "/gallery/", title: "Gallery", description: description });
+}
 
 export default async function GalleryPage() {
   const albums = await getAlbums();
@@ -66,3 +65,4 @@ export default async function GalleryPage() {
     </>
   );
 }
+

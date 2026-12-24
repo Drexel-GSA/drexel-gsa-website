@@ -1,5 +1,6 @@
+# Search engines: controlled by "Show the website in Google" (Studio → Search & sharing) through each page's
+# robots tag and robots.txt. The portal is always hidden.
 /*
-  X-Robots-Tag: noindex, nofollow
   Strict-Transport-Security: max-age=31536000
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'

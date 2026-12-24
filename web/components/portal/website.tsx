@@ -126,6 +126,38 @@ function emptyValue(f: FieldSpec): unknown {
   }
 }
 
+/** How a page looks in Google search results, updated as you type. */
+function SearchPreview({ s, vals }: { s: Section; vals: Record<string, unknown> }) {
+  const seo = (vals.seo ?? {}) as { title?: string; description?: string; noindex?: boolean };
+  const str = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+  let title = "", description = "", path = "/";
+  if (s.id === "seoSettings") {
+    const home = (vals.home ?? {}) as { title?: string; description?: string };
+    title = str(home.title) || str(vals.siteName) || "Drexel Graduate Student Association";
+    description = str(home.description) || str(vals.defaultDescription);
+  } else if ("seo" in vals) {
+    const base = str(vals[s.titleField]);
+    title = str(seo.title) || (base ? `${base} | Drexel GSA` : "");
+    description = str(seo.description) || str(vals.summary) || str(vals.intro);
+    path = s.id === "event" ? `/events/${str(vals.slug) || "…"}/` : s.id === "aboutPage" ? "/about/" : s.id === "getInvolvedPage" ? "/get-involved/" : "/";
+  } else return null;
+  const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+  const tLen = title.length, dLen = description.length;
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <p className="mb-2 text-sm font-semibold text-slate-600">Google preview{seo.noindex ? " (hidden from search engines)" : ""}</p>
+      <div className="max-w-[600px] font-[arial,sans-serif]">
+        <p className="text-sm text-[#202124]">drexelgsa.pages.dev <span className="text-[#4d5156]">› {path.split("/").filter(Boolean).join(" › ")}</span></p>
+        <p className="mt-0.5 text-xl leading-snug text-[#1a0dab]">{cut(title || "Add a title", 60)}</p>
+        <p className="mt-0.5 text-sm leading-relaxed text-[#4d5156]">{cut(description || "Add a description so Google doesn't pick random text from the page.", 158)}</p>
+      </div>
+      <p className="mt-3 text-xs text-slate-500">
+        Title {tLen} characters {tLen > 60 ? "(Google may cut it off)" : tLen && tLen < 30 ? "(could say more)" : "✓"} · Description {dLen} characters {dLen > 158 ? "(Google may cut it off)" : dLen && dLen < 70 ? "(a bit short)" : dLen ? "✓" : ""}. Google sometimes rewrites these; good ones are kept more often.
+      </p>
+    </div>
+  );
+}
+
 function DocEditor({ s, id, types, onClose, onCreated, inline }: { s: Section; id: string; types: Types; onClose: () => void; onCreated?: (id: string) => void; inline?: boolean }) {
   const isNew = id === "new";
   const loaded = useLoad(() => (isNew ? Promise.resolve(null) : api<{ doc: DocView }>(`/site/docs/${id}?${q(s)}`)), id);
@@ -174,6 +206,7 @@ function DocEditor({ s, id, types, onClose, onCreated, inline }: { s: Section; i
           {!editable && <div className="mt-3"><Notice>You can look but not change this. {s.edit === "admins" ? "Only admins edit it." : s.edit === "publishers" ? "Communications and admins edit it." : "Ask its department or Communications."}</Notice></div>}
           {s.twoAdmins && <p className="mt-2 text-sm text-slate-600">Changes here need a second admin to publish.</p>}
         </header>
+        <SearchPreview s={s} vals={vals} />
         <fieldset disabled={!editable || uploading} className="space-y-5">
           {s.fields.filter(visible).map((f) => <FieldInput key={f.name} f={f} value={vals[f.name]} onChange={(v) => set(f.name, v)} ctx={ctx} />)}
         </fieldset>
@@ -472,3 +505,4 @@ function RefField({ f, value, onChange, ctx }: { f: FieldSpec; value: unknown; o
     </Group>
   );
 }
+

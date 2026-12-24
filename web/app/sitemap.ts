@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
 import { BUILT_AT } from "@/lib/build-time";
 import { getPublicSanityClient } from "@/lib/sanity";
-import { SITE_URL } from "@/lib/seo";
+import { SITE_URL, isIndexable, seoFor } from "@/lib/seo";
+import { getSeoSettingsCached } from "@/lib/content";
 import { sections } from "@/lib/site";
 
 export const dynamic = "force-static";
@@ -12,16 +13,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // A static route may not use an uncached ("no-store") request, so the sitemap reads
   // event addresses with its own cached request at build time.
   const client = getPublicSanityClient();
+  const seo = await getSeoSettingsCached();
+  if (!isIndexable(seo)) return [];
+  // Pages and events marked "Hide this page from search engines" are left out.
   const slugs = client
-    ? await client.fetch<string[]>(`*[_type == "event" && defined(slug.current)].slug.current`, {}, { cache: "force-cache" })
+    ? await client.fetch<string[]>(`*[_type == "event" && defined(slug.current) && seo.noindex != true].slug.current`, {}, { cache: "force-cache" })
+    : [];
+  const hiddenPages = client
+    ? await client.fetch<string[]>(`*[_type == "page" && seo.noindex == true]._id`, {}, { cache: "force-cache" })
     : [];
   const lastModified = new Date(BUILT_AT);
   const pages = ["/", "/events/", "/gallery/", "/campus-map/", "/governance/", "/privacy/", "/terms/", ...Object.keys(sections).map((s) => `/${s}/`)];
   const events = [...new Set(slugs)].filter((s) => slugPattern.test(s)).sort().map((s) => `/events/${s}/`);
-  return [...pages, ...events].map((path) => ({
+  const hidden = new Set([...hiddenPages.map((id) => (id === "aboutPage" ? "/about/" : id === "getInvolvedPage" ? "/get-involved/" : "")), ...pages.filter((p) => seoFor(seo, p).noindex)]);
+  return [...pages, ...events].filter((p) => !hidden.has(p)).map((path) => ({
     url: `${SITE_URL}${path}`,
     lastModified,
     changeFrequency: path.startsWith("/events") ? "weekly" : "monthly",
     priority: path === "/" ? 1 : path === "/events/" ? 0.9 : 0.6,
   }));
 }
+

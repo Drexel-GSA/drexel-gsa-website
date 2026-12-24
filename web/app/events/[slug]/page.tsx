@@ -11,7 +11,8 @@ import { ArrowIcon, CalendarIcon, ClockIcon, FormatIcon, PinIcon, TicketIcon, Us
 import { Reveal } from "@/components/motion/reveal";
 import { RegisterButton, RegistrationChip, WhileUpcoming } from "@/components/live/live";
 import { BUILT_AT } from "@/lib/build-time";
-import { DEFAULT_OG_IMAGE, SITE_URL, previewImage } from "@/lib/seo";
+import { SITE_URL, buildMetadata, previewImage } from "@/lib/seo";
+import { getSiteContent, type SeoSettings } from "@/lib/content";
 import { PhotoLightbox, type LightboxPhoto } from "@/components/event-detail/photo-lightbox";
 import { eventStatusLabel, expandOccurrences, featuredOccurrence, formatEasternDate, getPublishedEvents, isPastEvent, isSeries, type Event } from "@/lib/events";
 import { publicUrl } from "@/lib/sanity";
@@ -52,18 +53,16 @@ async function findEvent(params: EventPageProps["params"]) {
   return { redirectTo: null, event, series, prev: sorted[i - 1] ?? null, next: sorted[i + 1] ?? null, more };
 }
 
-function eventMetadata(event: Event): Metadata {
-  const url = `/events/${event.slug}/`;
-  const image = previewImage(event.image?.url, event.image?.alt) ?? DEFAULT_OG_IMAGE;
+function eventMetadata(event: Event, seo: SeoSettings | null): Metadata {
   const when = formatEasternDate(event.startsAt);
   const description = when && !isSeries(event) ? `${when}. ${event.summary}` : event.summary;
-  return {
+  return buildMetadata(seo, {
+    path: `/events/${event.slug}/`,
     title: event.title,
     description,
-    alternates: { canonical: url },
-    openGraph: { type: "website", title: `${event.title} | Drexel GSA`, description, url, images: [image] },
-    twitter: { card: "summary_large_image", title: event.title, description, images: [image.url] },
-  };
+    image: previewImage(event.image?.url, event.image?.alt),
+    own: event.seo,
+  });
 }
 
 const schemaStatus: Record<string, string> = {
@@ -108,9 +107,10 @@ const eventHref = (e: Event) => (e.anchor ? `/events/${e.slug}/#${e.anchor}` : `
 
 export async function generateMetadata({ params }: EventPageProps): Promise<Metadata> {
   const { event, redirectTo } = await findEvent(params);
+  const { seo } = await getSiteContent();
   return redirectTo
     ? { title: event.title, robots: { index: false }, alternates: { canonical: `/events/${redirectTo.slug}/` } }
-    : eventMetadata(event);
+    : eventMetadata(event, seo);
 }
 
 const tz = "America/New_York";
@@ -639,3 +639,4 @@ function DateRow({ d, featured, title, summary, otherVenue, compact = false }: {
     </li>
   );
 }
+

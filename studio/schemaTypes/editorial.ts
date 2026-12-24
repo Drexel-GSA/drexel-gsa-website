@@ -13,6 +13,7 @@ export const page = defineType({
       type: "array",
       of: [defineArrayMember({ type: "publicLink" })],
     }),
+    defineField({ name: "seo", title: "Search & sharing", type: "seo" }),
   ],
 });
 
@@ -73,3 +74,4 @@ export const post = defineType({
     select: { title: "title", subtitle: "publishedOn" },
   },
 });
+

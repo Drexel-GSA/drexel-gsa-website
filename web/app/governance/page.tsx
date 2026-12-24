@@ -1,20 +1,19 @@
 import { PortableText, type PortableTextComponents } from "@portabletext/react";
+import { getSiteContent } from "@/lib/content";
+import { buildMetadata } from "@/lib/seo";
 import type { Metadata } from "next";
 import { DocReader, type ReaderArticle } from "@/components/governance/doc-reader";
 import { PageHeader } from "@/components/sections/page-header";
 import { getGoverningDocs, toArticles } from "@/lib/governance";
 import { publicUrl } from "@/lib/sanity";
-import { DEFAULT_OG_IMAGE } from "@/lib/seo";
 
 export const dynamic = "force-static";
 
 const description = "The GSA Constitution and Bylaws: how the Senate, Executive Board and elections work.";
-export const metadata: Metadata = {
-  title: "Constitution & bylaws",
-  description,
-  alternates: { canonical: "/governance/" },
-  openGraph: { title: "Constitution & bylaws | Drexel GSA", description, url: "/governance/", images: [DEFAULT_OG_IMAGE] },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await getSiteContent();
+  return buildMetadata(seo, { path: "/governance/", title: "Constitution & bylaws", description: description });
+}
 
 const components: PortableTextComponents = {
   block: {
@@ -76,3 +75,4 @@ export default async function GovernancePage() {
     </>
   );
 }
+

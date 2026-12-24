@@ -30,5 +30,7 @@ export const structure: StructureResolver = (S) => {
     S.documentTypeListItem("governingDocument").title("Constitution & bylaws"),
     S.divider(),
     S.listItem().singleton("siteSettings"),
+    S.listItem().singleton("seoSettings"),
   ]);
 };
+

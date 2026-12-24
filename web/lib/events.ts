@@ -1,4 +1,5 @@
 import type { PortableTextBlock } from "@portabletext/react";
+import type { SeoFields } from "./content";
 import { cache } from "react";
 import { BUILT_AT } from "@/lib/build-time";
 import { getPublicSanityClient, imageProjection, type PublicImage } from "./sanity";
@@ -54,6 +55,7 @@ export type Event = {
   anchor?: string | null;
   note?: string | null;
   seriesSize?: number | null;
+  seo?: SeoFields | null;
 };
 
 type Events = {
@@ -78,6 +80,7 @@ const publishedEventsQuery = `
       "slug": slug.current, title, summary, body, status, previousStartsAt, dateTentative, category, department, startsAt, endsAt, modality,
       venue, onlineDetails, accessibility, eligibility, cost, registrationUrl, registrationOpensAt,
       registrationClosesAt, soldOut, image${imageProjection}, formerSlugs,
+      "seo": seo{title, description, noindex, "image": image{"url": asset->url}},
       "gallery": gallery[defined(asset)]${galleryProjection},
       "dates": dates[]{_key, startsAt, endsAt, status, previousStartsAt, dateTentative, venue, note, registrationUrl, soldOut,
         "gallery": gallery[defined(asset)]${galleryProjection}}
@@ -220,4 +223,5 @@ export function calendarStartMonth(items: Pick<Event, "startsAt" | "endsAt">[]) 
   const when = next?.startsAt ? new Date(next.startsAt) : new Date();
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(when).slice(0, 7);
 }
+
 

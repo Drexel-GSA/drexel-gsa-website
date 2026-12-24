@@ -66,6 +66,55 @@ const link: FieldSpec[] = [
   { name: "url", label: "Web address (https://)", kind: "url", required: true },
 ];
 
+/** Search-result and share-preview overrides, shared by pages, events and the Search & sharing settings. */
+export const SEO_PATHS = [
+  { value: "/", label: "Home" }, { value: "/events/", label: "Events" }, { value: "/about/", label: "About" },
+  { value: "/get-involved/", label: "Get involved" }, { value: "/resources/", label: "Resources" },
+  { value: "/organizations/", label: "Organizations" }, { value: "/gallery/", label: "Gallery" },
+  { value: "/governance/", label: "Constitution & bylaws" }, { value: "/campus-map/", label: "Campus map" },
+  { value: "/privacy/", label: "Privacy" }, { value: "/terms/", label: "Terms" },
+];
+const seoInner: FieldSpec[] = [
+  { name: "title", label: "Title in Google", kind: "string", max: 70, help: "Blue link text in search results. Aim for 50–60 characters. Blank = the page title." },
+  { name: "description", label: "Description in Google", kind: "text", max: 170, help: "The grey text under the link. Aim for 120–155 characters. Blank = the page's intro or summary." },
+  { name: "image", label: "Share image", kind: "image", help: "Shown when the link is shared (Instagram, LinkedIn, iMessage). Wide, 1200 × 630 works best." },
+  { name: "noindex", label: "Hide this page from search engines", kind: "bool" },
+];
+export const seoField: FieldSpec = { name: "seo", label: "Search & sharing", kind: "object", fields: seoInner, help: "Optional. How this page looks in Google and when shared." };
+
+const seoSettingsFields: FieldSpec[] = [
+  { name: "allowIndexing", label: "Show the website in Google and other search engines", kind: "bool", help: "Off until launch. When on, search engines may list every page except the ones you hide." },
+  { name: "siteName", label: "Site name", kind: "string", max: 80, required: true, help: "Google shows this above the link, e.g. \"Drexel Graduate Student Association\"." },
+  { name: "alternateNames", label: "Other names people search for", kind: "tags", maxItems: 8, help: "e.g. Drexel GSA, GSA Drexel. Helps Google match searches like \"drexel gsa\"." },
+  { name: "titleSuffix", label: "Added after every page title", kind: "string", max: 30, help: "e.g. \"| Drexel GSA\" makes \"Events | Drexel GSA\"." },
+  {
+    name: "home", label: "Home page in Google", kind: "object",
+    help: "What people see when they search \"drexel gsa\".",
+    fields: [
+      { name: "title", label: "Title", kind: "string", max: 70, help: "e.g. \"Drexel Graduate Student Association (GSA) | Drexel University\"" },
+      { name: "description", label: "Description", kind: "text", max: 170, help: "120–155 characters. Say who you are and what people can do here." },
+    ],
+  },
+  { name: "defaultDescription", label: "Default description", kind: "text", max: 170, help: "Used for any page without its own description." },
+  { name: "shareImage", label: "Default share image", kind: "image", help: "1200 × 630. Used when a page has no image of its own." },
+  {
+    name: "pages", label: "Other pages", kind: "list", itemType: "seoPage", maxItems: 20,
+    help: "Change how a built-in page looks in Google, or hide it.",
+    fields: [{ name: "path", label: "Page", kind: "select", required: true, options: SEO_PATHS }, ...seoInner],
+  },
+  {
+    name: "organization", label: "About the GSA (for Google's knowledge panel)", kind: "object",
+    fields: [
+      { name: "legalName", label: "Full name", kind: "string", max: 120 },
+      { name: "description", label: "One-line description", kind: "text", max: 300 },
+      { name: "logo", label: "Logo (square)", kind: "image" },
+      { name: "address", label: "Office address", kind: "string", max: 200, help: "e.g. Main Building, 3141 Chestnut St, Philadelphia, PA 19104" },
+    ],
+  },
+  { name: "googleVerification", label: "Google Search Console code", kind: "string", max: 120, help: "From Search Console → Settings → Ownership → HTML tag: paste only the content=\"…\" value." },
+  { name: "bingVerification", label: "Bing Webmaster code", kind: "string", max: 120 },
+];
+
 const eventFields: FieldSpec[] = [
   { name: "title", label: "Event name", kind: "string", max: 120, required: true },
   { name: "summary", label: "Summary", kind: "text", max: 500, required: true, help: "One or two sentences on event cards." },
@@ -105,6 +154,7 @@ const eventFields: FieldSpec[] = [
   { name: "soldOut", label: "Sold out / full", kind: "bool" },
   { name: "registrationOpensAt", label: "Registration opens", kind: "datetime" },
   { name: "registrationClosesAt", label: "Registration closes", kind: "datetime" },
+  seoField,
 ];
 
 const postFields = (kind: string): FieldSpec[] => [
@@ -121,6 +171,7 @@ const pageFields: FieldSpec[] = [
   { name: "intro", label: "Intro text", kind: "text", max: 500 },
   { name: "body", label: "Page content", kind: "richText", help: "Use \"## \" at the start of a line for a section heading." },
   { name: "links", label: "Helpful links", kind: "links", fields: link, maxItems: 20 },
+  seoField,
 ];
 
 export const TYPES: TypeSpec[] = [
@@ -198,6 +249,10 @@ export const TYPES: TypeSpec[] = [
       { name: "currentBoardTerm", label: "Current board (About page)", kind: "ref", to: "boardTerm" },
       { name: "featuredAnnouncement", label: "Home page announcement", kind: "ref", to: "post", filter: "kind == \"announcement\"" },
     ],
+  },
+  {
+    id: "seoSettings", type: "seoSettings", label: "Search & sharing", one: "settings", singleton: "seoSettings", titleField: "siteName", edit: "admins", publish: "admins",
+    fields: seoSettingsFields,
   },
 ];
 
@@ -504,3 +559,4 @@ export function requiredProblems(t: TypeSpec, doc: Record<string, unknown>): str
   }
   return p;
 }
+

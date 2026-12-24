@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { buildMetadata } from "@/lib/seo";
 import { BUILT_AT } from "@/lib/build-time";
-import { DEFAULT_OG_IMAGE, SITE_URL } from "@/lib/seo";
+import { SITE_URL } from "@/lib/seo";
 import { getSiteContent } from "@/lib/content";
 import { EventsBrowser, type BrowserEvent } from "@/components/events/events-browser";
 import { calendarStartMonth, eventStatusLabel, formatEasternDate, getPublishedEvents, isPastEvent } from "@/lib/events";
@@ -14,12 +15,10 @@ const easternTime = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_Yo
 
 export const dynamic = "force-static";
 const eventsDescription = "Socials, workshops, advocacy meetings and trips for Drexel graduate and professional students.";
-export const metadata: Metadata = {
-  title: "Events",
-  description: eventsDescription,
-  alternates: { canonical: "/events/" },
-  openGraph: { title: "Events | Drexel GSA", description: eventsDescription, url: "/events/", images: [DEFAULT_OG_IMAGE] },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await getSiteContent();
+  return buildMetadata(seo, { path: "/events/", title: "Events", description: eventsDescription });
+}
 
 export default async function EventsPage() {
   const [{ source, items }, { settings }] = await Promise.all([getPublishedEvents(), getSiteContent()]);
@@ -109,4 +108,5 @@ export default async function EventsPage() {
     </>
   );
 }
+
 

@@ -275,7 +275,7 @@ export function SiteHealth() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Search and sharing">
           <ul className="space-y-2">
-            <li className="flex items-start gap-2">{dot(data.seo.indexable)}<span><strong>Search engines:</strong> {data.seo.indexable ? "allowed to list the site" : "told not to list the site yet (set SITE_INDEXABLE=true at launch)"}</span></li>
+            <li className="flex items-start gap-2">{dot(data.seo.indexable)}<span><strong>Search engines:</strong> {data.seo.indexable ? "allowed to list the site" : "told not to list the site yet (turn on in Website → Search & sharing at launch)"}</span></li>
             <li className="flex items-start gap-2">{dot(data.seo.sitemap)}<span><strong>Sitemap:</strong> {data.seo.sitemap ? "published" : "missing"}</span></li>
             <li className="flex items-start gap-2">{dot(data.seo.robots === "present")}<span><strong>robots.txt:</strong> {data.seo.robots}</span></li>
             <li className="flex items-start gap-2">{dot(data.seo.pagesWithIssues === 0)}<span><strong>Page tags:</strong> {data.seo.pagesWithIssues ? `${data.seo.pagesWithIssues} of ${pages.length} pages have something to fix (see Pages)` : "every page has a title, description and share image"}</span></li>

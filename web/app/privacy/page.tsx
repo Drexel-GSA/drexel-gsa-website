@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { getSiteContent } from "@/lib/content";
+import { buildMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { LegalPage } from "@/components/sections/legal-page";
 
-export const metadata: Metadata = {
-  title: "Privacy",
-  description: "What the Drexel GSA website and board portal collect, and how it is used.",
-  alternates: { canonical: "/privacy/" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await getSiteContent();
+  return buildMetadata(seo, { path: "/privacy/", title: "Privacy", description: "What the Drexel GSA website and board portal collect, and how it is used." });
+}
 
 export default function PrivacyPage() {
   return (

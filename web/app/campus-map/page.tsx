@@ -1,19 +1,18 @@
 import type { Metadata } from "next";
+import { getSiteContent } from "@/lib/content";
+import { buildMetadata } from "@/lib/seo";
 import { CampusMap } from "@/components/campus-map/campus-map";
 import { PageHeader } from "@/components/sections/page-header";
 import { campusMapData } from "@/lib/campus-map";
-import { DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { officialLinks } from "@/lib/site";
 
 export const dynamic = "force-static";
 
 const description = "Where graduate students find free food, printing, study space, health care and more on Drexel’s University City campus.";
-export const metadata: Metadata = {
-  title: "Campus Map",
-  description,
-  alternates: { canonical: "/campus-map/" },
-  openGraph: { title: "Campus Map | Drexel GSA", description, url: "/campus-map/", images: [DEFAULT_OG_IMAGE] },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await getSiteContent();
+  return buildMetadata(seo, { path: "/campus-map/", title: "Campus Map", description: description });
+}
 
 export default function CampusMapPage() {
   const data = campusMapData();
@@ -36,4 +35,5 @@ export default function CampusMapPage() {
     </>
   );
 }
+
 

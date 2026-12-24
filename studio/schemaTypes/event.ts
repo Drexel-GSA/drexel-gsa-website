@@ -19,6 +19,7 @@ export const event = defineType({
     { name: "logistics", title: "Date, time and place" },
     { name: "dates", title: "Repeating dates" },
     { name: "registration", title: "Registration" },
+    { name: "seo", title: "Search & sharing" },
   ],
   fields: [
     defineField({
@@ -320,6 +321,7 @@ export const event = defineType({
             : true;
         }),
     }),
+    defineField({ name: "seo", title: "Search & sharing", type: "seo", group: "seo" }),
   ],
   preview: {
     select: { title: "title", status: "status", begins: "startsAt", media: "image", dates: "dates" },
@@ -334,3 +336,4 @@ export const event = defineType({
     },
   },
 });
+

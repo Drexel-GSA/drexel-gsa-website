@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { CmsImage } from "@/components/cms-image";
 import { EditorialLinks } from "@/components/editorial";
@@ -9,6 +10,7 @@ import { EventRail } from "@/components/home/event-rail";
 import { CountUp } from "@/components/motion/count-up";
 import { Reveal } from "@/components/motion/reveal";
 import { getSiteContent } from "@/lib/content";
+import { buildMetadata, siteNameOf } from "@/lib/seo";
 import { getPublishedEvents, upcomingEvents } from "@/lib/events";
 import { publicUrl } from "@/lib/sanity";
 import { officialLinks } from "@/lib/site";
@@ -32,6 +34,14 @@ const quickLinks = [
     text: "Volunteer, propose a collaboration, or share feedback.",
   },
 ];
+
+/** What Google shows for searches like "drexel gsa": Studio → Search & sharing → Home page in Google. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await getSiteContent();
+  const name = siteNameOf(seo);
+  const m = buildMetadata(seo, { path: "/", title: name, description: seo?.home?.description ?? seo?.defaultDescription, own: { title: seo?.home?.title || name } });
+  return m;
+}
 
 export default async function Home() {
   const [{ source, items }, { newsletter, settings, resources, organizations }] = await Promise.all([
@@ -319,3 +329,4 @@ export default async function Home() {
     </>
   );
 }
+

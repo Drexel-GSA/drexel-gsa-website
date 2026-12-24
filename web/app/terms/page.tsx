@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { getSiteContent } from "@/lib/content";
+import { buildMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { LegalPage } from "@/components/sections/legal-page";
 
-export const metadata: Metadata = {
-  title: "Terms of use",
-  description: "Terms for using the Drexel GSA website and board portal.",
-  alternates: { canonical: "/terms/" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await getSiteContent();
+  return buildMetadata(seo, { path: "/terms/", title: "Terms of use", description: "Terms for using the Drexel GSA website and board portal." });
+}
 
 export default function TermsPage() {
   return (
@@ -31,3 +32,4 @@ export default function TermsPage() {
     </LegalPage>
   );
 }
+

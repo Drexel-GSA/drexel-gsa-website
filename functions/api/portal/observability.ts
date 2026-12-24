@@ -109,7 +109,7 @@ export const onRequestGet = portal(async ({ env, request, data }) => {
   const stuck = outbox.filter((o) => ["failed", "conflict", "processing"].includes(o.state)).reduce((n, o) => n + o.count, 0);
   if (stuck) issues.push({ severity: "medium", area: "Notion sync", what: `${stuck} update${stuck === 1 ? "" : "s"} failed or need review` });
   if (scheduler?.state === "running" && now - Date.parse(scheduler.started_at) > 15 * 60_000) issues.push({ severity: "medium", area: "Notion sync", what: "Scheduled sync has been running for over 15 minutes" });
-  if (!indexable) issues.push({ severity: "low", area: "Search", what: "Search engines are told not to index the site (expected before launch)" });
+  if (!indexable) issues.push({ severity: "low", area: "Search", what: "Search engines are told not to list the site (turn on in Website → Search & sharing at launch)" });
 
   const score = Math.max(0, 100 - issues.reduce((n, i) => n + (i.severity === "high" ? 15 : i.severity === "medium" ? 5 : 1), 0));
   return json({
