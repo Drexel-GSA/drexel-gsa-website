@@ -7,10 +7,15 @@ import { docsSetup } from "../advanced/notion-docs.ts";
 function ctx(path: string, flags: Env = {}, role = "admin") {
   return { request: new Request("https://test.invalid/api/portal/advanced/" + path), env: flags, data: { member: { role } }, params: {}, next: async () => new Response("downstream") } as unknown as PortalContext;
 }
-test("advanced routes fail closed, even with a valid officer session", async () => {
+test("advanced routes fail closed: off by default, and officers reach only Finance, Votes and the calendar", async () => {
+  const on = {ADVANCED_PORTAL_ENABLED:"true"};
   assert.equal((await onRequest(ctx("finance"))).status, 403);
-  assert.equal((await onRequest(ctx("finance", {ADVANCED_PORTAL_ENABLED:"true"}, "officer"))).status, 403);
-  assert.equal(await (await onRequest(ctx("finance", {ADVANCED_PORTAL_ENABLED:"true"}))).text(), "downstream");
+  assert.equal((await onRequest(ctx("finance", {}, "officer"))).status, 403, "still off until enabled");
+  assert.equal(await (await onRequest(ctx("finance", on))).text(), "downstream");
+  for (const path of ["finance", "finance/spend", "motions", "motions/3/vote", "deadlines", "deadlines/7", "members", "status"])
+    assert.notEqual((await onRequest(ctx(path, on, "officer"))).status, 403, path);
+  for (const path of ["training", "training/x/publish", "office", "tools", "advisors", "checklists", "library", "awards", "members/invites", "calendar/levels", "finance/spend/1/receipt", "applications"])
+    assert.equal((await onRequest(ctx(path, on, "officer"))).status, 403, path);
 });
 test("sensitive modules require explicit policy and receipts/applications cannot be activated by config", async () => {
   const flags = {ADVANCED_PORTAL_ENABLED:"true", ADVANCED_APPLICATIONS_ENABLED:"true", ADVANCED_RECEIPTS_ENABLED:"true"};

@@ -31,6 +31,86 @@ export type TaskStatus = (typeof TASK_STATUSES)[number]["key"];
 /** Someone a task is assigned to. */
 export type Person = { id: number; name: string; email: string };
 
+/** Kinds of meeting, and who may set each one up. */
+export const MEETING_TYPES = [
+  { key: "board", label: "Board meeting", text: "The whole board. Set up by the executives (President or EVP)." },
+  { key: "department", label: "Department meeting", text: "One department. Set up by that department's VP." },
+  { key: "individual", label: "One-on-one", text: "A meeting between a few people, set up by anyone who manages their department's dates." },
+] as const;
+export type MeetingType = (typeof MEETING_TYPES)[number]["key"];
+
+export type MeetingActor = { admin: boolean; position: string | null; department: string | null };
+
+/**
+ * Who may create or change a meeting of this type, on top of their calendar level. Returns why not, or null if allowed.
+ * Board meetings: executives (portal admins). Department meetings: that department's VP, or an executive.
+ */
+export function meetingBlocked(type: MeetingType | null, actor: MeetingActor, department: string | null): string | null {
+  if (actor.admin) return null;
+  if (type === "board") return "Board meetings are set up by the executives (President or EVP).";
+  if (type === "department") {
+    if (actor.position !== "vp") return "Department meetings are set up by the department's VP.";
+    if (!same(actor.department, department)) return "You can set up meetings for your own department.";
+  }
+  return null;
+}
+
+/** Only real meeting links: https, a few hundred characters, no spaces. Teams links are the usual ones. */
+export function meetingLink(v: unknown): string | null {
+  if (typeof v !== "string" || !v.trim()) return null;
+  const s = v.trim();
+  if (s.length > 600 || /\s/.test(s)) return "bad";
+  try { const u = new URL(s); return u.protocol === "https:" ? u.href : "bad"; } catch { return "bad"; }
+}
+export const isTeamsLink = (url: string | null | undefined) => {
+  try { const h = new URL(url ?? "").hostname; return h === "teams.microsoft.com" || h.endsWith(".teams.microsoft.com") || h === "teams.live.com"; } catch { return false; }
+};
+
+/** Start and end as local Eastern date-times ("2027-01-15T17:00:00"); an untimed meeting is all day. */
+export function meetingTimes(e: Pick<Entry, "due_on" | "end_on" | "start_time" | "end_time">) {
+  if (!e.start_time) return { allDay: true, start: e.due_on, end: e.end_on ?? e.due_on };
+  const end = e.end_time ?? `${String(Math.min(23, Number(e.start_time.slice(0, 2)) + 1)).padStart(2, "0")}${e.start_time.slice(2)}`;
+  return { allDay: false, start: `${e.due_on}T${e.start_time}:00`, end: `${e.end_on ?? e.due_on}T${end}:00` };
+}
+
+/** "Add to Outlook": opens a new event in Outlook on the web (Drexel's Microsoft 365), filled in, with the Teams link. */
+export function outlookLink(e: Pick<Entry, "title" | "due_on" | "end_on" | "start_time" | "end_time" | "location" | "notes"> & { meeting_url?: string | null }) {
+  const t = meetingTimes(e);
+  const body = [e.meeting_url ? `Join on Teams: ${e.meeting_url}` : "", e.notes ?? "", "Added from the GSA board portal."].filter(Boolean).join("\n\n");
+  const q = new URLSearchParams({ path: "/calendar/action/compose", rru: "addevent", subject: e.title, startdt: t.start, enddt: t.end, body, location: e.location || (e.meeting_url ? "Microsoft Teams" : "") });
+  if (t.allDay) q.set("allday", "true");
+  return `https://outlook.office.com/calendar/0/deeplink/compose?${q}`;
+}
+
+const icsText = (v: string) => v.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
+const icsLocal = (s: string) => s.replace(/[-:]/g, "");
+
+/**
+ * An invitation file for Outlook, Teams' calendar, Google or Apple Calendar, with reminders a day and 15 minutes
+ * before. Times are Eastern, so they stay right for people in other time zones.
+ */
+export function meetingIcs(e: Pick<Entry, "id" | "title" | "due_on" | "end_on" | "start_time" | "end_time" | "location" | "notes"> & { meeting_url?: string | null }, stamp = new Date()) {
+  const t = meetingTimes(e);
+  const nextDay = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+  const desc = [e.meeting_url ? `Join on Teams: ${e.meeting_url}` : "", e.notes ?? ""].filter(Boolean).join("\n\n");
+  const lines = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Drexel GSA//Board portal//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:gsa-meeting-${e.id}@drexelgsa`,
+    `DTSTAMP:${stamp.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")}`,
+    t.allDay ? `DTSTART;VALUE=DATE:${icsLocal(t.start)}` : `DTSTART;TZID=America/New_York:${icsLocal(t.start)}`,
+    t.allDay ? `DTEND;VALUE=DATE:${icsLocal(nextDay(t.end))}` : `DTEND;TZID=America/New_York:${icsLocal(t.end)}`,
+    `SUMMARY:${icsText(e.title)}`,
+    ...(desc ? [`DESCRIPTION:${icsText(desc)}`] : []),
+    ...(e.location || e.meeting_url ? [`LOCATION:${icsText(e.location || "Microsoft Teams")}`] : []),
+    ...(e.meeting_url ? [`URL:${e.meeting_url}`] : []),
+    "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P1D", `DESCRIPTION:${icsText(`Tomorrow: ${e.title}`)}`, "END:VALARM",
+    "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT15M", `DESCRIPTION:${icsText(`In 15 minutes: ${e.title}`)}`, "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR",
+  ];
+  return lines.join("\r\n") + "\r\n";
+}
+
 export const CATEGORIES = ["finance", "events", "governance", "comms", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
@@ -63,6 +143,10 @@ export type Entry = {
   department: string | null;
   owner_email: string | null;
   notes: string | null;
+  /** Meetings only: board, department or one-on-one. */
+  meeting_type?: MeetingType | null;
+  /** Meetings only: the Teams (or other https) link to join. */
+  meeting_url?: string | null;
   done_at: string | null;
   created_by: string;
   /** Whether the signed-in member may change it. */

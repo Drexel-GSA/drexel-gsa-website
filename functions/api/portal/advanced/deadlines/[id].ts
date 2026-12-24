@@ -1,5 +1,5 @@
 import { audit } from "../../../../../server/advanced/guard.ts";
-import { assigneesFor, checkAssignees, checkEvent, levelOf, readAssignees, readEntry, setAssignees, settleDone } from "../../../../../server/advanced/calendar.ts";
+import { assigneesFor, checkAssignees, checkEvent, checkMeeting, levelOf, readAssignees, readEntry, setAssignees, settleDone } from "../../../../../server/advanced/calendar.ts";
 import { HttpError, idParam, json, portal, readJson } from "../../../../../server/advanced/http.ts";
 import type { D1Database } from "../../../../../server/advanced/types.ts";
 import { bool } from "../../../../../server/advanced/validate.ts";
@@ -34,6 +34,8 @@ export const onRequestPatch = portal(async (ctx) => {
     const onlyStatus = keys.length > 0 && keys.every((k) => (ASSIGNEE_FIELDS as readonly string[]).includes(k));
     if (!(mine && onlyStatus)) throw new HttpError(403, mine ? "You can change this task's status. Ask someone who manages the calendar to change the rest." : NO_RIGHTS[level === "view" ? "view" : "own"]);
   }
+  // Changing a meeting needs the same right as setting it up, both before and after the change.
+  if (full) { checkMeeting(data, current); checkMeeting(data, next); }
   if (next.event_id === id) throw new HttpError(400, "A task can't belong to itself.");
   await Promise.all([assignees ? checkAssignees(env.DB, assignees) : null, "event_id" in body ? checkEvent(env.DB, next.event_id) : null]);
   const done = settleDone(next, current, { done: bool(body, "done"), stage: "stage" in body, status: "status" in body });
@@ -64,6 +66,7 @@ export const onRequestDelete = portal(async (ctx) => {
   const current = await load(env.DB, id);
   const level = await levelOf(env.DB, data.member);
   if (!canChange(level, data.member.department, current.department)) throw new HttpError(403, NO_RIGHTS[level === "view" ? "view" : "own"]);
+  checkMeeting(data, current);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM task_assignees WHERE entry_id = ?1").bind(id),
     env.DB.prepare("UPDATE advanced_deadlines SET event_id = NULL WHERE event_id = ?1 AND workflow_event_uuid IS NULL").bind(id),

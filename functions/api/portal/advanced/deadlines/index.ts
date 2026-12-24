@@ -1,8 +1,8 @@
 import { audit } from "../../../../../server/advanced/guard.ts";
-import { assigneesFor, checkAssignees, checkEvent, levelOf, readAssignees, readEntry, setAssignees } from "../../../../../server/advanced/calendar.ts";
+import { assigneesFor, checkAssignees, checkEvent, checkMeeting, levelOf, readAssignees, readEntry, setAssignees } from "../../../../../server/advanced/calendar.ts";
 import { HttpError, json, portal, readJson } from "../../../../../server/advanced/http.ts";
 import { later, pushEntry } from "../../../../../server/advanced/notion-calendar.ts";
-import { assignedTo, canChange, CATEGORIES, type Entry, type Person } from "../../../../../web/components/portal-advanced/calendar-rules.ts";
+import { assignedTo, canChange, CATEGORIES, meetingBlocked, MEETING_TYPES, type Entry, type Person } from "../../../../../web/components/portal-advanced/calendar-rules.ts";
 
 export { CATEGORIES };
 
@@ -27,7 +27,10 @@ export const onRequestGet = portal(async ({ env, request, data }) => {
     const can = !d.workflow_event_uuid && canChange(level, data.member.department, d.department);
     return { ...entry, can, can_status: !d.workflow_event_uuid && (can || (d.kind === "task" && assignedTo(entry, me))) };
   });
-  return json({ deadlines, categories: CATEGORIES, level, department: data.member.department, me: data.member.id, people: people.results });
+  // Which kinds of meeting this person may set up (board: executives; department: that department's VP).
+  const actor = { admin: data.member.role === "admin" || Boolean(data.access?.superAdmin), position: data.access?.position ?? null, department: data.member.department };
+  const meetingTypes = level === "view" ? [] : MEETING_TYPES.map((t) => t.key).filter((t) => !meetingBlocked(t, actor, t === "board" ? null : data.member.department));
+  return json({ deadlines, categories: CATEGORIES, level, department: data.member.department, me: data.member.id, people: people.results, meetingTypes });
 });
 
 /** POST /api/portal/deadlines : add an entry, if your level lets you add one for that department. Tasks take { assignees: [member ids] }. */
@@ -40,6 +43,7 @@ export const onRequestPost = portal(async (ctx) => {
   if (!canChange(level, data.member.department, values.department)) {
     throw new HttpError(403, level === "own" ? "You can add dates for your own department. Ask an admin to add this one, or to change your calendar level." : "You can see the calendar but not change it. Ask an admin if you need to.");
   }
+  checkMeeting(data, values);
   await Promise.all([checkAssignees(env.DB, assignees), checkEvent(env.DB, values.event_id)]);
   const cols = Object.keys(values) as (keyof typeof values)[];
   const [created] = await env.DB.batch([

@@ -2,12 +2,22 @@ import { json, errorResponse } from "../../../../server/http.ts";
 import { effectiveFlags } from "../../../../server/portal-permissions.ts";
 import type { PortalContext } from "../../../../server/types.ts";
 
-/** Runs after main's authenticated roster middleware. Pilot access is admin-only. */
+/** Officers may use these modules (Finance, Votes, the planning calendar, and the reads they need); the rest stay admin-only. */
+const OFFICER_ROUTES = ["status", "me", "members", "finance", "motions", "deadlines", "calendar/notion"];
+const officerRoute = (path: string) => {
+  const sub = path.replace(/^.*\/api\/portal\/advanced\/?/, "");
+  if (sub.startsWith("members/")) return false; // invitations stay admin-only
+  if (/(^|\/)receipt$/.test(sub)) return false;
+  return OFFICER_ROUTES.some((r) => sub === r || sub.startsWith(r + "/"));
+};
+
+/** Runs after main's authenticated roster middleware, which has already checked the member's page grants. */
 export async function onRequest(ctx: PortalContext): Promise<Response> {
   try {
     const { data, env, request } = ctx;
     const path = new URL(request.url).pathname.replace(/\/$/, "");
-    if (!data.member || data.member.role !== "admin") return json({ error: "Advanced tools are available only to portal admins during the pilot." }, 403);
+    if (!data.member) return json({ error: "Sign in first." }, 401);
+    if (data.member.role !== "admin" && !officerRoute(path)) return json({ error: "This tool is available only to portal admins." }, 403);
     const effective = data.access?.flags ?? effectiveFlags(env);
     const flags = {
       enabled: effective.ADVANCED_PORTAL_ENABLED,

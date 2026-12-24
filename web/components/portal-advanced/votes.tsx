@@ -30,7 +30,7 @@ export type Motion = {
   tally: { yes: number; no: number; abstain: number } | null;
   appoint: { name: string; department: string | null; title: string | null } | null;
   subject: string | null;
-  my: { can_vote: boolean; voted: boolean; choice: Choice | null; no_vote: "shared" | "subject" | "late" | null };
+  my: { can_vote: boolean; voted: boolean; choice: Choice | null; no_vote: "shared" | "subject" | "advisor" | "late" | null };
   minutes: string | null;
   ballots?: { name: string; voted: boolean; choice: Choice | null }[];
 };
@@ -76,7 +76,7 @@ export function Votes({ me }: { me: Me }) {
   return (
     <div className="space-y-8">
       <p className="max-w-3xl text-lg text-slate-700">
-        Non-binding admin test motions only. Personnel motions are disabled; do not use this pilot for official votes.
+        Every voting board member can vote here (advisors and volunteers don’t vote). Results are recorded for the minutes; personnel motions stay disabled.
         A motion closes at its deadline, or as soon as everyone has voted.
       </p>
       {admin && <Button className="gap-2" onClick={() => setOpening(true)}><Icon name="plus" />Open a motion</Button>}
@@ -153,7 +153,7 @@ function OpenMotion({ m, admin, onChange }: { m: Motion; admin: boolean; onChang
             )
           ) : (
             <p className="mt-5 text-slate-700">
-              {m.my.no_vote === "shared" ? "The shared GSA account doesn't vote. Sign in as yourself to vote." : m.my.no_vote === "subject" ? "This motion is about you, so you don't vote on it." : "You joined the board after this opened, so you don't vote on it."}
+              {m.my.no_vote === "shared" ? "The shared GSA account doesn't vote. Sign in as yourself to vote." : m.my.no_vote === "subject" ? "This motion is about you, so you don't vote on it." : m.my.no_vote === "advisor" ? "Advisors don't vote. On a tie, the Advisory Board decides." : "You joined the board after this opened, so you don't vote on it."}
             </p>
           )}
           {act.error && <div className="mt-3"><Notice>{act.error}</Notice></div>}

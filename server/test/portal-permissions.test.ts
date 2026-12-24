@@ -11,7 +11,9 @@ const root=m(1,"root@drexel.edu","admin"), admin=m(2,"admin@drexel.edu","admin")
 test("verified bootstrap admin is protected, and role limits stay intact",()=>{
   assert.ok(superAdmin(env,root));assert.ok(!superAdmin(env,admin));
   assert.ok(allowedPages(env,root,[{member_id:1,page:"access-control",allowed:0}]).includes("access-control"));
-  assert.ok(!allowedPages(env,officer,[{member_id:3,page:"advanced",allowed:1}]).includes("advanced"));
+  const officerPages=allowedPages(env,officer,[{member_id:3,page:"advanced",allowed:1}]);
+  for (const p of ["advanced","advanced-finance","advanced-motions","advanced-calendar"]) assert.ok(officerPages.includes(p as never),p);
+  for (const p of ["advanced-training","advanced-office","advanced-tools","advanced-invites","advanced-advisors","advanced-checklists","advanced-calendar-control","manage","access-control"]) assert.ok(!officerPages.includes(p as never),p);
 });
 test("page denial blocks reads and writes by route, including advanced children",()=>{
   const pages=allowedPages(env,admin,[{member_id:2,page:"finance",allowed:0},{member_id:2,page:"advanced",allowed:0}]);

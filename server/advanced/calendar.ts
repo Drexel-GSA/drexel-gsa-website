@@ -1,6 +1,6 @@
-import { CATEGORIES, KINDS, levelFor, STAGES, TASK_STATUSES, type Entry, type Level, type Person } from "../../web/components/portal-advanced/calendar-rules.ts";
+import { CATEGORIES, KINDS, levelFor, meetingBlocked, meetingLink, MEETING_TYPES, STAGES, TASK_STATUSES, type Entry, type Level, type MeetingType, type Person } from "../../web/components/portal-advanced/calendar-rules.ts";
 import { HttpError } from "./http.ts";
-import type { D1Database, Member } from "./types.ts";
+import type { D1Database, Member, PortalData } from "./types.ts";
 import { date, email, int, oneOf, str } from "./validate.ts";
 
 export type Levels = { departments: { department: string; level: Level }[]; people: { member_id: number; level: Level }[] };
@@ -26,7 +26,7 @@ function time(body: Record<string, unknown>, field: string): string | null {
   return s;
 }
 
-type Fields = Pick<Entry, "title" | "kind" | "category" | "due_on" | "end_on" | "start_time" | "end_time" | "location" | "stage" | "status" | "event_id" | "department" | "owner_email" | "notes">;
+type Fields = Pick<Entry, "title" | "kind" | "category" | "due_on" | "end_on" | "start_time" | "end_time" | "location" | "stage" | "status" | "event_id" | "department" | "owner_email" | "notes" | "meeting_type" | "meeting_url">;
 
 /**
  * The entry as it will be saved. For a new entry `current` is null and the title, date and category are required.
@@ -52,7 +52,19 @@ export function readEntry(body: Record<string, unknown>, current: Fields | null)
     department: has("department") ? str(body, "department", { max: 100 }) : current!.department,
     owner_email: has("owner_email") ? email(body, "owner_email") : current!.owner_email,
     notes: has("notes") ? str(body, "notes", { max: 2000 }) : current!.notes,
+    meeting_type: has("meeting_type") ? oneOf(body, "meeting_type", MEETING_TYPES.map((m) => m.key)) : (current!.meeting_type ?? null),
+    meeting_url: has("meeting_url") ? (body.meeting_url == null ? null : String(body.meeting_url)) : (current!.meeting_url ?? null),
   };
+  if (next.meeting_url !== null) {
+    const link = meetingLink(next.meeting_url);
+    if (link === "bad") throw new HttpError(400, "The meeting link must be a full https:// link, like the one Teams gives you.");
+    next.meeting_url = link;
+  }
+  // Only meetings have a meeting type and link. A board meeting is for the whole board; others belong to a department.
+  if (next.kind === "meeting") {
+    next.meeting_type = next.meeting_type ?? (next.department ? "department" : "board");
+    if (next.meeting_type === "board") next.department = null;
+  } else { next.meeting_type = null; next.meeting_url = null; }
   if (next.category === null) throw new HttpError(400, "Category is required.");
   if (next.end_on && next.end_on < next.due_on) throw new HttpError(400, "The last day can't be before the first day.");
   if (next.end_on === next.due_on) next.end_on = null;
@@ -121,3 +133,15 @@ export async function assigneesFor(db: D1Database, entryId?: number): Promise<Ma
   for (const { entry_id, ...p } of rows.results) out.set(entry_id, [...(out.get(entry_id) ?? []), p]);
   return out;
 }
+
+/** Board meetings need an executive, department meetings that department's VP (see meetingBlocked). */
+export function checkMeeting(data: PortalData, entry: Pick<Fields, "kind" | "meeting_type" | "department">) {
+  if (entry.kind !== "meeting") return;
+  const why = meetingBlocked(entry.meeting_type as MeetingType | null, {
+    admin: data.member.role === "admin" || Boolean(data.access?.superAdmin),
+    position: data.access?.position ?? null,
+    department: data.member.department,
+  }, entry.department);
+  if (why) throw new HttpError(403, why);
+}
+

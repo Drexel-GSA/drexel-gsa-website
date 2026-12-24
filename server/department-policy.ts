@@ -105,6 +105,18 @@ export function defaultGrant(member: PolicyMember, position: OrgRole, page: stri
   if (page === "calendar" || page === "resources" || page === "departments" || page === "team")
     return grant("all", "view");
   if (page === "training") return grant("own", "view", "create", "edit");
+  // Additional modules opened to the board. Each module still decides what a person sees inside it:
+  // Finance by its tool levels (own department's budget; Finance manages), the calendar by department levels.
+  if (page === "advanced") return grant("all", "view");
+  if (page === "advanced-motions") return grant("all", "view", "edit"); // see and cast votes; admins create and decide
+  if (page === "advanced-calendar") return leader
+    ? (vp ? grant("all", "view", "create", "edit", "manage") : grant("all", "view", "create", "edit"))
+    : grant("all", "view");
+  if (page === "advanced-finance") {
+    if (!leader) return denyGrant();
+    if (vp && dep === "finance") return grant("all", ...ACTIONS);
+    return grant("all", "view", "create", "edit");
+  }
   if (page === "access-control") return member.role === "admin" && vp ? grant("all", "view", "manage") : denyGrant();
 
   if (!leader) return denyGrant();

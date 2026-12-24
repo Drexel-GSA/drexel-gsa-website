@@ -42,11 +42,21 @@ export type MotionRow = {
 
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
-/** Everyone active on the board, except the GSA's shared account and the person a removal is about. */
+/** The GSA's shared mailboxes are accounts, not people, so they never vote. */
+export const SHARED_ACCOUNTS = ["gsa@drexel.edu", "dsogsa@drexel.edu"];
+
+/**
+ * Everyone active on the board who votes: not the shared GSA accounts, not advisors (the Advisory Board decides
+ * ties instead, §3.10), not volunteers, and not the person a removal is about.
+ */
 export async function voters(db: D1Database, exclude: number | null) {
   const { results } = await db
-    .prepare("SELECT id FROM members WHERE active = 1 AND role = 'admin' AND id IS NOT ?1 ORDER BY id")
-    .bind(exclude)
+    .prepare(
+      `SELECT m.id FROM members m LEFT JOIN portal_member_positions p ON p.member_id = m.id
+        WHERE m.active = 1 AND m.id IS NOT ?1 AND lower(m.email) NOT IN (${SHARED_ACCOUNTS.map((_, i) => `?${i + 2}`).join(", ")})
+          AND COALESCE(p.position, '') NOT IN ('advisor', 'volunteer') AND lower(COALESCE(m.department, '')) <> 'advisors'
+        ORDER BY m.id`)
+    .bind(exclude, ...SHARED_ACCOUNTS)
     .all<{ id: number }>();
   return results.map((r) => r.id);
 }
@@ -154,7 +164,9 @@ export async function present(db: D1Database, m: MotionRow, me: Member, full = f
       voted: Boolean(mine?.cast_at),
       choice: m.secret ? null : (mine?.choice ?? null),
       // Why someone has no ballot: the GSA's shared account, the person a removal is about, or joined after it opened.
-      no_vote: mine ? null : m.subject_member_id === me.id ? "subject" : "late",
+      no_vote: mine ? null : m.subject_member_id === me.id ? "subject"
+        : SHARED_ACCOUNTS.includes(me.email.toLowerCase()) ? "shared"
+        : me.department?.trim().toLowerCase() === "advisors" ? "advisor" : "late",
     },
     minutes: closed && final ? minutesLine({ ...m, secret: Boolean(m.secret) }, final, m.eligible, { result: m.result!, tiebreak: m.tiebreak }) : null,
   };

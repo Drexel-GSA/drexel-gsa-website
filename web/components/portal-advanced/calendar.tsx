@@ -5,7 +5,7 @@ import { api, DEPARTMENTS, easternToday, type Me } from "./api";
 import {
   addMonths, CATEGORIES, dayEntries, finished, fmt, initials, KINDS, lastDay, LEVELS, matches, monthStart, NO_FILTERS, overlaps, plus, range, SORTS, sortEntries, STAGES, TASK_STATUSES, taskCount, timeText, VIEWS, weekday, weekStart, WHOLE_BOARD,
   type Category, type Entry, type Filters, type Kind, type Level, type Person, type Sort, type Stage, type TaskStatus, type View,
-  needsDoing,
+  needsDoing, MEETING_TYPES, isTeamsLink, outlookLink, meetingIcs, type MeetingType,
   syncNote,
   type SyncReply,
 } from "./calendar-rules";
@@ -14,7 +14,7 @@ import { hue } from "./look";
 import { Button, Field, inputCls, Notice, Sheet, td, th, useAction, useLoad } from "./ui";
 
 type Board = Person & { department: string | null };
-type Data = { deadlines: Entry[]; level: Level; department: string | null; me: number; people: Board[] };
+type Data = { deadlines: Entry[]; level: Level; department: string | null; me: number; people: Board[]; meetingTypes?: MeetingType[] };
 /** What's open: a new entry (optionally a task for an event), or an existing one. */
 type Open = { kind: "new"; on?: string; as?: Kind; event?: number } | { kind: "entry"; id: number } | null;
 type Saved = { view: View; filters: Filters; sort: Sort };
@@ -197,11 +197,11 @@ export function Calendar({ me }: { me: Me }) {
       )}
 
       {open?.kind === "new" && (
-        <Editor key={`new-${open.as ?? ""}-${open.event ?? ""}`} level={level} me={me} departments={departments} all={all} people={people} as={open.as} forEvent={open.event}
+        <Editor key={`new-${open.as ?? ""}-${open.event ?? ""}`} meetingTypes={list.data?.meetingTypes ?? []} level={level} me={me} departments={departments} all={all} people={people} as={open.as} forEvent={open.event}
           start={open.on ?? (view === "list" || view === "tasks" ? today : anchor < today ? today : anchor)} onClose={() => setOpen(null)} onSaved={list.reload} onOpen={(id) => setOpen({ kind: "entry", id })} onAddTask={(ev) => setOpen({ kind: "new", as: "task", event: ev.id, on: ev.due_on < today ? today : ev.due_on })} />
       )}
       {open?.kind === "entry" && entry && (entry.can
-        ? <Editor key={entry.id} level={level} me={me} departments={departments} all={all} people={people} entry={entry} onClose={() => setOpen(null)} onSaved={list.reload} onOpen={(id) => setOpen({ kind: "entry", id })} onAddTask={(ev) => setOpen({ kind: "new", as: "task", event: ev.id, on: ev.due_on < today ? today : ev.due_on })} />
+        ? <Editor key={entry.id} meetingTypes={list.data?.meetingTypes ?? []} level={level} me={me} departments={departments} all={all} people={people} entry={entry} onClose={() => setOpen(null)} onSaved={list.reload} onOpen={(id) => setOpen({ kind: "entry", id })} onAddTask={(ev) => setOpen({ kind: "new", as: "task", event: ev.id, on: ev.due_on < today ? today : ev.due_on })} />
         : <Details entry={entry} all={all} onClose={() => setOpen(null)} onOpen={(id) => setOpen({ kind: "entry", id })} reload={list.reload} />)}
     </div>
   );
@@ -697,6 +697,30 @@ function AssigneePicker({ people, picked, set }: { people: Board[]; picked: numb
 
 // ---- reading and editing one entry ----
 
+/** Join on Teams, add to Outlook, or download an invitation with reminders a day and 15 minutes before. */
+function MeetingActions({ e }: { e: Entry }) {
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([meetingIcs(e)], { type: "text/calendar;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${e.title.replace(/[^\w\- ]+/g, "").trim() || "GSA meeting"}.ics`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const btn = "inline-flex min-h-11 items-center gap-2 rounded-full px-5 font-semibold";
+  return (
+    <div className="rounded-2xl bg-[#f2f5f9] p-4">
+      <p className="text-sm font-semibold tracking-wide text-drexel-blue uppercase">{MEETING_TYPES.find((t) => t.key === e.meeting_type)?.label ?? "Meeting"}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {e.meeting_url && <a href={e.meeting_url} target="_blank" rel="noopener noreferrer" className={`${btn} bg-drexel-navy text-white hover:bg-drexel-blue`}>{isTeamsLink(e.meeting_url) ? "Join on Teams" : "Join the meeting"}<Icon name="out" /></a>}
+        <a href={outlookLink(e)} target="_blank" rel="noopener noreferrer" className={`${btn} bg-white text-drexel-navy ring-1 ring-slate-300 hover:bg-[#e6eef7]`}>Add to Outlook<Icon name="out" /></a>
+        <button type="button" onClick={download} className={`${btn} bg-white text-drexel-navy ring-1 ring-slate-300 hover:bg-[#e6eef7]`}>Download invite (.ics)</button>
+      </div>
+      <p className="mt-2 text-sm text-slate-600">The invite reminds you a day before and 15 minutes before. Outlook and Teams share one calendar, so it shows in both.</p>
+    </div>
+  );
+}
+
 function Details({ entry: e, all, onClose, onOpen, reload }: { entry: Entry; all: Entry[]; onClose: () => void; onOpen: (id: number) => void; reload: () => void }) {
   const event = e.kind === "task" && e.event_id ? all.find((x) => x.id === e.event_id) : undefined;
   return (
@@ -716,6 +740,7 @@ function Details({ entry: e, all, onClose, onOpen, reload }: { entry: Entry; all
           <dt className="font-semibold text-slate-600">Owner</dt><dd className="break-all">{e.owner_email ?? "—"}</dd>
           {e.notes && <><dt className="font-semibold text-slate-600">Notes</dt><dd className="whitespace-pre-line">{e.notes}</dd></>}
         </dl>
+        {e.kind === "meeting" && <div className="mt-6"><MeetingActions e={e} /></div>}
         {e.kind === "event" && <EventTasks event={e} all={all} onOpen={onOpen} />}
         {e.kind === "event" && <EventMoney id={e.id} />}
         <p className="mt-8 text-sm text-slate-600">
@@ -747,8 +772,8 @@ function EventMoney({ id }: { id: number }) {
   );
 }
 
-function Editor({ level, me, departments, all, people, entry, start, as, forEvent, onClose, onSaved, onOpen, onAddTask }: {
-  level: Level; me: Me; departments: string[]; all: Entry[]; people: Board[]; entry?: Entry; start?: string; as?: Kind; forEvent?: number;
+function Editor({ level, me, departments, all, people, entry, start, as, forEvent, meetingTypes, onClose, onSaved, onOpen, onAddTask }: {
+  level: Level; me: Me; departments: string[]; all: Entry[]; people: Board[]; entry?: Entry; start?: string; as?: Kind; forEvent?: number; meetingTypes: MeetingType[];
   onClose: () => void; onSaved: () => void; onOpen: (id: number) => void; onAddTask: (event: Entry) => void;
 }) {
   const act = useAction();
@@ -757,6 +782,9 @@ function Editor({ level, me, departments, all, people, entry, start, as, forEven
   const [allDay, setAllDay] = useState(!entry?.start_time);
   const [dirty, setDirty] = useState(false);
   const [assignees, setAssignees] = useState<number[]>(entry?.assignees?.map((p) => p.id) ?? []);
+  // Meetings: which kind (only the ones this person may set up are offered) and the Teams link.
+  const offered = MEETING_TYPES.filter((t) => meetingTypes.includes(t.key) || t.key === entry?.meeting_type);
+  const [meetingType, setMeetingType] = useState<MeetingType | null>(entry?.meeting_type ?? offered[0]?.key ?? null);
   // People who manage only their own department add dates for it; "all" can also add whole-board dates.
   const choices = level === "all" ? [null, ...departments] : [me.department];
   const firstChoice = entry ? entry.department : parent && choices.includes(parent.department) ? parent.department : level === "all" ? null : me.department;
@@ -780,6 +808,7 @@ function Editor({ level, me, departments, all, people, entry, start, as, forEven
       owner_email: v("owner_email"),
       notes: v("notes"),
     };
+    if (kind === "meeting") Object.assign(body, { meeting_type: meetingType, meeting_url: v("meeting_url"), ...(meetingType === "board" ? { department: null } : {}) });
     if (kind === "task") Object.assign(body, { status: v("status"), event_id: v("event_id") ? Number(v("event_id")) : null, assignees });
     act.run(() => api(entry ? `/deadlines/${entry.id}` : "/deadlines", { method: entry ? "PATCH" : "POST", body }), () => (setDirty(false), onSaved(), onClose()));
   };
@@ -800,6 +829,21 @@ function Editor({ level, me, departments, all, people, entry, start, as, forEven
               {kind === "task" ? "A piece of work with a due date, given to one or more people. It can belong to an event." : kind === "event" ? "Something happening, with planning stages. Break it into tasks once it's saved." : kind === "meeting" ? "A meeting at a set time." : kind === "holiday" ? "A day off, such as a federal holiday. Nothing to do or mark done." : "Something due on a day, like a form or a report."}
             </p>
           </fieldset>
+          {kind === "meeting" && (
+            <>
+              <fieldset className="sm:col-span-2">
+                <legend className="mb-2 font-semibold text-drexel-navy">Kind of meeting</legend>
+                {offered.length ? (
+                  <div className="flex flex-wrap gap-2">{offered.map((t) => <Toggle key={t.key} on={meetingType === t.key} onClick={() => (setMeetingType(t.key), setDirty(true))}>{t.label}</Toggle>)}</div>
+                ) : <p className="text-slate-700">You can't set up meetings. Department meetings are set up by the VP, board meetings by the executives.</p>}
+                {meetingType && <p className="mt-2 text-sm text-slate-600">{MEETING_TYPES.find((t) => t.key === meetingType)?.text}</p>}
+              </fieldset>
+              <Field label="Teams link (optional)" className="sm:col-span-2">
+                <input name="meeting_url" type="url" maxLength={600} defaultValue={entry?.meeting_url ?? ""} placeholder="https://teams.microsoft.com/l/meetup-join/..." className={inputCls} />
+                <span className="mt-1 block text-sm text-slate-600">In Teams: Calendar → New meeting → save it, then copy the link from the meeting and paste it here.</span>
+              </Field>
+            </>
+          )}
           {kind === "event" && (
             <Field label="Planning stage">
               <select name="stage" defaultValue={entry?.stage ?? "planning"} className={inputCls}>{STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</select>
@@ -822,12 +866,12 @@ function Editor({ level, me, departments, all, people, entry, start, as, forEven
           <Field label="Category">
             <select name="category" defaultValue={entry?.category ?? (kind === "event" || parent ? "events" : "other")} className={`${inputCls} capitalize`}>{CATEGORIES.map((c: Category) => <option key={c} value={c}>{c}</option>)}</select>
           </Field>
-          <Field label="Department">
+          {!(kind === "meeting" && meetingType === "board") && <Field label="Department">
             <select name="department" defaultValue={firstChoice ?? ""} className={inputCls} disabled={choices.length === 1 && !entry}>
               {(entry && !choices.includes(entry.department) ? [entry.department, ...choices] : choices).map((d) => <option key={d ?? ""} value={d ?? ""}>{d ?? WHOLE_BOARD}</option>)}
             </select>
             {choices.length === 1 && !entry && <input type="hidden" name="department" value={me.department ?? ""} />}
-          </Field>
+          </Field>}
           <Field label={kind === "task" ? "Due" : "First day"}><input name="due_on" type="date" required defaultValue={entry?.due_on ?? start} className={inputCls} /></Field>
           {kind !== "task" && <Field label="Last day (if it runs over several days)"><input name="end_on" type="date" defaultValue={entry?.end_on ?? ""} className={inputCls} /></Field>}
           {kind !== "task" && (
@@ -843,6 +887,7 @@ function Editor({ level, me, departments, all, people, entry, start, as, forEven
           <Field label={kind === "task" ? "Point person (Drexel email, optional)" : "Owner (Drexel email, optional)"}><input name="owner_email" type="email" defaultValue={entry?.owner_email ?? ""} className={inputCls} /></Field>
           <Field label="Notes (optional)" className="sm:col-span-2"><textarea name="notes" rows={3} maxLength={2000} defaultValue={entry?.notes ?? ""} className={inputCls} /></Field>
         </div>
+        {entry?.kind === "meeting" && <div className="mt-6"><MeetingActions e={entry} /></div>}
         {act.error && <div className="mt-4"><Notice>{act.error}</Notice></div>}
         <div className="mt-6 flex flex-wrap gap-3">
           <Button type="submit" disabled={act.busy}>{entry ? "Save changes" : kind === "task" ? "Add the task" : "Add to the calendar"}</Button>

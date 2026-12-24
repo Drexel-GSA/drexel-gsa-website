@@ -130,7 +130,9 @@ test("a member exception does not circumvent an older page denial or legacy offi
     assert.equal((await f.request(chair,"GET","/api/portal/finance")).status,403);
     const advanced = await f.policy(root,{kind:"rule",subject_type:"member",subject_key:"3",page:"advanced",actions:["view","manage"],scope:"all"});
     assert.ok([200,400,403].includes(advanced.status),await advanced.text());
-    assert.equal((await f.request(chair,"GET","/api/portal/advanced/status")).status,403);
+    // Officers may use Finance, Votes and the calendar, but never the admin-only modules, whatever an exception says.
+    assert.equal((await f.request(chair,"GET","/api/portal/advanced/training")).status,403);
+    assert.equal((await f.request(chair,"GET","/api/portal/advanced/tools")).status,403);
   } finally { f.sqlite.close(); }
 });
 

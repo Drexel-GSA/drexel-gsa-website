@@ -34,7 +34,9 @@ export const isPage = (s: unknown): s is Page => typeof s === "string" && Object
 export const isFeature = (s: unknown): s is Feature => typeof s === "string" && Object.hasOwn(FEATURES,s);
 export const superAdmin = (env: Env, member: Pick<Member,"email"|"role"|"active">) =>
   !!member.active && member.role === "admin" && bootstrapAdmins(env).includes(member.email.toLowerCase());
-const eligible = (m: Pick<Member,"role">, p: Page) => m.role === "admin" || !(p.startsWith("advanced") || ["manage","access-control"].includes(p));
+/** The additional modules officers may use (each still needs a grant). Every other module stays admin-only. */
+export const OFFICER_MODULES = ["advanced", "advanced-finance", "advanced-motions", "advanced-calendar"] as const;
+const eligible = (m: Pick<Member,"role">, p: Page) => m.role === "admin" || ((OFFICER_MODULES as readonly string[]).includes(p)) || !(p.startsWith("advanced") || ["manage","access-control"].includes(p));
 export function allowedPages(env: Env, member: Member, rows: PermissionRow[]): Page[] {
   if (!member.active) return [];
   const root = superAdmin(env, member);

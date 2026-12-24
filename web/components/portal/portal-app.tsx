@@ -160,7 +160,8 @@ export function PortalApp() {
   const view = me;
   const admin = view.role === "admin";
   const has = (page:string) => access.pages.includes(page);
-  const pilot = (page:string) => admin && has("advanced") && has("advanced-"+page) && !!access.flags.ADVANCED_PORTAL_ENABLED;
+  // Finance, Votes and the planning calendar are open to the board (the server checks each grant); the rest are admin-only.
+  const pilot = (page:string) => (admin || ["finance","motions","calendar"].includes(page)) && has("advanced") && has("advanced-"+page) && !!access.flags.ADVANCED_PORTAL_ENABLED;
   const canViewAll = (page:string) => has(page) && (!access.policyEnabled || access.superAdmin || (access.grants?.[page]?.scope==="all" && !!access.grants[page].actions.includes("view")));
   const mayWriteAll = (page:string,action:string) => has(page) && (!access.policyEnabled || access.superAdmin || (access.grants?.[page]?.scope==="all" && !!access.grants[page].actions.includes(action)));
   const generalRequests = canViewAll("requests");
