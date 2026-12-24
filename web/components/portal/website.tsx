@@ -351,11 +351,31 @@ function ListField({ f, value, onChange, ctx }: { f: FieldSpec; value: Record<st
 
 type GalleryItem = { _key?: string; assetId: string; alt: string; credit?: string };
 
+/** Files from a drop, including everything inside dropped folders (one level of nesting is plenty for camera dumps). */
+async function droppedFiles(dt: DataTransfer): Promise<File[]> {
+  const entries = Array.from(dt.items ?? []).map((i) => i.webkitGetAsEntry?.()).filter((e): e is FileSystemEntry => Boolean(e));
+  if (!entries.some((e) => e.isDirectory)) return Array.from(dt.files);
+  const out: File[] = [];
+  const walk = async (e: FileSystemEntry, depth: number): Promise<void> => {
+    if (e.isFile) { out.push(await new Promise<File>((ok, no) => (e as FileSystemFileEntry).file(ok, no))); return; }
+    if (!e.isDirectory || depth > 2) return;
+    const reader = (e as FileSystemDirectoryEntry).createReader();
+    for (;;) {
+      const batch = await new Promise<FileSystemEntry[]>((ok, no) => reader.readEntries(ok, no));
+      if (!batch.length) break;
+      for (const c of batch) await walk(c, depth + 1);
+    }
+  };
+  for (const e of entries) await walk(e, 0);
+  return out.filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
 function Gallery({ f, value, onChange, ctx }: { f: FieldSpec; value: GalleryItem[]; onChange: (v: unknown) => void; ctx: Ctx }) {
   const act = useAction();
   const [progress, setProgress] = useState("");
   const [credit, setCredit] = useState("");
   const [uploadReport, setUploadReport] = useState("");
+  const [bulkAlt, setBulkAlt] = useState("");
   const add = (files: FileList | File[]) => {
     const available = Math.max(0,(f.maxItems ?? 200)-value.length);
     const selected = Array.from(files);
@@ -366,9 +386,11 @@ function Gallery({ f, value, onChange, ctx }: { f: FieldSpec; value: GalleryItem
     void act.run(async () => {
       const added: GalleryItem[] = [];
       const failed: string[] = [];
+      let done = 0;
       try {
-        for (const [i, file] of list.entries()) {
-          setProgress(`Uploading ${i + 1} of ${list.length}…`);
+        // Three at a time: much faster for a big batch, still gentle on the server's rate limit.
+        const queue = [...list];
+        const one = async (file: File) => {
           try {
             if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size>30*1024*1024) throw new Error("Choose JPEG, PNG or WebP under 30 MB.");
             const blob = await shrinkPhoto(file);
@@ -377,7 +399,10 @@ function Gallery({ f, value, onChange, ctx }: { f: FieldSpec; value: GalleryItem
             if (!res.ok || !data?.assetId) throw new Error(data?.error ?? "Upload rejected.");
             if (![...value,...added].some(x=>x.assetId===data.assetId)) added.push({ _key: itemKey(), assetId: data.assetId, alt: "", credit: credit.trim() });
           } catch (e) { failed.push(file.name + ": " + (e instanceof Error?e.message:"Upload failed.")); }
-        }
+          finally { done++; setProgress(`Uploaded ${done} of ${list.length}…`); }
+        };
+        setProgress(`Uploading ${list.length} photo${list.length === 1 ? "" : "s"}…`);
+        await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => { for (let f = queue.shift(); f; f = queue.shift()) await one(f); }));
         if(added.length) onChange([...value, ...added]);
         setUploadReport(`${added.length} photos added. ${selected.length-list.length} skipped (gallery limit). ${failed.length} failed.`+(failed.length?" "+failed.join("; "):""));
       } finally { setProgress("");ctx.uploadBusy?.(false); }
@@ -386,7 +411,17 @@ function Gallery({ f, value, onChange, ctx }: { f: FieldSpec; value: GalleryItem
   const missing = value.filter((p) => (p.alt ?? "").trim().length < 5).length;
   return (
     <Group title={`${f.label} (${value.length})`} help={f.help}>
-      {missing > 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">{missing} photo{missing > 1 ? "s need" : " needs"} a short description before saving.</p>}
+      {missing > 0 && (
+        <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          <p>{missing} photo{missing > 1 ? "s need" : " needs"} a short description before saving.</p>
+          {!ctx.disabled && (
+            <div className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="min-w-64 flex-1 font-semibold">Describe them all at once<input className={inputCls} maxLength={160} placeholder="e.g. Graduate students at the Winter Social" value={bulkAlt} disabled={act.busy} onChange={(e) => setBulkAlt(e.target.value)} /></label>
+              <Button variant="quiet" disabled={act.busy || bulkAlt.trim().length < 5} onClick={() => { let n = 0; onChange(value.map((x) => ((x.alt ?? "").trim().length < 5 ? { ...x, alt: `${bulkAlt.trim()} (${++n})`.slice(0, 180) } : x))); }}>Fill the {missing} empty</Button>
+            </div>
+          )}
+        </div>
+      )}
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {value.map((p, i) => {
           const src = cdn(ctx.projectId, ctx.dataset, p.assetId, 400);
@@ -408,8 +443,8 @@ function Gallery({ f, value, onChange, ctx }: { f: FieldSpec; value: GalleryItem
       </ul>
       {!ctx.disabled && <div className="space-y-2">
         <label className="block text-sm font-semibold">Photo credit applied to new photos (optional)<input className={inputCls} value={credit} maxLength={100} disabled={act.busy} onChange={e=>setCredit(e.target.value)}/></label>
-        <div className="rounded-xl border-2 border-dashed border-slate-300 p-4" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!act.busy&&e.dataTransfer.files.length)add(e.dataTransfer.files);}}>
-          <p className="mb-2 text-sm">Drop multiple photos here, or select files. Review descriptions before saving.</p>
+        <div className="rounded-xl border-2 border-dashed border-slate-300 p-4" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(act.busy)return;const dt=e.dataTransfer;void droppedFiles(dt).then(fs=>{if(fs.length)add(fs);});}}>
+          <p className="mb-2 text-sm">Drop photos or a whole folder here (up to {f.maxItems ?? 200} per event), or select files. Then describe them all at once, or one by one.</p>
         <label className="inline-flex min-h-11 cursor-pointer items-center rounded-full bg-[#e6eef7] px-5 font-semibold text-drexel-navy hover:bg-[#d3e1f0]">
           {act.busy ? progress || "Uploading…" : "Add photos"}
           <input type="file" multiple accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={act.busy} onChange={(e) => { if (e.target.files?.length) add(e.target.files); e.target.value = ""; }} />

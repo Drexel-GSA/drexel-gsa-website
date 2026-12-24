@@ -21,3 +21,15 @@ export const onRequestPost = portal(async ({ env, request, data }) => {
   await audit(env.DB, data.member.email, "create", "fin_year", created!.id, { label: y.label, copy_from: from }).run();
   return json({ year: created }, 201);
 });
+
+/** PATCH (Finance) { id, awards_public: boolean }: show or hide this year's sponsored-organization awards on the public website. */
+export const onRequestPatch = portal(async ({ env, request, data }) => {
+  await financeLevel(env.DB, data.member, "manage");
+  const body = await readJson(request);
+  const id = int(body, "id", { min: 1, max: 1e9 });
+  if (!id || typeof body.awards_public !== "boolean") throw new HttpError(400, "Give the year id and awards_public as true or false.");
+  const r = await env.DB.prepare("UPDATE fin_years SET awards_public = ?1 WHERE id = ?2").bind(body.awards_public ? 1 : 0, id).run();
+  if (!r.meta.changes) throw new HttpError(404, "That fiscal year doesn't exist.");
+  await audit(env.DB, data.member.email, body.awards_public ? "publish" : "unpublish", "fin_awards", id).run();
+  return json({ ok: true });
+});

@@ -70,7 +70,7 @@ const link: FieldSpec[] = [
 export const SEO_PATHS = [
   { value: "/", label: "Home" }, { value: "/events/", label: "Events" }, { value: "/about/", label: "About" },
   { value: "/get-involved/", label: "Get involved" }, { value: "/alumni/", label: "Alumni" }, { value: "/resources/", label: "Resources" },
-  { value: "/organizations/", label: "Organizations" }, { value: "/gallery/", label: "Gallery" },
+  { value: "/organizations/", label: "Organizations" }, { value: "/sponsored-awards/", label: "Sponsored awards" }, { value: "/gallery/", label: "Gallery" },
   { value: "/governance/", label: "Constitution & bylaws" }, { value: "/campus-map/", label: "Campus map" },
   { value: "/privacy/", label: "Privacy" }, { value: "/terms/", label: "Terms" },
 ];
@@ -150,7 +150,7 @@ const eventFields: FieldSpec[] = [
   { name: "accessibility", label: "Accessibility information", kind: "text", max: 600 },
   { name: "eligibility", label: "Who can attend", kind: "string", max: 200 },
   { name: "cost", label: "Price", kind: "string", max: 80, help: "\"Free\" shows a Free tag." },
-  { name: "registrationUrl", label: "Registration link (DragonLink)", kind: "url" },
+  { name: "registrationUrl", label: "DragonLink RSVP / registration link", kind: "url", help: "Paste the DragonLink event page. Shows an RSVP button on the event." },
   { name: "soldOut", label: "Sold out / full", kind: "bool" },
   { name: "registrationOpensAt", label: "Registration opens", kind: "datetime" },
   { name: "registrationClosesAt", label: "Registration closes", kind: "datetime" },

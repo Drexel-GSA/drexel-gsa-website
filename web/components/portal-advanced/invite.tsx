@@ -10,7 +10,7 @@ const day = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "short", 
 
 /** Manage → Invite to the team: the welcome email to copy into the GSA mailbox, and a record of who has had it. */
 export function Invite({ me }: { me: Me }) {
-  const list = useLoad(() => api<{ people: Invitee[] }>("/members/invites"));
+  const list = useLoad(() => api<{ people: Invitee[]; canSend?: boolean }>("/members/invites"));
   const people = list.data?.people ?? [];
   const [group, setGroup] = useState<Group>("new");
   const [picked, setPicked] = useState<Set<number> | null>(null); // null: everyone in the group
@@ -18,6 +18,8 @@ export function Invite({ me }: { me: Me }) {
   const [link] = useState(() => (typeof window === "undefined" ? "" : `${window.location.origin}/portal/`));
   const [edited, setEdited] = useState<{ subject: string; body: string } | null>(null);
   const [marked, setMarked] = useState<{ ids: number[]; invited: boolean } | null>(null);
+  const [sendNote, setSendNote] = useState<string | null>(null);
+  const canSend = Boolean(list.data?.canSend);
   const save = useAction();
 
   const shown = inGroup(people, group);
@@ -40,13 +42,20 @@ export function Invite({ me }: { me: Me }) {
       setPicked(null);
       list.reload();
     });
+  const sendNow = (ids: number[]) =>
+    void save.run(() => api<{ sent: number; failed: string[] }>("/members/invites", { method: "POST", body: { ids, invited: true, send: { subject: text.subject, body: text.body } } }), (r) => {
+      setSendNote(`Sent to ${r.sent}.${r.failed.length ? ` Not sent: ${r.failed.join("; ")}` : ""}`);
+      setMarked(r.sent ? { ids, invited: true } : null);
+      setPicked(null);
+      list.reload();
+    });
   const plural = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
   return (
     <div className="space-y-8">
       <Panel title="1. Choose who to invite">
         <p className="-mt-3 mb-5 max-w-prose text-slate-700">
-          Nothing is sent from the portal. You copy the email below into a new message from the GSA mailbox, read it over, and send it yourself. Then come back and mark them as invited, so everyone can see who still needs one.
+          {canSend ? "The portal can send this email for you, one copy to each person, from the GSA's address. Or you" : "Nothing is sent from the portal. You"} copy the email below into a new message from the GSA mailbox, read it over, and send it yourself. Then come back and mark them as invited, so everyone can see who still needs one.
         </p>
         {list.error && <Notice>{list.error}</Notice>}
         <div role="tablist" aria-label="Who to show" className="flex flex-wrap gap-2">
@@ -113,12 +122,18 @@ export function Invite({ me }: { me: Me }) {
           {chosen.length > 0 && (
             <a href={open} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#e6eef7] px-5 text-[0.95rem] font-semibold text-drexel-navy hover:bg-[#d3e1f0]">Or open it in your email app<Icon name="out" /></a>
           )}
-          <Button className="gap-2" disabled={!chosen.length || save.busy} onClick={() => mark(chosen.map((p) => p.id), true)}>
+          {canSend && (
+            <Button className="gap-2" disabled={!chosen.length || chosen.length > 50 || save.busy} onClick={() => confirm(`Send this email to ${plural(chosen.length)} now?`) && sendNow(chosen.map((p) => p.id))}>
+              <Icon name="out" />{save.busy ? "Sending…" : `Send it now to ${plural(chosen.length)}`}
+            </Button>
+          )}
+          <Button className="gap-2" variant={canSend ? "quiet" : undefined} disabled={!chosen.length || save.busy} onClick={() => mark(chosen.map((p) => p.id), true)}>
             <Icon name="check" />{save.busy ? "Saving…" : `I've sent it: mark ${plural(chosen.length)} as invited`}
           </Button>
         </div>
         {open.length > MAILTO_SAFE && <p className="mt-3 max-w-prose text-sm text-slate-600">Some email apps cut a message this long short when it’s opened this way. If any of it is missing, use the copy buttons above instead.</p>}
         <p className="mt-3 max-w-prose text-sm text-slate-600">“Open it in your email app” uses whichever account your computer sends from. Check that the From line says gsa@drexel.edu before you send.</p>
+        {sendNote && <p className="mt-3 max-w-prose font-semibold text-drexel-navy" role="status">{sendNote}</p>}
         {save.error && <div className="mt-4"><Notice>{save.error}</Notice></div>}
       </Panel>
     </div>

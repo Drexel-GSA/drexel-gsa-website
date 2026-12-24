@@ -89,7 +89,10 @@ export default async function SectionPage({ params }: SectionPageProps) {
 <Directory entries={content.resources} noun="resources" />
         )}
         {section === "organizations" && (
-<Directory entries={content.organizations} noun="organizations" allowAlphabetical />
+<>
+            <Directory entries={content.organizations} noun="organizations" allowAlphabetical />
+            <p className="mt-12"><Link href="/sponsored-awards/" className="group inline-flex min-h-12 items-center gap-2 bg-drexel-navy px-6 font-semibold text-white hover:bg-drexel-blue">Past sponsored organization awards<ArrowIcon /></Link></p>
+          </>
         )}
         {section === "get-involved" && <GetInvolved page={page} email={email} eboard={content.settings?.eboardApplication} />}
         {section === "alumni" && <Alumni page={page} email={email} />}

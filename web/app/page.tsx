@@ -2,12 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CmsImage } from "@/components/cms-image";
 import { EditorialLinks } from "@/components/editorial";
-import { dateBlock, eventsThisAcademicYear, longDate, recentHighlights, weekdayTime } from "@/components/home/data";
+import { dateBlock, longDate, recentHighlights, weekdayTime } from "@/components/home/data";
 import { EventCard } from "@/components/home/event-card";
 import { LiveUpcoming } from "@/components/live/live";
 import { BUILT_AT } from "@/lib/build-time";
 import { EventRail } from "@/components/home/event-rail";
-import { CountUp } from "@/components/motion/count-up";
 import { Reveal } from "@/components/motion/reveal";
 import { getSiteContent } from "@/lib/content";
 import { buildMetadata, siteNameOf } from "@/lib/seo";
@@ -44,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Home() {
-  const [{ source, items }, { newsletter, settings, resources, organizations }] = await Promise.all([
+  const [{ source, items }, { newsletter, settings }] = await Promise.all([
     getPublishedEvents(),
     getSiteContent(),
   ]);
@@ -56,14 +55,14 @@ export default async function Home() {
   const heroCandidates = upcoming.filter((e) => e.startsAt).slice(0, 4);
   const timesOf = (list: typeof upcoming) => list.map(({ startsAt, endsAt }) => ({ startsAt, endsAt }));
   const highlights = recentHighlights(items);
-  const heroPhoto = highlights.flatMap(e => [...(e.gallery ?? []), e.image]).find(p => p?.alt?.trim() && p.width && p.height && p.url && publicUrl(p.url) && new URL(p.url).hostname === "cdn.sanity.io");
-  const photos = items.reduce((n, e) => n + (e.gallery?.length ?? 0), 0);
-  const stats = [
-    { value: eventsThisAcademicYear(items), label: "Events this academic year" },
-    { value: organizations.length, label: "Graduate organizations" },
-    { value: resources.length, label: "Campus resources" },
-    { value: photos, label: "Photos shared" },
-  ].filter((s) => s.value > 0);
+  // The hero is a photo from a recent event: the newest usable picture (with a description, from Sanity).
+  const heroPhoto = highlights.flatMap(e => [e.image, ...(e.gallery ?? [])]).find(p => p?.alt?.trim() && p.width && p.height && p.url && publicUrl(p.url) && new URL(p.url).hostname === "cdn.sanity.io");
+  const heroSrc = (w: number) => {
+    if (!heroPhoto?.url) return null;
+    const u = new URL(heroPhoto.url);
+    u.searchParams.set("w", String(w)); u.searchParams.set("fit", "max"); u.searchParams.set("auto", "format"); u.searchParams.set("q", "70");
+    return u.href;
+  };
 
     const wrap = "mx-auto w-full max-w-7xl px-5 sm:px-8";
   const eyebrow = "text-xs font-bold tracking-[0.18em] text-drexel-blue uppercase";
@@ -71,18 +70,24 @@ export default async function Home() {
 
   return (
     <>
-      <section className="hero-drift relative overflow-hidden bg-drexel-navy text-white">
+      <section className="hero-drift relative isolate overflow-hidden bg-drexel-navy text-white">
+        {heroPhoto && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={heroSrc(1920)!} srcSet={`${heroSrc(960)} 960w, ${heroSrc(1600)} 1600w, ${heroSrc(2400)} 2400w`} sizes="100vw" alt={heroPhoto.alt ?? ""} fetchPriority="high"
+              className="absolute inset-0 -z-10 size-full object-cover" />
+            <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-drexel-navy via-drexel-navy/80 to-drexel-navy/25" />
+            <div aria-hidden="true" className="absolute inset-x-0 bottom-0 -z-10 h-32 bg-gradient-to-t from-drexel-navy/70 to-transparent" />
+          </>
+        )}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.07)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(90deg,transparent,black_60%)]" />
-        <div className={`${wrap} relative grid items-center gap-10 pt-12 pb-24 sm:pt-16 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16 lg:pt-20 lg:pb-32`}>
+        <div className={`${wrap} relative grid items-center gap-10 pt-16 pb-16 sm:pt-20 lg:min-h-[34rem] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-16 lg:pt-24 lg:pb-24`}>
           <div className="motion-safe:animate-fade-up">
             <p className="text-xs font-bold tracking-[0.18em] text-drexel-gold uppercase">Drexel University · Graduate Student Association</p>
             <h1 className="mt-4 max-w-[14ch] text-[clamp(2.5rem,5vw+1rem,4.75rem)] leading-[0.95] text-white">
               <span className="sr-only">Drexel Graduate Student Association: </span>
               Your graduate community at Drexel
             </h1>
-            <p className="mt-6 max-w-xl font-serif text-[clamp(1.125rem,0.5vw+1rem,1.3125rem)] leading-relaxed text-slate-200 italic">
-              Events, support and connections for graduate students.
-            </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
                 href="/events/"
@@ -100,7 +105,6 @@ export default async function Home() {
           </div>
 
           <div className="min-w-0 space-y-4">
-          {heroPhoto && <div className="overflow-hidden rounded-sm border border-white/20"><CmsImage image={heroPhoto} maxWidth={1200} className="[&>img]:aspect-[16/9] [&>img]:w-full [&>img]:object-cover [&>figcaption]:px-3 [&>figcaption]:pb-2 [&>figcaption]:text-slate-200" /></div>}
           <LiveUpcoming
             times={timesOf(heroCandidates)}
             limit={1}
@@ -158,21 +162,6 @@ export default async function Home() {
           </div>
         </div>
       </section>
-
-      {stats.length > 0 && (
-        <section aria-label="GSA at a glance" className={`${wrap} relative z-10 -mt-12`}>
-          <dl className={`grid ${stats.length === 3 ? "grid-cols-3" : stats.length === 4 ? "grid-cols-2 md:grid-cols-4" : "grid-cols-2"} border-t-4 border-drexel-gold bg-white shadow-lg`}>
-            {stats.map(({ value, label }, i) => (
-              <div key={label} className={`flex flex-col gap-2 border-slate-200 px-4 py-6 sm:px-7 ${stats.length === 4 ? `${i > 0 ? "md:border-l" : ""} ${i % 2 ? "border-l" : ""} ${i > 1 ? "border-t md:border-t-0" : ""}` : i > 0 ? (stats.length === 3 ? "border-l" : i % 2 ? "border-l" : "border-t") : ""}`}>
-                <dt className="text-sm leading-snug font-semibold text-slate-600">{label}</dt>
-                <dd className="order-first font-display text-[clamp(2.75rem,3vw+1.5rem,3.75rem)] leading-none font-bold text-drexel-navy">
-                  <CountUp value={value} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
 
       {announcement && (
         <Reveal as="section" aria-labelledby="announcement-title" className={`${wrap} pt-12`}>

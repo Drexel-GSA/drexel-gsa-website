@@ -8,7 +8,7 @@ import { HttpError, json, portal } from "../../../../server/http.ts";
 import { imageType, isPdf, jpegHasExif, MAX_IMAGE_BYTES, MAX_PDF_BYTES, pngHasMetadata, sanityConfig, sanityUploadFile, sanityUploadImage } from "../../../../server/sanity.ts";
 
 export const onRequestPost = portal(async ({ env, request, data }) => {
-  if (await overLimit(env.DB, await clientKey(request, env, `upload:${data.member.id}`), 60 * 60, 60)) {
+  if (await overLimit(env.DB, await clientKey(request, env, `upload:${data.member.id}`), 60 * 60, 300)) {
     throw new HttpError(429, "That's a lot of uploads in an hour. Try again later.");
   }
   const declared = Number(request.headers.get("content-length") ?? "0");

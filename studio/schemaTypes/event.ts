@@ -288,7 +288,7 @@ export const event = defineType({
       group: "registration",
     }),
     defineField({
-      name: "registrationUrl", title: "Registration link", description: "The DragonLink event page (must start with https://). Powers the \"Register\" button.",
+      name: "registrationUrl", title: "DragonLink RSVP / registration link", description: "The DragonLink event page (must start with https://). Powers the \"Register\" button.",
       type: "url",
       group: "registration",
       validation: (rule) => rule.custom(validateHttps),

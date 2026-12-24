@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api, type Me } from "./api";
+import { book } from "../portal-advanced/xlsx";
 import { Button, Field, inputCls, Notice, Panel, Sheet, td, th, useAction, useLoad } from "./ui";
 
 type Item = { id: number; name: string; kind: "equipment" | "supply"; category: string | null; quantity: number; unit: string | null; low_at: number | null; location: string | null; condition: "good" | "worn" | "needs_repair" | "retired"; notes: string | null; out: number; available: number; low: boolean };
@@ -11,6 +12,37 @@ type Data = { today: string; manager: boolean; items: Item[]; loans: Loan[]; pla
 const COND = { good: "Good", worn: "Worn", needs_repair: "Needs repair", retired: "Retired" };
 const day = (ymd: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${ymd}T12:00:00Z`));
 const plusDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+const CONDITION: Record<Item["condition"], string> = { good: "Good", worn: "Worn", needs_repair: "Needs repair", retired: "Retired" };
+
+/** Items and loans as an Excel workbook: low stock and overdue rows are highlighted. */
+function downloadInventory(data: Data) {
+  const items = [...data.items].sort((a, b) => Number(b.low) - Number(a.low) || a.name.localeCompare(b.name));
+  const loans = [...data.loans].sort((a, b) => Number(!!a.returned_at) - Number(!!b.returned_at) || Number(b.overdue) - Number(a.overdue) || a.due_on.localeCompare(b.due_on));
+  const n = (v: number | null) => (v == null ? "" : String(v));
+  const bytes = book([
+    {
+      name: "Items",
+      header: ["Item", "Type", "Category", "Quantity", "Unit", "Checked out", "Available", "Low at", "Low stock", "Location", "Condition", "Notes"],
+      rows: items.map((i) => [i.name, i.kind === "equipment" ? "Equipment" : "Supply", i.category ?? "", String(i.quantity), i.unit ?? "", String(i.out), String(i.available), n(i.low_at), i.low ? "Yes" : "", i.location ?? "", CONDITION[i.condition], i.notes ?? ""]),
+      highlight: (r) => items[r]?.low ?? false,
+      widths: [30, 12, 18, 10, 10, 12, 10, 8, 10, 22, 14, 40],
+    },
+    {
+      name: "Loans",
+      header: ["Item", "Quantity", "Borrowed by", "Event", "Purpose", "Out on", "Due", "Returned", "Overdue"],
+      rows: loans.map((l) => [l.item_name, String(l.quantity), l.member_name ?? "", l.plan_title ?? "", l.purpose ?? "", l.out_at.slice(0, 10), l.due_on, l.returned_at?.slice(0, 10) ?? "", l.overdue && !l.returned_at ? "Yes" : ""]),
+      highlight: (r) => Boolean(loans[r]?.overdue && !loans[r]?.returned_at),
+      widths: [30, 10, 24, 28, 32, 12, 12, 12, 10],
+    },
+  ]);
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `GSA inventory ${data.today}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export function Inventory({ me, onRequestChange }: { me: Me; onRequestChange?:()=>void }) {
   const { data, error, reload } = useLoad(() => api<Data>("/inventory"));
@@ -46,7 +78,8 @@ export function Inventory({ me, onRequestChange }: { me: Me; onRequestChange?:()
         <Button variant={tab === "out" ? "primary" : "quiet"} onClick={() => setTab("out")}>Checked out ({open_.length})</Button>
         <Button variant={tab === "lounge" ? "primary" : "quiet"} onClick={() => setTab("lounge")}>GSA Lounge</Button>
         {data.manager && <Button variant={tab === "requests" ? "primary" : "quiet"} onClick={() => setTab("requests")}>Org requests{newRequests ? ` (${newRequests})` : ""}</Button>}
-        {data.manager && <Button variant="quiet" className="ml-auto" onClick={() => setAdding(true)}>+ Add item</Button>}
+        <Button variant="quiet" className="ml-auto" onClick={() => downloadInventory(data)}>Download Excel</Button>
+        {data.manager && <Button variant="quiet" onClick={() => setAdding(true)}>+ Add item</Button>}
       </div>
 
       {tab === "items" && (

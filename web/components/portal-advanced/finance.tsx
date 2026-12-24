@@ -31,7 +31,7 @@ import { Icon } from "./icons";
 import { Button, Field, inputCls, Notice, Panel, Sheet, td, th, useAction, useLoad } from "./ui";
 import { book } from "./xlsx";
 
-type Year = { id: number; label: string; starts_on: string; ends_on: string };
+type Year = { id: number; label: string; starts_on: string; ends_on: string; awards_public?: number };
 type BudgetRow = Budget & { sort: number; notes: string | null; year_id: number };
 type LineRow = Line & { category: string | null; quarter: string | null; open_to_all: number | null; attendance: number | null; event_id: number | null; notes: string | null };
 type SpendRow = Spend & { kind: string | null; item: string; vendor: string | null; pr_number: string | null; pr_date: string | null; receipt_key: string | null; receipt_name: string | null; notes: string | null; requested_by: string; decided_by: string | null; decision_note: string | null };
@@ -113,6 +113,7 @@ export function Finance({ me }: { me: Me }) {
         {manage && <Button variant="quiet" className="gap-2" onClick={() => setSheet({ kind: "year" })}><Icon name="plus" />New fiscal year</Button>}
         {record && data.year && data.budgets.length > 0 && <Button className="gap-2" onClick={() => setSheet({ kind: "spend" })}><Icon name="plus" />Ask for spending</Button>}
         {data.year && data.budgets.length > 0 && <Button variant="quiet" onClick={() => exportBook(data)}>Download as Excel</Button>}
+        {manage && <NotionSync />}
         {picker}
       </div>
       {banner}
@@ -136,7 +137,7 @@ export function Finance({ me }: { me: Me }) {
           {tab === "overview" && <Overview data={data} prev={prev.data ?? null} manage={seesAll} openSpend={(row) => !previewing && setSheet({ kind: "spend", row })} />}
           {tab === "budgets" && <Budgets data={data} manage={manage} record={record} me={me} setSheet={setSheet} />}
           {tab === "spending" && <Spending data={data} manage={manage} record={record} me={me} openSpend={(row) => !previewing && setSheet({ kind: "spend", row })} reload={d.reload} />}
-          {tab === "orgs" && seesAll && <Orgs data={data} readOnly={previewing} open={(row) => setSheet({ kind: "org", row })} />}
+          {tab === "orgs" && seesAll && <Orgs data={data} readOnly={previewing} open={(row) => setSheet({ kind: "org", row })} reload={d.reload} />}
           {tab === "raised" && seesAll && <Raised data={data} readOnly={previewing} add={() => setSheet({ kind: "raised" })} reload={d.reload} />}
         </>
       )}
@@ -327,14 +328,20 @@ function Spending({ data, manage, record, me, openSpend, reload }: { data: Data;
 
 // Organizations and fundraising ------------------------------------------------------------------------------------
 
-function Orgs({ data, open, readOnly }: { data: Data; open: (r?: OrgRow) => void; readOnly: boolean }) {
+function Orgs({ data, open, readOnly, reload }: { data: Data; open: (r?: OrgRow) => void; readOnly: boolean; reload: () => void }) {
   const final = (o: OrgRow) => o.final_cents ?? afterCuts(o);
+  const pub = useAction();
+  const isPublic = Boolean(data.year?.awards_public);
+  const togglePublic = () => confirm(isPublic ? `Take ${data.year!.label}'s awards off the public website?` : `Show ${data.year!.label}'s awards on the public website? Only each organization's name, tier and award are shown.`)
+    && void pub.run(() => api("/finance/years", { method: "PATCH", body: { id: data.year!.id, awards_public: !isPublic } }), reload);
   const sum = (f: (o: OrgRow) => number | null) => data.orgs.reduce((n, o) => n + (f(o) ?? 0), 0);
   const pool = data.budgets.find((b) => b.kind === "suborgs");
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         {!readOnly && <Button className="gap-2" onClick={() => open()}><Icon name="plus" />Add an organization</Button>}
+        {!readOnly && data.orgs.length > 0 && <Button variant="quiet" disabled={pub.busy} onClick={togglePublic}>{isPublic ? "Shown on the website: hide" : "Show these awards on the website"}</Button>}
+        {pub.error && <Notice>{pub.error}</Notice>}
         <p className="text-slate-700">
           {data.orgs.length} organizations · requested {money(sum((o) => o.requested_cents), true)} · allocated {money(sum(final), true)}
           {pool ? ` of ${money(pool.allocated_cents, true)} in ${pool.name}` : ""} · spent {money(sum((o) => o.spent_cents), true)}
@@ -691,4 +698,29 @@ function exportBook(data: Data) {
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `GSA finance ${data.year!.label}.xlsx` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+type NotionStatus = { connected: boolean; last: { created: number; updated: number; unchanged: number; missing: string[]; problems: string[]; at: string } | null; error: string | null };
+
+/** Finance managers send spending requests to the Spending database in Notion. Hidden until it is connected. */
+function NotionSync() {
+  const st = useLoad(() => api<NotionStatus>("/finance/notion"));
+  const act = useAction();
+  const [msg, setMsg] = useState<string | null>(null);
+  if (!st.data?.connected) return null;
+  const last = st.data.last;
+  const run = () => act.run(
+    () => api<{ ran: boolean; result?: NotionStatus["last"]; error?: string }>("/finance/notion", { method: "POST" }),
+    (r) => {
+      const x = r.result;
+      setMsg(x ? `Sent to Notion: ${x.created} new, ${x.updated} updated${x.problems.length ? `, ${x.problems.length} couldn't be sent` : ""}.${x.missing.length ? ` Notion has no column for: ${x.missing.join(", ")}.` : ""}` : r.error ?? "Nothing was sent.");
+      st.reload();
+    },
+  );
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <Button variant="quiet" disabled={act.busy} onClick={run} title={last ? `Last sent ${new Date(last.at).toLocaleString()}` : "Not sent yet"}>{act.busy ? "Sending…" : "Send to Notion"}</Button>
+      {(act.error || msg || st.data.error) && <span className="text-sm text-slate-700" role="status">{act.error ?? msg ?? `Last try failed: ${st.data.error}`}</span>}
+    </span>
+  );
 }
