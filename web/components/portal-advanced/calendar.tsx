@@ -835,7 +835,7 @@ function Editor({ level, me, departments, all, people, entry, start, as, forEven
                 <legend className="mb-2 font-semibold text-drexel-navy">Kind of meeting</legend>
                 {offered.length ? (
                   <div className="flex flex-wrap gap-2">{offered.map((t) => <Toggle key={t.key} on={meetingType === t.key} onClick={() => (setMeetingType(t.key), setDirty(true))}>{t.label}</Toggle>)}</div>
-                ) : <p className="text-slate-700">You can't set up meetings. Department meetings are set up by the VP, board meetings by the executives.</p>}
+                ) : <p className="text-slate-700">You can&apos;t set up meetings. Department meetings are set up by the VP, board meetings by the executives.</p>}
                 {meetingType && <p className="mt-2 text-sm text-slate-600">{MEETING_TYPES.find((t) => t.key === meetingType)?.text}</p>}
               </fieldset>
               <Field label="Teams link (optional)" className="sm:col-span-2">
